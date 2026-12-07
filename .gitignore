@@ -1,0 +1,23 @@
+# Nix
+result
+result-*
+.direnv/
+
+# Environment & local overrides
+.env
+.envrc.local
+
+# Logs & temporary files
+*.log
+tmp/
+
+# Editors & OS
+*~
+*.swp
+*.swo
+.vscode/
+.idea/
+.DS_Store
+
+*.qmlc
+*.jsc
