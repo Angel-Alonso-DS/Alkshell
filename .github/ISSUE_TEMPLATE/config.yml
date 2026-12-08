@@ -3,4 +3,6 @@ contact_links:
   - name: Contribution Policy
     url: https://github.com/Angel-Alonso-DS/Alkshell/blob/main/CONTRIBUTING.md
     about: Read the repository rules before opening an issue (no PRs, forks welcome, no response SLA).
-
+  - name: Report a Security Vulnerability
+    url: https://github.com/Angel-Alonso-DS/Alkshell/security/advisories/new
+    about: Do not open public issues for vulnerabilities. Report them privately through GitHub's Private Vulnerability Reporting (see SECURITY.md).

@@ -38,8 +38,9 @@ body:
     id: environment
     attributes:
       label: Environment
-      description: System and compositor details.
+      description: System, compositor and Alkshell details. Include the Alkshell commit hash, or write `unknown` if you cannot identify it.
       placeholder: |
+        - Alkshell commit: (hash, or `unknown`)
         - NixOS / nixpkgs revision:
         - Hyprland version:
         - Quickshell version:
@@ -51,6 +52,9 @@ body:
     id: logs
     attributes:
       label: Logs / Relevant Configuration
-      description: Quickshell output, Hyprland logs, or minimal config snippet.
+      description: |
+        Quickshell output, Hyprland logs, or a minimal config snippet.
+        Before pasting, remove window titles, personal data, and any other sensitive information.
       render: shell
-
+    validations:
+      required: true
