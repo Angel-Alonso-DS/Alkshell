@@ -4,13 +4,13 @@ Modular, open-source desktop shell for **NixOS + Hyprland**, built with **Quicks
 
 ## Status
 
-**Pre-alpha.** Specification is closed; Phase 0 technical validation is in progress. There are no functional releases or stable APIs yet.
+**Pre-alpha.** The specification is still under review, and Phase 0 technical validation is in progress. There are no functional releases or stable APIs yet, and the project is not ready for use.
 
 ## Requirements
 
-- **NixOS** (flakes-based setup)
-- **Hyprland**
-- **Quickshell** (`0.3.x`)
+- **NixOS 26.05** (flakes-based setup)
+- **Hyprland ≥ 0.55**, configured in Lua
+- **Quickshell 0.3.x**
 - **UWSM**
 
 ## Contributing
