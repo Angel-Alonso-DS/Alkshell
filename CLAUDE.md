@@ -1,0 +1,77 @@
+# Alkshell — instrucciones para Claude Code
+
+Alkshell es una shell de escritorio modular para NixOS 26.05 + Hyprland ≥ 0.55 (configuración en Lua) sobre Quickshell 0.3.0 (QML), UWSM y Wayland. Es personal-first y distribuible. Se trabaja en español; la interfaz de la shell, los identificadores y los comentarios del código van en inglés.
+
+## Fuentes de verdad
+
+- Especificación de requisitos (Claude Docs): https://claude.ai/artifact/CcezSLq7Rc7hweSD5KyVMp — manda sobre este archivo. Cada requisito tiene ID (FR-*, NFR-*) y criterio de aceptación con método: T automatizada, P manual, M medición, I inspección.
+- El diseño y las decisiones se aprueban en la conversación de especificación. Aquí solo se implementa lo aprobado.
+
+## Restricciones del usuario (obligatorias)
+
+- Sin push, sin cambios en GitHub (ajustes, workflows, issues) y sin modificar archivos fuera de este repositorio sin autorización expresa en cada caso. Eso incluye config-of-nixos y la configuración del sistema.
+- No pulsar botones de activación ni crear configuraciones automáticamente.
+- No suponer que algo está activado o desactivado sin evidencia técnica.
+- Una recomendación no es una decisión aprobada. V1-deseable no autoriza implementar.
+- No inventar requisitos ni criterios; no presentar como verificado lo que no lo está. Separar hechos, supuestos y dudas.
+- Una tarea a la vez. Si una decisión cambia el alcance, parar y preguntar.
+- No generar código, archivos ni documentación que no pida el hito en curso.
+- Respuestas claras, técnicas y concisas.
+
+## Flujo de trabajo
+
+- Un hito por rama local (`n0-skeleton`, `n1-core`, …). Commits pequeños; el usuario decide cuándo se publica.
+- Al cerrar un hito: `nix fmt`, `nix flake check -L` en verde y un informe con los criterios cumplidos, los supuestos verificados (con la evidencia) y lo pendiente.
+- Las pruebas P y las de la laptop las hace el usuario: dejar los pasos exactos.
+
+## Estructura (etapa 2, aprobada)
+
+```
+flake.nix, flake.lock
+nix/package.nix      copia shell/ a $out/share/alkshell; bin/alkshell = Quickshell con QS_CONFIG_PATH
+nix/hm-module.nix    programs.alkshell: enable, package (= Quickshell), settings, iconTheme, renderer
+nix/checks.nix       build, evaluación del módulo, estático (sh -c, Process fuera de core/Exec), qmllint
+shell/               shell.qml, core/, services/, bar/, popouts/, launcher/, theme/
+tests/, docs/
+```
+
+## Capas (etapa 3, aprobada)
+
+- Dependencias: ui → services → core. Solo `core/Exec` crea `Process` (lo comprueba un check).
+- core: Log, Config (validador por esquema declarativo; una única función de carga y validación), State, Exec, Ipc, Modules (un `Loader` por módulo), Monitors.
+- services: adapters con `available`, `ready` y valores normalizados; si falta el servicio, el módulo se oculta.
+- theme: Theme (perfiles; sombras con `Rectangle`, nunca `MultiEffect`).
+- ui: bar (`PanelWindow` por `Variants`), popouts (`PopoutController` + `PopupWindow` + `HyprlandFocusGrab` + `ToplevelManager`), launcher (`LazyLoader`).
+- Arranque: Log → Config → ToplevelManager → Monitors → Theme → barras.
+
+## Restricciones técnicas verificadas (Fase 0)
+
+- Renderizado por software (`QT_QUICK_BACKEND=software`); `MultiEffect` no dibuja nada con él.
+- La unidad no hereda `QT_QPA_PLATFORMTHEME`, `QML2_IMPORT_PATH` ni `QT_PLUGIN_PATH`; fija `QT_QPA_PLATFORM`, `QT_QUICK_BACKEND` y `QS_ICON_THEME`.
+- Todo se lanza como programa + argumentos; nunca `sh -c`. Apps con `uwsm app --` o, sin UWSM, `systemd-run --user --scope` (`setsid` no basta: `KillMode=control-group`).
+- `DesktopEntry.execute()` ignora `Terminal=true`: usar `exec.terminal`.
+- `hyprctl dispatch` se interpreta por stdout (`ok`, `error:`, `warning:`), no por el código de salida; `execDetached` no sirve si hace falta el resultado.
+- `UPower.displayDevice` y `PowerProfiles` dan valores provisionales hasta `ready`; batería con `isPresent`; porcentaje de 0 a 1.
+- Popouts: solo el popup en el grab; `ToplevelManager` inicializado al arrancar; restauración de foco a ~150 ms (provisional).
+- El reapuntado de un symlink no emite `fileChanged`.
+- La shell no escribe `config.json`; solo `state.json` (lista cerrada de claves).
+
+## Supuestos sin verificar (no depender de ellos sin plan B)
+
+S1 tema inexistente → hicolor · S2 escala 1,5 · S3 150 ms · S4 monitores headless en Hyprland 0.55 · S5 `X-Restart-Triggers` · S6 dbusmock en checks · S7 FR-MENU-17/06 y D5 en M0 · S8 aislamiento de errores con `Loader` · S9 `FileView` con escritura atómica · S10 `IpcHandler` devuelve string.
+
+## IPC (etapa 4, aprobada)
+
+`alkshell ipc call <target> <función>`; respuestas JSON; error `{"ok":false,"error":"…"}` sin cambiar estado; sin monitor → el enfocado. Ninguna función recibe comandos ni código.
+shell.status/errors/capabilities/config · bar.toggle/show/hide(monitor?) · launcher.toggle(mode?)/open(mode)/close/clearHistory · profile.list/get/set(id) · power.list/get/set(policy) · popout.toggle/open(id, monitor?)/close · state.persist/discard (solo con FR-CONF-05).
+
+## Esquemas v1 (etapa 4, aprobada)
+
+- `config.json`: `version` (entero de esquema), `profile`, `overrides`, `power.initial` (null = no imponer), `exec.terminal` (argv), `monitors.default` {visibility, hideDelay, height, modules{left,center,right}} + `monitors.<conector>` mezclado sobre default, `modules.<id>.action` {type popout|exec}, `popouts.<id>` {width, animation}, `launcher.modes/keys`, `theme.colors`.
+- Perfiles empaquetados en `theme/profiles/*.json`: animations.enabled/intensity/durationScale, transparency, shadows.enabled.
+- `state.json`: `profile`, `launcher.history` {id: conteo}.
+- Capas: predeterminados < config.json < state.json; objetos en profundidad, listas reemplazadas; valor inválido → el de la capa inferior válida más cercana, con aviso.
+
+## Hitos (etapa 5, aprobada)
+
+N0 Esqueleto → N1 Núcleo → N2 Barra base → M0 Popouts y energía. Después: barra completa, launcher, M1 (audio, red, Bluetooth), M3 (fondos) y los V1-deseable que el usuario decida. Cada hito se cierra con la aprobación del usuario.
