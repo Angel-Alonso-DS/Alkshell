@@ -54,29 +54,86 @@ let
     in
     [
       # FR-DIST-03
-      [ (d.Unit.After == [ "graphical-session.target" ]) "After=graphical-session.target" ]
-      [ (d.Unit.PartOf == [ "graphical-session.target" ]) "PartOf=graphical-session.target" ]
-      [ (d.Unit.ConditionEnvironment == "XDG_CURRENT_DESKTOP=Hyprland") "ConditionEnvironment" ]
-      [ (d.Service.Restart == "on-failure") "Restart=on-failure" ]
-      [ (d.Install.WantedBy == [ "graphical-session.target" ]) "WantedBy=graphical-session.target" ]
+      [
+        (d.Unit.After == [ "graphical-session.target" ])
+        "After=graphical-session.target"
+      ]
+      [
+        (d.Unit.PartOf == [ "graphical-session.target" ])
+        "PartOf=graphical-session.target"
+      ]
+      [
+        (d.Unit.ConditionEnvironment == "XDG_CURRENT_DESKTOP=Hyprland")
+        "ConditionEnvironment"
+      ]
+      [
+        (d.Service.Restart == "on-failure")
+        "Restart=on-failure"
+      ]
+      [
+        (d.Install.WantedBy == [ "graphical-session.target" ])
+        "WantedBy=graphical-session.target"
+      ]
       # FR-COMP-12 / D2 / FR-CONF-18, defaults
-      [ (has d.Service.Environment "QT_QUICK_BACKEND=software") "software renderer by default" ]
-      [ (has d.Service.Environment "QT_QPA_PLATFORM=wayland") "QT_QPA_PLATFORM=wayland" ]
-      [ (has d.Service.Environment "QS_ICON_THEME=hicolor") "QS_ICON_THEME=hicolor by default" ]
-      [ (has d.Service.UnsetEnvironment "QT_QPA_PLATFORMTHEME") "unset QT_QPA_PLATFORMTHEME" ]
-      [ (has d.Service.UnsetEnvironment "QML2_IMPORT_PATH") "unset QML2_IMPORT_PATH" ]
-      [ (has d.Service.UnsetEnvironment "QT_PLUGIN_PATH") "unset QT_PLUGIN_PATH" ]
+      [
+        (has d.Service.Environment "QT_QUICK_BACKEND=software")
+        "software renderer by default"
+      ]
+      [
+        (has d.Service.Environment "QT_QPA_PLATFORM=wayland")
+        "QT_QPA_PLATFORM=wayland"
+      ]
+      [
+        (has d.Service.Environment "QS_ICON_THEME=hicolor")
+        "QS_ICON_THEME=hicolor by default"
+      ]
+      [
+        (has d.Service.UnsetEnvironment "QT_QPA_PLATFORMTHEME")
+        "unset QT_QPA_PLATFORMTHEME"
+      ]
+      [
+        (has d.Service.UnsetEnvironment "QML2_IMPORT_PATH")
+        "unset QML2_IMPORT_PATH"
+      ]
+      [
+        (has d.Service.UnsetEnvironment "QT_PLUGIN_PATH")
+        "unset QT_PLUGIN_PATH"
+      ]
       # FR-DIST-04: the unit declares its own PATH
-      [ (builtins.any (lib.hasPrefix "PATH=/nix/store/") d.Service.Environment) "declared PATH" ]
+      [
+        (builtins.any (lib.hasPrefix "PATH=/nix/store/") d.Service.Environment)
+        "declared PATH"
+      ]
       # FR-CORE-01 / FR-DIST-02: no settings, no config.json
-      [ (!(defaults.xdg.configFile ? "alkshell/config.json")) "no config.json without settings" ]
-      [ (d.Unit.X-Restart-Triggers == [ ]) "no restart trigger without settings" ]
+      [
+        (!(defaults.xdg.configFile ? "alkshell/config.json"))
+        "no config.json without settings"
+      ]
+      [
+        (d.Unit.X-Restart-Triggers == [ ])
+        "no restart trigger without settings"
+      ]
       # Custom options
-      [ (has c.Service.Environment "QS_ICON_THEME=Papirus-Dark") "iconTheme is passed" ]
-      [ (!(has c.Service.Environment "QT_QUICK_BACKEND=software")) "gl does not force software" ]
-      [ (has c.Service.UnsetEnvironment "QT_QUICK_BACKEND") "gl unsets QT_QUICK_BACKEND" ]
-      [ (custom.xdg.configFile ? "alkshell/config.json") "config.json written with settings" ]
-      [ (builtins.length c.Unit.X-Restart-Triggers == 1) "restart trigger on config.json" ]
+      [
+        (has c.Service.Environment "QS_ICON_THEME=Papirus-Dark")
+        "iconTheme is passed"
+      ]
+      [
+        (!(has c.Service.Environment "QT_QUICK_BACKEND=software"))
+        "gl does not force software"
+      ]
+      [
+        (has c.Service.UnsetEnvironment "QT_QUICK_BACKEND")
+        "gl unsets QT_QUICK_BACKEND"
+      ]
+      [
+        (custom.xdg.configFile ? "alkshell/config.json")
+        "config.json written with settings"
+      ]
+      [
+        (builtins.length c.Unit.X-Restart-Triggers == 1)
+        "restart trigger on config.json"
+      ]
     ];
 
   failed = builtins.filter (a: !(builtins.elemAt a 0)) moduleAssertions;
