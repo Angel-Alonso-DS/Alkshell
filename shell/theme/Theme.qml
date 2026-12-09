@@ -64,7 +64,7 @@ Singleton {
     readonly property int activeWorkspaceSize: Math.round(root.fontSize * 20 / 16)
     readonly property int dividerSize: Math.round(root.fontSize * 22 / 16)
 
-    // ---- Profile: bundled JSON, with the matching keys of `overrides` on top (FR-PROF-03).
+    // ---- Profile: bundled JSON (PROVISIONAL values pending user approval, except `transparency`), with the matching keys of `overrides` on top (FR-PROF-03).
     readonly property var profileValues: {
         const text = _profileFile.text();
         try {
@@ -101,12 +101,23 @@ Singleton {
         onLoadFailed: error => Log.error("theme", "profile " + Config.profile + " cannot be read (error " + error + "); using built-in values")
     }
 
-    // FR-CONF-19: the shell does not install the font; warn when it does not resolve.
-    // QML only exposes the installed families (Qt.fontFamilies), not QFontInfo.
+    // Text only used to read the family Qt resolves for the configured one (Text.fontInfo,
+    // QtQuick FontInfo since Qt 6.9).
+    Text {
+        id: _fontProbe
+
+        visible: false
+        text: "\uE0B6"
+        font.family: root.fontFamily
+        font.pixelSize: root.fontSize
+    }
+
+    // FR-CONF-19: the shell does not install the font; warn when the resolved family differs.
     function checkFont(): void {
         const wanted = root.fontFamily;
-        if (Qt.fontFamilies().indexOf(wanted) < 0)
-            Log.warn("theme", "font \"" + wanted + "\" is not installed; Qt will substitute another family");
+        const resolved = _fontProbe.fontInfo.family;
+        if (resolved !== wanted)
+            Log.warn("theme", "font \"" + wanted + "\" is not installed; Qt resolved \"" + resolved + "\"");
         else
             Log.info("theme", "font \"" + wanted + "\" resolved");
     }
