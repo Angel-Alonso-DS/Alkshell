@@ -1,12 +1,11 @@
 import QtQuick
-import Quickshell.Hyprland
-import "../core"
+import "../services"
 import "../theme"
 import "Format.js" as Format
 
 // Workspaces of the bar's monitor, ordered by id (FR-BAR-02, FR-BAR-04). Only the ones that
-// exist in Hyprland are shown. A click focuses the workspace (FR-BAR-09: no IPC of its own,
-// Hyprland already has a shortcut for it).
+// exist in Hyprland are shown. A click asks the adapter to focus the workspace (FR-BAR-09: no
+// IPC of its own, Hyprland already has a shortcut for it).
 Item {
     id: root
 
@@ -14,7 +13,7 @@ Item {
     // Set by the bar: connector of its screen.
     property string monitorName: ""
 
-    readonly property var shown: Format.workspacesOf(Hyprland.workspaces.values, root.monitorName)
+    readonly property var shown: Workspaces.forMonitor(root.monitorName)
     readonly property bool available: root.shown.length > 0
 
     implicitWidth: row.implicitWidth
@@ -62,12 +61,7 @@ Item {
                 }
 
                 TapHandler {
-                    onTapped: {
-                        const expression = Format.focusExpression(button.modelData.id);
-                        if (expression === null)
-                            return;
-                        Exec.hyprDispatch([expression], null);
-                    }
+                    onTapped: Workspaces.focus(button.modelData.id)
                 }
             }
         }

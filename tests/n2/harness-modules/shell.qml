@@ -8,6 +8,7 @@ import "bar"
 import "core"
 import "theme"
 import "modules/Format.js" as Format
+import "services/WorkspaceList.js" as WorkspaceList
 
 // TEST ONLY. Copied over shell.qml in a throwaway copy of shell/ by tests/n2/run.sh. It lays out
 // the three zones of monitors.default (fake modules, no window) and exposes them, and the pure
@@ -74,11 +75,13 @@ ShellRoot {
             case "battery":
                 return JSON.stringify(Format.battery(a[0], a[1]));
             case "workspacesOf":
-                return JSON.stringify(Format.workspacesOf(a[0], a[1]).map(w => w.id));
+                return JSON.stringify(WorkspaceList.forMonitor(a[0], a[1]).map(w => w.id));
+            case "workspaceList":
+                return JSON.stringify(WorkspaceList.forMonitor(a[0], a[1]));
             case "workspaceLook":
                 return JSON.stringify(Format.workspaceLook(a[0]));
             case "focusExpression":
-                return JSON.stringify(Format.focusExpression(a[0]));
+                return JSON.stringify(WorkspaceList.focusExpression(a[0]));
             }
             return JSON.stringify("unknown function");
         }

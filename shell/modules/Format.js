@@ -44,12 +44,6 @@ function battery(fraction, charging) {
     return { percent: percent, icon: icon, text: icon + " " + percent + "%", tone: tone };
 }
 
-// Workspaces of one monitor, ordered by id. `list` holds objects with `id` and
-// `monitor.name`. Ids <= 0 (special workspaces) are left out.
-function workspacesOf(list, monitorName) {
-    return list.filter(w => w && w.monitor && w.monitor.name === monitorName && Number.isInteger(w.id) && w.id > 0).sort((a, b) => a.id - b.id);
-}
-
 // Look of one workspace: { glyph, state } with state "focused" (accent, large), "visible"
 // (text colour) or "idle".
 function workspaceLook(ws) {
@@ -58,11 +52,4 @@ function workspaceLook(ws) {
     if (ws.active)
         return { glyph: GLYPH.workspaceActive, state: "visible" };
     return { glyph: GLYPH.workspaceDefault, state: "idle" };
-}
-
-// The Hyprland (Lua) expression that focuses workspace `id`; null unless `id` is a positive integer.
-function focusExpression(id) {
-    if (!Number.isInteger(id) || id <= 0)
-        return null;
-    return "hl.dsp.focus({ workspace = " + id + " })";
 }

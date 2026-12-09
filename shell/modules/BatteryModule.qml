@@ -1,17 +1,16 @@
 import QtQuick
-import Quickshell.Services.UPower
+import "../services"
 import "../theme"
 import "Format.js" as Format
 
-// Battery (FR-BAR-02): "<icon> NN%". Nothing is shown until UPower reports `ready`, and the
-// block is hidden when there is no battery (desktop).
+// Battery (FR-BAR-02): "<icon> NN%", from the Battery adapter. Nothing is shown until it is
+// ready, and the block is hidden when there is no battery (desktop).
 Item {
     id: root
 
     readonly property string defaultTone: "c"
-    readonly property var device: UPower.displayDevice
-    readonly property bool available: root.device !== null && root.device.ready && root.device.isPresent
-    readonly property var look: Format.battery(root.device ? root.device.percentage : 0, root.device !== null && root.device.state === UPowerDeviceState.Charging)
+    readonly property bool available: Battery.available
+    readonly property var look: Format.battery(Battery.percentage, Battery.charging)
 
     implicitWidth: label.implicitWidth + 12
 

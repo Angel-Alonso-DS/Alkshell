@@ -312,6 +312,16 @@ in
       status=1
     fi
 
+    # NFR-MNT-02: only core and services reach Exec, Hyprland and UPower; the UI (bar, modules,
+    # popouts, launcher, theme) reads adapters (shell.qml, the startup wiring, is exempt) and asks them for actions.
+    ui=$(find . -name '*.qml' -not -path './core/*' -not -path './services/*' -not -path './shell.qml')
+    offenders=$(grep -nE 'import Quickshell\.(Hyprland|Services)|\bExec\.' $ui || true)
+    if [ -n "$offenders" ]; then
+      echo "NFR-MNT-02: the UI uses Exec, Quickshell.Hyprland or a Quickshell.Services type directly:" >&2
+      echo "$offenders" >&2
+      status=1
+    fi
+
     # FR-SEC-03: text coming from the system is plain. Text defaults to AutoText, which reads
     # HTML, so every Text item must set textFormat: Text.PlainText.
     for f in $(find . -name '*.qml'); do

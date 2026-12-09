@@ -131,6 +131,9 @@ check "text format" '.text | endswith(" 42%")' "$(L battery '{"a":[0.42,false]}'
 echo "FR-BAR-04: workspaces (plain objects)"
 WS='[{"id":3,"monitor":{"name":"A"}},{"id":1,"monitor":{"name":"A"}},{"id":2,"monitor":{"name":"B"}},{"id":-98,"monitor":{"name":"A"}},{"id":4,"monitor":null}]'
 check "only the monitor's workspaces, ordered by id, special ones left out" '. == [1,3]' "$(L workspacesOf "{\"a\":[$WS,\"A\"]}")"
+check "the adapter normalizes each entry to { id, active, focused }" \
+    '. == [{id:1,active:false,focused:false},{id:3,active:true,focused:true}]' \
+    "$(L workspaceList '{"a":[[{"id":3,"active":true,"focused":true,"monitor":{"name":"A"},"name":"<b>x</b>"},{"id":1,"monitor":{"name":"A"}}],"A"]}')"
 check "the other monitor" '. == [2]' "$(L workspacesOf "{\"a\":[$WS,\"B\"]}")"
 check "focused: U+EA71, large" '.glyph == "\uEA71" and .state == "focused"' "$(L workspaceLook '{"a":[{"focused":true,"active":true}]}')"
 check "visible on another monitor: U+EA71, text colour" '.glyph == "\uEA71" and .state == "visible"' "$(L workspaceLook '{"a":[{"focused":false,"active":true}]}')"
