@@ -10,6 +10,9 @@ import "../theme"
 PanelWindow {
     id: root
 
+    // Problems indicator state, read by the tests through shell status.
+    readonly property var indicatorState: indicator.state
+
     // Settings of this connector merged over monitors.default (FR-CONF-10).
     readonly property var settings: Monitors.settingsFor(root.screen.name)
 
@@ -97,8 +100,14 @@ PanelWindow {
             screenName: root.screen.name
         }
 
-        Zone {
+        Indicator {
+            id: indicator
+
             anchors.right: parent.right
+        }
+
+        Zone {
+            anchors.right: indicator.left
             ids: root.settings.modules.right
             screenName: root.screen.name
         }

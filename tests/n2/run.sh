@@ -45,6 +45,7 @@ echo "FR-BAR-01 (geometry only; FR-BAR-05 is a manual P test)"
 if [ "$COMPOSITOR" = sway ]; then
     start geometry - - || exit 1
     S=$(status)
+    check "FR-CONF-07: without problems the indicator is not shown" '.bars[0].indicator.visible == false and .bars[0].indicator.count == 0' "$S"
     check "one bar, as wide as the output minus the 4 px side margins, 42 px high" \
         '.bars | length == 1 and .[0].width == 1272 and .[0].height == 42' "$S"
     grab "$W/shot.ppm"
@@ -54,11 +55,34 @@ if [ "$COMPOSITOR" = sway ]; then
     expect "FR-COMP-11: the log names the renderer (Software by default)" grep -q "\[shell\] renderer: Software" <<<"$(clean)"
     stop
 
-    echo "FR-CONF-07: configuration errors never leave the shell without a bar"
+    echo "FR-CONF-18 / S1: icon theme warning"
+EXTRA_ENV=(QS_ICON_THEME=NoSuchIconTheme)
+start icon-missing - - || exit 1
+expect "a missing theme logs a warning and the shell keeps running" grep -qE 'WARN.*\[icons\] icon theme "NoSuchIconTheme" not found' <<<"$(clean)"
+alive && ok "the process is alive" || bad "the process died"
+stop
+EXTRA_ENV=(QS_ICON_THEME=TestTheme)
+W_ICONS=$WORK/icons-present
+mkdir -p "$W_ICONS/icons/TestTheme"
+printf '[Icon Theme]\nName=TestTheme\nDirectories=\n' >"$W_ICONS/icons/TestTheme/index.theme"
+EXTRA_ENV+=(XDG_DATA_DIRS="$W_ICONS")
+start icon-present - - || exit 1
+expect "an existing theme (found in XDG_DATA_DIRS) logs no warning" bash -c '! sed "s/\x1b\[[0-9;]*m//g" "$0" | grep -qE "WARN.*\[icons\]"' "$LOG"
+expect "and says it was found" grep -q '\[icons\] icon theme "TestTheme" found' <<<"$(clean)"
+stop
+EXTRA_ENV=(QS_ICON_THEME=a/b)
+start icon-invalid - - || exit 1
+expect "a theme name with a slash is rejected with a warning" grep -qE 'WARN.*\[icons\] icon theme "a/b" is not a valid' <<<"$(clean)"
+stop
+EXTRA_ENV=()
+
+echo "FR-CONF-07: configuration errors never leave the shell without a bar"
     cat >"$WORK/config-broken.json" <<'JSON'
 { "version": 1, "profile": "nope", "monitors": { "default": { "height": "tall", "modules": { "left": ["ghost"] } } }
 JSON
     start broken "$WORK/config-broken.json" - || exit 1
+    check "FR-CONF-07: a corrupt config.json is an error, so the indicator is critical" \
+        '.bars[0].indicator.visible == true and .bars[0].indicator.level == "critical"' "$(status)"
     check "a corrupt config.json still gives one bar, with the default height" '(.bars | length) == 1 and .bars[0].height == 42' "$(status)"
     check "the errors are listed over IPC" '[.errors[] | .code] | index("corrupt") != null' "$(errors)"
     expect "the error is in the log" grep -qE 'ERROR.*\[config\] config.json: invalid JSON' <<<"$(clean)"
@@ -68,6 +92,12 @@ JSON
 JSON
     start invalid "$WORK/config-invalid.json" - || exit 1
     check "invalid values and an unknown module still give a bar, with defaults" '(.bars | length) == 1 and .bars[0].height == 42' "$(status)"
+    S=$(status)
+    E=$(errors)
+    check "FR-CONF-07: the indicator exists, as a warning, and counts what shell errors lists" \
+        '(.bars[0].indicator.visible == true) and (.bars[0].indicator.level == "warning")' "$S"
+    N=$(jq '.errors | length' <<<"$E")
+    check "the indicator count is $N" ".bars[0].indicator.count == $N and $N > 0" "$S"
     check "invalid keys and the discarded module are listed over IPC" '([.errors[] | .code] | sort | unique) == ["invalid","unknown-module"]' "$(errors)"
     stop
 else

@@ -4,10 +4,9 @@
 # started, and the shell runs on the offscreen platform.
 #   1. The Home Manager module evaluates and the unit passes QS_ICON_THEME=<theme>.
 #   2. The package builds.
-#   3. The shell starts with that theme and keeps answering IPC (no crash).
+#   3. The shell starts with that theme, keeps answering IPC (no crash) and logs the warning.
 #   4. Qt falls back: an icon that exists in your hicolor theme still resolves.
-# Verified so far (2026-12-09, in the sandbox): neither Qt nor Quickshell logs anything for a missing
-# theme, so the "warning in the log" of the criterion has no source today (see the N2 report).
+#   (core/IconTheme logs the warning: Qt and Quickshell say nothing about a missing theme.)
 set -u
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -62,8 +61,11 @@ for _ in $(seq 1 100); do
     sleep 0.1
 done
 if [ "$up" = yes ] && kill -0 "$PID" 2>/dev/null; then ok "IPC answers and the process is alive"; else bad "the shell did not start" "$(tail -5 "$TMP/shell.log")"; fi
-echo "   warnings about the theme in the log (informative):"
-sed 's/\x1b\[[0-9;]*m//g' "$TMP/shell.log" | grep -iE "icon|theme" | grep -v "Launching" | sed 's/^/     /' || true
+if sed 's/\x1b\[[0-9;]*m//g' "$TMP/shell.log" | grep -qE "WARN.*\[icons\] icon theme \"$THEME\" not found"; then
+    ok "the log has the warning: icon theme \"$THEME\" not found"
+else
+    bad "no icon theme warning in the log" "$(sed 's/\x1b\[[0-9;]*m//g' "$TMP/shell.log" | grep -i icon | head -3)"
+fi
 kill "$PID" 2>/dev/null
 wait "$PID" 2>/dev/null
 

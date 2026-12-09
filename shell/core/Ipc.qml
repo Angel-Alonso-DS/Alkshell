@@ -27,7 +27,7 @@ Scope {
         function errors(): string {
             return JSON.stringify({
                 ok: true,
-                errors: Config.issues.concat(Modules.problems),
+                errors: Problems.list,
                 log: Log.problems()
             });
         }

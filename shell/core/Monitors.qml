@@ -42,7 +42,7 @@ Singleton {
 
     // Connector, width and height the compositor gave each existing bar.
     function barGeometry(): var {
-        return root.bars.filter(b => b !== null && b !== undefined).map(b => ({ screen: b.screen.name, width: b.width, height: b.height }));
+        return root.bars.filter(b => b !== null && b !== undefined).map(b => ({ screen: b.screen.name, width: b.width, height: b.height, indicator: b.indicatorState }));
     }
 
     // FR-COMP-11: the active renderer, logged once, when the first window reports it.

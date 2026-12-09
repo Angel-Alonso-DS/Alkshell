@@ -44,6 +44,7 @@ ShellRoot {
         Modules.start();
         Monitors.init();
         Theme.checkFont();
+        IconTheme.check();
         root.coreReady = true;
         Log.info("shell", "started");
     }

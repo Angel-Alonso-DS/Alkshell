@@ -103,6 +103,9 @@ shell.status/errors/capabilities/config · bar.toggle/show/hide(monitor?) · lau
 - Tonos: `modules.<id>.tone` ∈ {a, b, c}; el tono por defecto lo declara cada módulo (workspaces a, time c, date b, battery c). Paleta: `toneA` #0A131D, `toneB` #122131, `toneC` #1C2D3E.
 - `time`: `<U+F43A> HH:mm`; `date`: ` <U+F0E17> dd-MM`. Fuente: `SystemClock` con precisión de minutos.
 - Margen lateral fijo de 4 px y `monitors.default.height = 42`.
+- Excepción de NFR-MNT-02: `time` y `date` usan `SystemClock` de `Quickshell` directamente (fuente de tiempo; no ejecuta nada ni consulta el sistema). Los módulos nunca usan `Exec`, `Quickshell.Hyprland` ni `Quickshell.Services.*`; un check estático lo comprueba.
+- Renombrado: los archivos de módulo son `*Module.qml` (comparten nombre con los adaptadores de `services/`).
+- Tema de iconos (S1, FR-CONF-18): al arrancar, `core/IconTheme` busca `icons/<tema>/index.theme` en `$XDG_DATA_HOME`, cada dir de `$XDG_DATA_DIRS` y `~/.icons` (con `FileView`, sin `Process`) y avisa si no existe; Qt y Quickshell no avisan.
 - Fuente: `theme.font.family` (`JetBrainsMono Nerd Font`) y `theme.font.size` (16), en negrita; la shell no la instala (FR-CONF-19: aviso si no se resuelve).
 - Opacidad del fondo de la barra: α = 1 − `transparency` efectiva (perfil y `overrides`); balanced y expressive 0,20, minimal 0.
 - Workspaces: clic con `Exec.hyprDispatch(["hl.dsp.focus({ workspace = <id> })"])` (id entero validado); sin número fijo, solo los que existen en Hyprland (desviación conocida de FR-BAR-02 en la laptop, a resolver en config-of-nixos fuera de N2). Excepción de FR-BAR-09: cambiar de workspace no lleva IPC propia, porque ya tiene atajo en Hyprland.
