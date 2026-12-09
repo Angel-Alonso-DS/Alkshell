@@ -166,10 +166,10 @@ in
       status=1
     fi
 
-    # A7 / NFR-MNT-02: only core/Exec may create a Process.
-    offenders=$(grep -rlE '\bProcess[[:space:]]*\{' . | grep -vE '^(\./)?core/Exec[^/]*\.qml$' || true)
+    # A7 / NFR-MNT-02: only core/Exec may create a Process or call execDetached.
+    offenders=$(grep -rlE '\bProcess[[:space:]]*\{|\bexecDetached\b' . | grep -vE '^(\./)?core/Exec[^/]*\.qml$' || true)
     if [ -n "$offenders" ]; then
-      echo "A7: Process outside core/Exec: $offenders" >&2
+      echo "A7: Process or execDetached outside core/Exec: $offenders" >&2
       status=1
     fi
 
@@ -177,8 +177,7 @@ in
     exit $status
   '';
 
-  # NFR-MNT-02: qmllint as static analysis. Feasibility with Quickshell's types is
-  # still to be confirmed in N0.
+  # FR-DIST-07: QML syntax check with qmllint. Warnings do not fail the check.
   qmllint = pkgs.runCommand "alkshell-qmllint" { nativeBuildInputs = [ pkgs.qt6.qtdeclarative ]; } ''
     cd ${shellSrc}/shell
     find . -name '*.qml' -print0 \
