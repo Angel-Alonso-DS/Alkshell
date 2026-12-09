@@ -112,10 +112,13 @@ Singleton {
         font.pixelSize: root.fontSize
     }
 
+    // Family Qt actually uses for the configured one.
+    readonly property string resolvedFont: _fontProbe.fontInfo.family
+
     // FR-CONF-19: the shell does not install the font; warn when the resolved family differs.
     function checkFont(): void {
         const wanted = root.fontFamily;
-        const resolved = _fontProbe.fontInfo.family;
+        const resolved = root.resolvedFont;
         if (resolved !== wanted)
             Log.warn("theme", "configured font \"" + wanted + "\" resolved to \"" + resolved + "\"");
         else

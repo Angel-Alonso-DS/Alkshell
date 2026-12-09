@@ -66,6 +66,9 @@ tests/, docs/
 - Sesión UWSM: `uwsm check is-active` sin argumento también da cierto con cualquier `graphical-session.target`; se usa `systemctl --user is-active --quiet 'wayland-wm@*.service'` y `uwsm --version`.
 - El CLI de Quickshell parte un argumento `["a","b"]` en varios; los argumentos de prueba van como objeto JSON. Con `QT_QPA_PLATFORM=offscreen` hay una pantalla de nombre vacío, y `Quickshell.screens` está vacío justo al arrancar.
 - La shell no escribe `config.json`; solo `state.json` (lista cerrada de claves).
+- Un `Loader` de QtQuick contiene el fallo al crear un `PanelWindow` (estado Error; el motivo sale de `Qt.createComponent(source).errorString()`); un `LazyLoader` no: toda la configuración falla al cargar (verificado el 2026-12-09, Quickshell 0.3.0). Las barras se crean con `Loader`.
+- Quickshell 0.3.0 necesita un `qmldir` para resolver tipos del mismo directorio (`Block is not a type` sin él); `import "."` no basta. `shell/bar/qmldir` los declara.
+- Pruebas con la shell real: sway headless (`WLR_BACKENDS=headless`, `WLR_RENDERER=pixman`) en el sandbox de nix, con `sway-unwrapped` (`pkgs.sway` envuelve `dbus-run-session` y necesita `dbus-daemon`) y `grim`, solo en `nix/checks.nix`. Sin compositor (offscreen) no hay backend de `PanelWindow`.
 
 ## Supuestos sin verificar (no depender de ellos sin plan B)
 

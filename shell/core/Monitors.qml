@@ -33,6 +33,18 @@ Singleton {
         return merged;
     }
 
+    // Bar windows created by shell.qml (live references; null once destroyed).
+    property var bars: []
+
+    function reportBar(window: var): void {
+        root.bars = root.bars.concat([window]);
+    }
+
+    // Connector, width and height the compositor gave each existing bar.
+    function barGeometry(): var {
+        return root.bars.filter(b => b !== null && b !== undefined).map(b => ({ screen: b.screen.name, width: b.width, height: b.height }));
+    }
+
     property bool _started: false
     property string _logged: ""
 

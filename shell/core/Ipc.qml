@@ -18,7 +18,8 @@ Scope {
                 failedModules: Modules.failed,
                 profile: Config.profile,
                 config: Config.effective,
-                monitors: Monitors.assignment
+                monitors: Monitors.assignment,
+                bars: Monitors.barGeometry()
             });
         }
 

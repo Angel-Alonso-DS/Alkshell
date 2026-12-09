@@ -188,6 +188,36 @@ let
         touch $out
       '';
 
+  # Fonts for the tests only: neither the package nor the unit install any (FR-CONF-19).
+  testFonts = pkgs.makeFontsConf { fontDirectories = [ pkgs.nerd-fonts.jetbrains-mono ]; };
+
+  # The same, on a headless sway (wlroots, pixman renderer) so the real bars exist. sway-unwrapped:
+  # pkgs.sway wraps dbus-run-session, which needs a dbus-daemon the sandbox lacks.
+  swayTests =
+    name: script:
+    pkgs.runCommand "alkshell-${name}-tests"
+      {
+        nativeBuildInputs = with pkgs; [
+          bash
+          coreutils
+          findutils
+          gnugrep
+          gnused
+          jq
+          python3
+        ];
+      }
+      ''
+        export QUICKSHELL=${pkgs.quickshell}/bin/quickshell
+        export SHELL_DIR=${shellSrc}/shell
+        export COMPOSITOR=sway
+        export SWAY=${pkgs.sway-unwrapped}/bin/sway
+        export GRIM=${pkgs.grim}/bin/grim
+        export FONTCONFIG_FILE=${testFonts}
+        bash ${testsSrc}/tests/${script}
+        touch $out
+      '';
+
   failed = builtins.filter (a: !(builtins.elemAt a 0)) moduleAssertions;
 in
 {
@@ -255,14 +285,14 @@ in
     else
       throw "hm-module check failed: ${lib.concatMapStringsSep ", " (a: builtins.elemAt a 1) failed}";
 
-  # N1a: Log, Config, ShellState and the `shell` IPC target.
-  n1a = offscreenTests "n1a" "n1a/run.sh";
+  # N1a: Log, Config, ShellState and the `shell` IPC target (real shell on a headless sway).
+  n1a = swayTests "n1a" "n1a/run.sh";
 
-  # N1b: Modules, Monitors, Exec and the `profile` IPC target.
+  # N1b: Modules, Monitors, Exec and the `profile` IPC target (offscreen).
   n1b = offscreenTests "n1b" "n1b/run.sh";
 
-  # N2: schema keys, Theme, modules and bar.
-  n2 = offscreenTests "n2" "n2/run.sh";
+  # N2: schema keys, Theme, bar geometry, font and modules (headless sway).
+  n2 = swayTests "n2" "n2/run.sh";
 
   # Static checks over the QML tree.
   static = pkgs.runCommand "alkshell-static-check" { } ''

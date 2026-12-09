@@ -40,6 +40,42 @@ check "one warning per invalid key (3)" '[.errors[] | select(.code == "invalid")
 check "the tone warning names the path" '.errors[] | select(.path == "modules.time.tone") | .rejected == "z"' "$E"
 stop
 
+# =========================================================================
+echo "FR-BAR-01 (geometry only; FR-BAR-05 is a manual P test)"
+if [ "$COMPOSITOR" = sway ]; then
+    start geometry - - || exit 1
+    S=$(status)
+    check "one bar, as wide as the output minus the 4 px side margins, 42 px high" \
+        '.bars | length == 1 and .[0].width == 1272 and .[0].height == 42' "$S"
+    grab "$W/shot.ppm"
+    G=$(python3 -I "$HERE/geometry.py" "$W/shot.ppm")
+    check "screenshot: bar height is 42 +-1 px" '.bar_height >= 41 and .bar_height <= 43' "$G"
+    check "screenshot: side margins are 4 px" '.left_margin == 4 and .right_margin == 4' "$G"
+    stop
+else
+    echo "  skipped: needs COMPOSITOR=sway"
+fi
+
+echo "FR-CONF-19: configured font"
+if [ -n "$FONTCONFIG_FILE" ]; then
+    start font-present - - harness || exit 1
+    F=$(ipc harness font)
+    check "the resolved family equals the configured one" '.resolved == .configured and .configured == "JetBrainsMono Nerd Font"' "$F"
+    check "U+E0B6 has a width greater than 0" '.width > 0' "$F"
+    expect "no font warning is logged" bash -c '! sed "s/\x1b\[[0-9;]*m//g" "$0" | grep -qE "WARN.*\[theme\]"' "$LOG"
+    stop
+    cat >"$WORK/config-nofont.json" <<'JSON'
+{ "version": 1, "theme": { "font": { "family": "No Such Font Family" } } }
+JSON
+    start font-absent "$WORK/config-nofont.json" - harness || exit 1
+    F=$(ipc harness font)
+    check "a missing family resolves to a different one" '.resolved != .configured' "$F"
+    expect "the warning names both families" grep -qE 'WARN.*\[theme\] configured font "No Such Font Family" resolved to "[^"]+"' <<<"$(clean)"
+    stop
+else
+    echo "  skipped: needs FONTCONFIG_FILE with the test font"
+fi
+
 echo
 echo "N2: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

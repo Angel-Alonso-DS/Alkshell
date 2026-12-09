@@ -28,6 +28,7 @@ ShellRoot {
             required property var modelData
 
             Component.onCompleted: barLoader.setSource("bar/Bar.qml", { screen: barLoader.modelData })
+            onLoaded: Monitors.reportBar(item)
             onStatusChanged: {
                 if (status === Loader.Error)
                     Log.error("bar", "cannot create the bar for \"" + modelData.name + "\": " + Qt.createComponent("bar/Bar.qml").errorString());
