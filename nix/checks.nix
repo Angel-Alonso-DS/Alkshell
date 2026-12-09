@@ -98,6 +98,10 @@ let
         "QT_QPA_PLATFORM=wayland"
       ]
       [
+        (has d.Service.Environment "QS_DISABLE_CRASH_HANDLER=1")
+        "the unit disables Quickshell's crash handler (systemd handles restarts)"
+      ]
+      [
         (has d.Service.Environment "QS_ICON_THEME=hicolor")
         "QS_ICON_THEME=hicolor by default"
       ]
@@ -252,11 +256,14 @@ in
       present QT_QPA_PLATFORM=wayland default.env
       present QS_ICON_THEME=breeze default.env
       present QS_CONFIG_PATH=${probe}/share/alkshell default.env
+      # The crash handler is disabled by the unit only; the wrapper leaves it as the caller has it.
+      absent QS_DISABLE_CRASH_HANDLER default.env
 
       # Without the variables, the wrapper sets its own values.
       env -i ${probe}/bin/alkshell > bare.env
       present QT_QPA_PLATFORM=wayland bare.env
       present QS_ICON_THEME=hicolor bare.env
+      absent QS_DISABLE_CRASH_HANDLER bare.env
       present QT_QUICK_BACKEND=software bare.env
 
       # GL mode removes QT_QUICK_BACKEND instead of forcing software.
