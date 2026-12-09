@@ -182,7 +182,9 @@ in
   qmllint = pkgs.runCommand "alkshell-qmllint" { nativeBuildInputs = [ pkgs.qt6.qtdeclarative ]; } ''
     cd ${shellSrc}/shell
     find . -name '*.qml' -print0 \
-      | xargs -0 qmllint -I ${pkgs.quickshell}/${pkgs.qt6.qtbase.qtQmlPrefix}
+      | xargs -0 qmllint \
+          -I ${pkgs.quickshell}/${pkgs.qt6.qtbase.qtQmlPrefix} \
+          -I ${pkgs.qt6.qtdeclarative}/${pkgs.qt6.qtbase.qtQmlPrefix}
     touch $out
   '';
 }
