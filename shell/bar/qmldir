@@ -1,0 +1,3 @@
+# Quickshell resolves same-directory types only through a qmldir (verified on 0.3.0).
+Block 1.0 Block.qml
+Zone 1.0 Zone.qml

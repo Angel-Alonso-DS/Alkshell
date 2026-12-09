@@ -3,7 +3,6 @@
 //@ pragma StateDir $BASE/alkshell
 import QtQuick
 import Quickshell
-import "bar"
 import "core"
 import "theme"
 
@@ -20,10 +19,19 @@ ShellRoot {
     Variants {
         model: root.coreReady ? Monitors.screens : []
 
-        Bar {
+        // A Loader (QtQuick) contains the failure to create a PanelWindow (for instance, no
+        // layer-shell backend): the shell and IPC stay up and the error is logged. A
+        // LazyLoader does not contain it: the whole configuration fails to load.
+        Loader {
+            id: barLoader
+
             required property var modelData
 
-            screen: modelData
+            Component.onCompleted: barLoader.setSource("bar/Bar.qml", { screen: barLoader.modelData })
+            onStatusChanged: {
+                if (status === Loader.Error)
+                    Log.error("bar", "cannot create the bar for \"" + modelData.name + "\": " + Qt.createComponent("bar/Bar.qml").errorString());
+            }
         }
     }
 

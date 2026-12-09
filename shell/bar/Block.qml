@@ -1,7 +1,5 @@
 import QtQuick
-import Quickshell
 import "../core"
-import "../modules/registry.js" as Registry
 import "../theme"
 
 // One module block: its opening divider plus the coloured body that hosts the module.
@@ -65,10 +63,16 @@ Item {
             id: loader
 
             anchors.fill: parent
-            source: Quickshell.shellPath("modules/" + Registry.MODULES[root.moduleId])
+            source: Modules.sourceFor(root.moduleId)
             onLoaded: {
                 if (item.monitorName !== undefined)
                     item.monitorName = root.screenName;
+                Modules.reportLoaded(root.moduleId);
+            }
+            onStatusChanged: {
+                // Loader does not expose the reason; a Component created from the same source does.
+                if (status === Loader.Error)
+                    Modules.reportFailed(root.moduleId, Qt.createComponent(source).errorString());
             }
         }
     }
