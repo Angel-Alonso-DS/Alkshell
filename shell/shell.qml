@@ -1,5 +1,4 @@
 //@ pragma ShellId alkshell
-//@ pragma AppId alkshell
 import QtQuick
 import Quickshell
 

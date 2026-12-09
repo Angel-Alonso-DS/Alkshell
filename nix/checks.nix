@@ -43,6 +43,11 @@ let
     renderer = "gl";
   };
 
+  # Stand-in Quickshell to prove `package` is honored. Only evaluated, never built.
+  overridden = evalHome {
+    package = pkgs.writeShellScriptBin "quickshell" "exit 0";
+  };
+
   svcOf = cfg: cfg.systemd.user.services.alkshell;
   has = list: x: builtins.elem x list;
 
@@ -112,6 +117,11 @@ let
       [
         (d.Unit.X-Restart-Triggers == [ ])
         "no restart trigger without settings"
+      ]
+      # FR-DIST-05: `package` replaces the Quickshell used by the unit
+      [
+        ((svcOf overridden).Service.ExecStart != d.Service.ExecStart)
+        "package overrides Quickshell"
       ]
       # Custom options
       [
