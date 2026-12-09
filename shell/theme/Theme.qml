@@ -117,8 +117,8 @@ Singleton {
         const wanted = root.fontFamily;
         const resolved = _fontProbe.fontInfo.family;
         if (resolved !== wanted)
-            Log.warn("theme", "font \"" + wanted + "\" is not installed; Qt resolved \"" + resolved + "\"");
+            Log.warn("theme", "configured font \"" + wanted + "\" resolved to \"" + resolved + "\"");
         else
-            Log.info("theme", "font \"" + wanted + "\" resolved");
+            Log.info("theme", "configured font \"" + wanted + "\" resolved to \"" + resolved + "\"");
     }
 }
