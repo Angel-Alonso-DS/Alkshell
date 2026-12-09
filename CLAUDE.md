@@ -49,7 +49,7 @@ tests/, docs/
 ## Restricciones técnicas verificadas (Fase 0)
 
 - Renderizado por software (`QT_QUICK_BACKEND=software`); `MultiEffect` no dibuja nada con él.
-- La unidad no hereda `QT_QPA_PLATFORMTHEME`, `QML2_IMPORT_PATH` ni `QT_PLUGIN_PATH`; fija `QT_QPA_PLATFORM`, `QT_QUICK_BACKEND` y `QS_ICON_THEME`.
+- Ni la unidad ni el wrapper `bin/alkshell` heredan `QT_QPA_PLATFORMTHEME`, `QML2_IMPORT_PATH` ni `QT_PLUGIN_PATH`; fijan `QT_QPA_PLATFORM` y `QS_ICON_THEME`. El backend lo decide el wrapper con `ALKSHELL_RENDERER` (`software` por defecto; `gl` quita `QT_QUICK_BACKEND`).
 - Todo se lanza como programa + argumentos; nunca `sh -c`. Apps con `uwsm app --` o, sin UWSM, `systemd-run --user --scope` (`setsid` no basta: `KillMode=control-group`).
 - `DesktopEntry.execute()` ignora `Terminal=true`: usar `exec.terminal`.
 - `hyprctl dispatch` se interpreta por stdout (`ok`, `error:`, `warning:`), no por el código de salida; `execDetached` no sirve si hace falta el resultado.
