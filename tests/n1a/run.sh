@@ -19,7 +19,7 @@ source "$HERE/../lib.sh"
 echo "FR-CORE-01 / FR-CONF-08: defaults and XDG path"
 start no-files - - || exit 1
 S=$(status)
-check "no files: IPC answers, no modules loaded, balanced profile" '.ok == true and .modules == [] and .profile == "balanced"' "$S"
+check "no files: IPC answers, the default modules are loaded, balanced profile" '.ok == true and .modules == ["battery","date","time","workspaces"] and .profile == "balanced"' "$S"
 if [ "$(jq -S .config <<<"$S")" = "$(jq -S . "$FIX/defaults.json")" ]; then ok "no files: effective config equals tests/n1a/fixtures/defaults.json"; else bad "no files: effective config differs from defaults.json" "$(diff <(jq -S .config <<<"$S") <(jq -S . "$FIX/defaults.json"))"; fi
 check "no files: errors list is empty" '.errors == []' "$(errors)"
 clean_log=$(sed 's/\x1b\[[0-9;]*m//g' "$LOG")
@@ -59,13 +59,13 @@ H=$(sha "$CFG")
 S=$(status)
 E=$(errors)
 check "invalid profile -> default; valid siblings kept" '.config.profile == "balanced" and .config.power.initial == "normal" and .config.monitors.default.hideDelay == 2500' "$S"
-check "out-of-range value -> default" '.config.monitors.default.height == 32' "$S"
+check "out-of-range value -> default" '.config.monitors.default.height == 42' "$S"
 check "wrong type -> default" '.config.launcher.modes == []' "$S"
 check "one warning per invalid key (3)" '[.errors[] | select(.code == "invalid")] | length == 3' "$E"
 check "warning names property, layer and applied value" \
     '.errors[] | select(.path == "profile") | .layer == "config" and .file == "config.json" and .rejected == "nope" and .applied == "balanced" and .appliedFrom == "defaults" and (.message | contains("profile") and contains("config.json") and contains("\"balanced\""))' "$E"
 check "the same fields for a nested key" \
-    '.errors[] | select(.path == "monitors.default.height") | .rejected == 5 and .applied == 32' "$E"
+    '.errors[] | select(.path == "monitors.default.height") | .rejected == 5 and .applied == 42' "$E"
 alive && ok "process stays alive (same PID $PID)" || bad "process died"
 clean_log=$(sed 's/\x1b\[[0-9;]*m//g' "$LOG")
 expect "journal: WARN line with [config] module and the property" grep -qE 'WARN.*\[config\] profile in config.json: .*"balanced"' <<<"$clean_log"
@@ -121,7 +121,7 @@ start corrupt config-corrupt.json - || exit 1
 H=$(sha "$CFG")
 S=$(status)
 E=$(errors)
-check "corrupt config.json -> defaults (FR-CORE-03)" '.profile == "balanced" and .config.monitors.default.height == 32' "$S"
+check "corrupt config.json -> defaults (FR-CORE-03)" '.profile == "balanced" and .config.monitors.default.height == 42' "$S"
 check "reported as an error" '.errors | length == 1 and .[0].level == "error" and .[0].code == "corrupt" and .[0].file == "config.json"' "$E"
 clean_log=$(sed 's/\x1b\[[0-9;]*m//g' "$LOG")
 expect "journal: ERROR attributed to [config] (FR-CORE-09, NFR-OBS-01)" grep -qE 'ERROR.*\[config\] config.json: invalid JSON' <<<"$clean_log"
@@ -129,7 +129,7 @@ alive && ok "PID unchanged ($PID) after the error (FR-CORE-09)" || bad "process 
 stop
 expect "corrupt config.json untouched (hash unchanged)" test "$(sha "$CFG")" = "$H"
 start corrupt2 config-corrupt.json state-valid.json || exit 1
-check "corrupt config.json + valid state.json -> defaults + state" '.profile == "expressive" and .config.monitors.default.height == 32' "$(status)"
+check "corrupt config.json + valid state.json -> defaults + state" '.profile == "expressive" and .config.monitors.default.height == 42' "$(status)"
 stop
 
 echo "FR-CONF-09: newer schema version"

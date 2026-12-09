@@ -98,6 +98,10 @@ let
         "QT_QPA_PLATFORM=wayland"
       ]
       [
+        (has d.Service.Environment "QS_DISABLE_CRASH_HANDLER=1")
+        "the unit disables Quickshell's crash handler (systemd handles restarts)"
+      ]
+      [
         (has d.Service.Environment "QS_ICON_THEME=hicolor")
         "QS_ICON_THEME=hicolor by default"
       ]
@@ -188,6 +192,36 @@ let
         touch $out
       '';
 
+  # Fonts for the tests only: neither the package nor the unit install any (FR-CONF-19).
+  testFonts = pkgs.makeFontsConf { fontDirectories = [ pkgs.nerd-fonts.jetbrains-mono ]; };
+
+  # The same, on a headless sway (wlroots, pixman renderer) so the real bars exist. sway-unwrapped:
+  # pkgs.sway wraps dbus-run-session, which needs a dbus-daemon the sandbox lacks.
+  swayTests =
+    name: script:
+    pkgs.runCommand "alkshell-${name}-tests"
+      {
+        nativeBuildInputs = with pkgs; [
+          bash
+          coreutils
+          findutils
+          gnugrep
+          gnused
+          jq
+          python3
+        ];
+      }
+      ''
+        export QUICKSHELL=${pkgs.quickshell}/bin/quickshell
+        export SHELL_DIR=${shellSrc}/shell
+        export COMPOSITOR=sway
+        export SWAY=${pkgs.sway-unwrapped}/bin/sway
+        export GRIM=${pkgs.grim}/bin/grim
+        export FONTCONFIG_FILE=${testFonts}
+        bash ${testsSrc}/tests/${script}
+        touch $out
+      '';
+
   failed = builtins.filter (a: !(builtins.elemAt a 0)) moduleAssertions;
 in
 {
@@ -222,11 +256,14 @@ in
       present QT_QPA_PLATFORM=wayland default.env
       present QS_ICON_THEME=breeze default.env
       present QS_CONFIG_PATH=${probe}/share/alkshell default.env
+      # The crash handler is disabled by the unit only; the wrapper leaves it as the caller has it.
+      absent QS_DISABLE_CRASH_HANDLER default.env
 
       # Without the variables, the wrapper sets its own values.
       env -i ${probe}/bin/alkshell > bare.env
       present QT_QPA_PLATFORM=wayland bare.env
       present QS_ICON_THEME=hicolor bare.env
+      absent QS_DISABLE_CRASH_HANDLER bare.env
       present QT_QUICK_BACKEND=software bare.env
 
       # GL mode removes QT_QUICK_BACKEND instead of forcing software.
@@ -255,11 +292,14 @@ in
     else
       throw "hm-module check failed: ${lib.concatMapStringsSep ", " (a: builtins.elemAt a 1) failed}";
 
-  # N1a: Log, Config, ShellState and the `shell` IPC target.
-  n1a = offscreenTests "n1a" "n1a/run.sh";
+  # N1a: Log, Config, ShellState and the `shell` IPC target (real shell on a headless sway).
+  n1a = swayTests "n1a" "n1a/run.sh";
 
-  # N1b: Modules, Monitors, Exec and the `profile` IPC target.
+  # N1b: Modules, Monitors, Exec and the `profile` IPC target (offscreen).
   n1b = offscreenTests "n1b" "n1b/run.sh";
+
+  # N2: schema keys, Theme, bar geometry, font and modules (headless sway).
+  n2 = swayTests "n2" "n2/run.sh";
 
   # Static checks over the QML tree.
   static = pkgs.runCommand "alkshell-static-check" { } ''
@@ -278,6 +318,27 @@ in
       echo "A7: Process or execDetached outside core/Exec: $offenders" >&2
       status=1
     fi
+
+    # NFR-MNT-02: only core and services reach Exec, Hyprland and UPower; the UI (bar, modules,
+    # popouts, launcher, theme) reads adapters (shell.qml, the startup wiring, is exempt) and asks them for actions.
+    ui=$(find . -name '*.qml' -not -path './core/*' -not -path './services/*' -not -path './shell.qml')
+    offenders=$(grep -nE 'import Quickshell\.(Hyprland|Services)|\bExec\.' $ui || true)
+    if [ -n "$offenders" ]; then
+      echo "NFR-MNT-02: the UI uses Exec, Quickshell.Hyprland or a Quickshell.Services type directly:" >&2
+      echo "$offenders" >&2
+      status=1
+    fi
+
+    # FR-SEC-03: text coming from the system is plain. Text defaults to AutoText, which reads
+    # HTML, so every Text item must set textFormat: Text.PlainText.
+    for f in $(find . -name '*.qml'); do
+      texts=$(grep -cE '(^|[^A-Za-z])Text[[:space:]]*\{' "$f" || true)
+      plain=$(grep -cE 'textFormat:[[:space:]]*Text\.PlainText' "$f" || true)
+      if [ "$texts" -ne "$plain" ]; then
+        echo "FR-SEC-03: $f has $texts Text items and $plain with textFormat: Text.PlainText" >&2
+        status=1
+      fi
+    done
 
     [ $status -eq 0 ] && touch $out
     exit $status

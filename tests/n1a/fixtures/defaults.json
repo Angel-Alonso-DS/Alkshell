@@ -2,18 +2,45 @@
   "version": 1,
   "profile": "balanced",
   "overrides": {},
-  "power": { "initial": null },
-  "exec": { "terminal": ["kitty"] },
+  "power": {
+    "initial": null
+  },
+  "exec": {
+    "terminal": [
+      "kitty"
+    ]
+  },
   "monitors": {
     "default": {
       "visibility": "always",
       "hideDelay": 1000,
-      "height": 32,
-      "modules": { "left": [], "center": [], "right": [] }
+      "height": 42,
+      "modules": {
+        "left": [
+          "workspaces"
+        ],
+        "center": [
+          "time",
+          "date"
+        ],
+        "right": [
+          "battery"
+        ]
+      }
     }
   },
   "modules": {},
   "popouts": {},
-  "launcher": { "modes": [], "keys": {}, "history": {} },
-  "theme": { "colors": {} }
+  "launcher": {
+    "modes": [],
+    "keys": {},
+    "history": {}
+  },
+  "theme": {
+    "colors": {},
+    "font": {
+      "family": "JetBrainsMono Nerd Font",
+      "size": 16
+    }
+  }
 }

@@ -108,6 +108,11 @@ in
           "QT_QPA_PLATFORM=wayland"
           "QS_ICON_THEME=${cfg.iconTheme}"
           "ALKSHELL_RENDERER=${cfg.renderer}"
+          # Quickshell's crash handler relaunches the shell under the same PID, so systemd would
+          # never see the crash (no restart count, no limit, a dialog and zombies per crash).
+          # Disabled here so a crash ends the process and systemd restarts it and applies its
+          # start limit. Only the unit: `alkshell` run by hand keeps the handler for debugging.
+          "QS_DISABLE_CRASH_HANDLER=1"
           # The system profile comes last, so hyprctl and uwsm are the system's (FR-DIST-04).
           "PATH=${lib.makeBinPath runtimeDeps}:/run/current-system/sw/bin"
         ];

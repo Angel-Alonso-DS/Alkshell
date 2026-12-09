@@ -1,13 +1,13 @@
 pragma Singleton
 
 import QtQuick
-import QtQml.Models
 import Quickshell
 import "../modules/registry.js" as Registry
 
-// Module loader (FR-CORE-05, 06, 09). A module is enabled when its id appears in any
-// `monitors.*.modules` list (default included); only enabled modules are created, each in
-// its own Loader, so one failing to load does not affect the others (S8).
+// Module registry (FR-CORE-05, 06, 09). A module is enabled when its id appears in any
+// `monitors.*.modules` list (default included); only enabled modules are created, each by a
+// Loader in the bars (so one failing to load does not affect the others, S8). Modules only
+// keeps the enabled list and gathers what the Loaders report.
 Singleton {
     id: root
 
@@ -29,8 +29,6 @@ Singleton {
                 module: f.id,
                 message: "module " + f.id + " failed to load: " + f.error
             })))
-
-    property bool _active: false
 
     function known(id: string): bool {
         return Object.prototype.hasOwnProperty.call(Registry.MODULES, id);
@@ -67,36 +65,27 @@ Singleton {
         }
         root.unknown = unknown;
         root.enabled = enabled;
-        root._active = true;
         Log.info("modules", "enabled: " + JSON.stringify(enabled));
     }
 
+    // Source URL of a registered module.
+    function sourceFor(id: string): url {
+        return Quickshell.shellPath("modules/" + Registry.MODULES[id]);
+    }
+
+    // The bars (one Loader per module and per bar) report here. Several bars report the same
+    // id: results are grouped by id, so each id appears once.
     function reportLoaded(id: string): void {
+        if (root.loaded.indexOf(id) >= 0)
+            return;
         root.loaded = root.loaded.concat([id]);
         Log.info("module:" + id, "loaded");
     }
 
     function reportFailed(id: string, error: string): void {
+        if (root.failed.some(f => f.id === id))
+            return;
         root.failed = root.failed.concat([{ id: id, error: error.trim() }]);
         Log.error("module:" + id, "failed to load: " + error.trim());
-    }
-
-    Instantiator {
-        model: root._active ? root.enabled : []
-
-        delegate: Loader {
-            id: loader
-
-            required property string modelData
-
-            source: Quickshell.shellPath("modules/" + Registry.MODULES[loader.modelData])
-            onLoaded: root.reportLoaded(loader.modelData)
-            onStatusChanged: {
-                if (loader.status === Loader.Error) {
-                    // Loader does not expose the reason; a Component created from the same source does.
-                    root.reportFailed(loader.modelData, Qt.createComponent(loader.source).errorString());
-                }
-            }
-        }
     }
 }

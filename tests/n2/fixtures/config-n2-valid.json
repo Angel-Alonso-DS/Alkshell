@@ -1,0 +1,5 @@
+{
+  "version": 1,
+  "modules": { "time": { "tone": "a" }, "battery": { "tone": "b" } },
+  "theme": { "font": { "family": "Monospace", "size": 20 } }
+}

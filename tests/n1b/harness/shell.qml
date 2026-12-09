@@ -24,6 +24,25 @@ ShellRoot {
 
     Ipc {}
 
+    // Stands in for the bars: one Loader per enabled module, not inside a window, reporting to
+    // Modules as the bars do.
+    Instantiator {
+        model: Modules.enabled
+
+        delegate: Loader {
+            id: loader
+
+            required property string modelData
+
+            source: Modules.sourceFor(loader.modelData)
+            onLoaded: Modules.reportLoaded(loader.modelData)
+            onStatusChanged: {
+                if (loader.status === Loader.Error)
+                    Modules.reportFailed(loader.modelData, Qt.createComponent(loader.source).errorString());
+            }
+        }
+    }
+
     IpcHandler {
         target: "harness"
 

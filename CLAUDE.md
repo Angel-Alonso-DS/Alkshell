@@ -52,7 +52,7 @@ tests/, docs/
 - Ni la unidad ni el wrapper `bin/alkshell` heredan `QT_QPA_PLATFORMTHEME`, `QML2_IMPORT_PATH` ni `QT_PLUGIN_PATH`; fijan `QT_QPA_PLATFORM` y `QS_ICON_THEME`. El backend lo decide el wrapper con `ALKSHELL_RENDERER` (`software` por defecto; `gl` quita `QT_QUICK_BACKEND`).
 - Todo se lanza como programa + argumentos; nunca `sh -c`. Apps con `uwsm app --` o, sin UWSM, `systemd-run --user --scope` (`setsid` no basta: `KillMode=control-group`).
 - `DesktopEntry.execute()` ignora `Terminal=true`: usar `exec.terminal`.
-- `hyprctl dispatch` se interpreta por stdout (`ok`, `error:`, `warning:`), no por el código de salida; `execDetached` no sirve si hace falta el resultado.
+- `hyprctl dispatch` se interpreta por stdout (`ok`, `error:`, `warning:`), no por el código de salida. Con la configuración Lua de Hyprland 0.55, toda acción sobre Hyprland es una expresión `hl.dsp.*` enviada con `Exec.hyprDispatch` (por ejemplo, `["hl.dsp.focus({ workspace = 7 })"]` como un único argumento). La sintaxis clásica falla: `hyprctl dispatch workspace 7` da un error de Lua (verificado el 2026-12-09). No se usa `Hyprland.dispatch` de Quickshell, porque no devuelve resultado. `execDetached` no sirve si hace falta el resultado.
 - `UPower.displayDevice` y `PowerProfiles` dan valores provisionales hasta `ready`; batería con `isPresent`; porcentaje de 0 a 1.
 - Popouts: solo el popup en el grab; `ToplevelManager` inicializado al arrancar; restauración de foco a ~150 ms (provisional).
 - El reapuntado de un symlink no emite `fileChanged`.
@@ -62,10 +62,20 @@ tests/, docs/
 - Límite conocido: `alkshell ipc --pid <pid> …` no funciona, porque el wrapper fija `QS_CONFIG_PATH` y Quickshell trata la selección por config y por instancia como excluyentes. Las pruebas usan `quickshell ipc --pid`; el uso normal (`alkshell ipc call …`) funciona.
 - `FileView.setText` con texto idéntico al del archivo no emite `saved` ni `saveFailed`; no sustituye un `state.json` de solo lectura (`PermissionDenied`).
 - Un `Process` cuyo programa no existe no emite `exited`: `running` pasa a `false` y Quickshell avisa. `StdioCollector` termina antes que `exited`.
-- Quickshell solo captura SIGABRT y SIGSEGV: SIGTERM no ejecuta nada de QML. En salidas ordenadas (`quickshell kill`, recarga) solo corre el `Component.onDestruction` de `ShellRoot`, no el de los singletons.
+- El manejador de caídas de Quickshell 0.3.0 captura SIGSEGV, SIGABRT, SIGFPE, SIGILL, SIGBUS y SIGTRAP (`src/crash/handler.cpp`); SIGTERM no ejecuta nada de QML. Ante una de ellas, un fork hace `raise(sig)` (el coredump queda con el PID del fork, no con el principal), otro fork lanza el crash reporter (diálogo Qt, siempre; no se puede desactivar sin desactivar todo el manejador) y el proceso original se relanza con `execve` **con el mismo PID**, así que systemd no ve la caída. Si el proceso llevaba menos de 10 s vivo no se relanza (`exit(-1)`); pasados los 10 s no hay límite de relanzamientos. Los dos forks quedan como zombis (TODO del propio código). `QS_DISABLE_CRASH_HANDLER` (cualquier valor) lo desactiva entero (verificado en el código; en la prueba real del desktop, 2026-12-09, SIGABRT con el manejador activo dio `NRestarts 0`, mismo PID y el coredump bajo otro PID). En salidas ordenadas (`quickshell kill`, recarga) solo corre el `Component.onDestruction` de `ShellRoot`, no el de los singletons.
 - Sesión UWSM: `uwsm check is-active` sin argumento también da cierto con cualquier `graphical-session.target`; se usa `systemctl --user is-active --quiet 'wayland-wm@*.service'` y `uwsm --version`.
 - El CLI de Quickshell parte un argumento `["a","b"]` en varios; los argumentos de prueba van como objeto JSON. Con `QT_QPA_PLATFORM=offscreen` hay una pantalla de nombre vacío, y `Quickshell.screens` está vacío justo al arrancar.
 - La shell no escribe `config.json`; solo `state.json` (lista cerrada de claves).
+- Un `Loader` de QtQuick contiene el fallo al crear un `PanelWindow` (estado Error; el motivo sale de `Qt.createComponent(source).errorString()`); un `LazyLoader` no: toda la configuración falla al cargar (verificado el 2026-12-09, Quickshell 0.3.0). Las barras se crean con `Loader`.
+- Quickshell 0.3.0 necesita un `qmldir` para resolver tipos del mismo directorio (`Block is not a type` sin él); `import "."` no basta. `shell/bar/qmldir` los declara. Los singletons de `shell/services/` tampoco se resolvían desde `modules/` sin un `qmldir` explícito (`singleton Battery 1.0 Battery.qml`). `core/` y `theme/` sí se resolvían en ejecución al importarse desde la raíz, pero qmllint no los veía como singletons (`not declared as singleton in qmldir` y más de 100 `missing-property`); desde `8a05707` también tienen `qmldir` (`core/`: 8 singletons y `Ipc`; `theme/`: `Theme`), igual que `services/` y `bar/`.
+- Pruebas con la shell real: sway headless (`WLR_BACKENDS=headless`, `WLR_RENDERER=pixman`) en el sandbox de nix, con `sway-unwrapped` (`pkgs.sway` envuelve `dbus-run-session` y necesita `dbus-daemon`) y `grim`, solo en `nix/checks.nix`. Sin compositor (offscreen) no hay backend de `PanelWindow`.
+- qmllint: `nix flake check` no falla por avisos, pero quedan 11 conocidos (líneas de `8a05707`; main tenía 51). Todos son limitaciones de qmllint, no accesos a algo inexistente:
+  - `bar/Bar.qml:10` `uncreatable-type` (`PanelWindow`), `bar/Bar.qml:24` `unqualified` y `unresolved-type` (`margins`): qmllint no resuelve el tipo de Quickshell; la sintaxis con punto da lo mismo.
+  - `core/Exec.qml:150` `signal-handler-parameters` (`QProcess::ExitStatus` de `exited`): tipo de Quickshell no resuelto; ya estaba en main.
+  - `bar/Block.qml:22` (`defaultTone`), `:25` (`available`), `:63` (`implicitWidth`), `:73` (`monitorName`) `missing-property` sobre `QObject`: `Loader.item` es `QObject`; el contrato de módulo los hace opcionales y el código lo tiene en cuenta.
+  - `bar/Zone.qml:36` (`shown`) y `:39` (`tone`) `missing-property` sobre `QQuickItem`: `Repeater.itemAt()` devuelve `QQuickItem` y el delegado es siempre `Block`.
+  - `core/IconTheme.qml:47` `missing-property` (`text`) sobre `QObject`: `Instantiator.objectAt()` devuelve `QObject`; la sonda es un `FileView`.
+  - Regla: cualquier aviso de qmllint fuera de esta lista se investiga (causa y, si es un acceso real erróneo, corrección) antes de cerrar el hito. Si cambian las líneas, se actualiza la lista en el mismo commit.
 
 ## Supuestos sin verificar (no depender de ellos sin plan B)
 
@@ -76,6 +86,8 @@ S1 tema inexistente → hicolor · S2 escala 1,5 · S3 150 ms · S4 monitores he
 `alkshell ipc call <target> <función>`; respuestas JSON; error `{"ok":false,"error":"…"}` sin cambiar estado; sin monitor → el enfocado. Ninguna función recibe comandos ni código.
 shell.status/errors/capabilities/config · bar.toggle/show/hide(monitor?) · launcher.toggle(mode?)/open(mode)/close/clearHistory · profile.list/get/set(id) · power.list/get/set(policy) · popout.toggle/open(id, monitor?)/close · state.persist/discard (solo con FR-CONF-05).
 
+`shell.status` devuelve `ok`, `modules` (ids cargados), `failedModules`, `profile`, `config`, `monitors` (asignación por conector) y `bars`: una entrada `{screen, width, height}` por barra existente, con el tamaño en píxeles que dio el compositor (lista vacía si no se pudo crear ninguna). Las pruebas la sondean para saber que la barra existe.
+
 ## Esquemas v1 (etapa 4, aprobada)
 
 - `config.json`: `version` (entero de esquema), `profile`, `overrides`, `power.initial` (null = no imponer), `exec.terminal` (argv), `monitors.default` {visibility, hideDelay, height, modules{left,center,right}} + `monitors.<conector>` mezclado sobre default, `modules.<id>.action` {type popout|exec}, `popouts.<id>` {width, animation}, `launcher.modes/keys`, `theme.colors`.
@@ -85,11 +97,26 @@ shell.status/errors/capabilities/config · bar.toggle/show/hide(monitor?) · lau
 
 ## Decisiones de N1b (aprobadas el 2026-12-08)
 
-- Módulos: registro fijo `shell/modules/registry.js` (id → archivo QML), sin buscar en carpetas. Un módulo está habilitado si aparece en alguna lista de `monitors.*.modules` (incluida `default`); un id fuera del registro se descarta con aviso. Un `Loader` por módulo; un deshabilitado no se crea. Los módulos de prueba (correcto, error de sintaxis, import inexistente) viven solo en el harness de `tests/`, nunca en el paquete.
+- Módulos: registro fijo `shell/modules/registry.js` (id → archivo QML), sin buscar en carpetas. Un módulo está habilitado si aparece en alguna lista de `monitors.*.modules` (incluida `default`); un id fuera del registro se descarta con aviso. Un `Loader` por módulo y por barra (en las barras, no en `Modules`); un deshabilitado no se crea. `Modules` es el registro: guarda la lista de habilitados y reúne los fallos que reportan los `Loader` (`reportLoaded`/`reportFailed`), agrupados por id. Las pruebas de n1b usan un contenedor de prueba, sin ventana, que hace de barra (modificado el 2026-12-09). Los módulos de prueba (correcto, error de sintaxis, import inexistente) viven solo en el harness de `tests/`, nunca en el paquete.
 - Exec (`core/Exec.qml`): único archivo con `Process` y `execDetached`; nada de Exec se expone por IPC. Las aplicaciones llevan delante `uwsm app --` o, sin UWSM, `systemd-run --user --scope --`; un comando de un adapter que falla deja un error atribuido a ese adapter.
 - Monitores en pruebas: los automáticos usan las pantallas que haya (offscreen); la prueba con monitor headless de Hyprland es un script local aparte, ejecutado por el usuario en su sesión.
+- Caídas (aprobado el 2026-12-09, NFR-REC-01): la unidad lleva `QS_DISABLE_CRASH_HANDLER=1` para que una caída termine el proceso y el reinicio (`Restart=on-failure`) y su límite (`StartLimitBurst`) los gestione systemd; el coredump queda con el PID principal. Solo en la unidad: `bin/alkshell` a mano conserva el manejador para depurar (lo comprueba `wrapper-env`). Se pierde el informe con traza del crash reporter.
 - Parada de la unidad: `ExecStop=<quickshell> kill --pid $MAINPID`, para que la shell salga de forma ordenada y escriba lo pendiente (SIGTERM no ejecuta QML). Se usa `--pid` porque el kill por config depende de la pantalla y no distingue dos instancias del mismo paquete, y no se puede combinar con el wrapper (`QS_CONFIG_PATH`); por eso no es `alkshell kill`.
 - Perfil: `profile.set` escribe `state.json` al momento; el retardo queda solo para `launcher.history`. Si la escritura falla, el perfil queda aplicado en memoria con un aviso y se reintenta en el siguiente cambio.
+
+## Decisiones de N2 (aprobadas el 2026-12-09)
+
+- Referencia de diseño: la barra actual de Waybar (config-of-nixos `dev` 2de2864); FR-BAR-05 se mide contra sus capturas.
+- Divisores: los dibuja la barra, no son módulos. Regla simplificada: cada zona es un grupo de bloques; abre con U+E0B6 (color del tono del primer bloque, fondo transparente), entre vecinos va U+E0B4 (color del tono anterior sobre el fondo del siguiente) y cierra con U+E0B4 (tono del último bloque). Las variantes de mechabar llegan con la barra completa, así que FR-BAR-05 queda parcial en N2.
+- Tonos: `modules.<id>.tone` ∈ {a, b, c}; el tono por defecto lo declara cada módulo (workspaces a, time c, date b, battery c). Paleta: `toneA` #0A131D, `toneB` #122131, `toneC` #1C2D3E.
+- `time`: `<U+F43A> HH:mm`; `date`: ` <U+F0E17> dd-MM`. Fuente: `SystemClock` con precisión de minutos.
+- Margen lateral fijo de 4 px y `monitors.default.height = 42`.
+- Excepción de NFR-MNT-02: `time` y `date` usan `SystemClock` de `Quickshell` directamente (fuente de tiempo; no ejecuta nada ni consulta el sistema). Los módulos nunca usan `Exec`, `Quickshell.Hyprland` ni `Quickshell.Services.*`; un check estático lo comprueba.
+- Renombrado: los archivos de módulo son `*Module.qml` (comparten nombre con los adaptadores de `services/`).
+- Tema de iconos (S1, FR-CONF-18): al arrancar, `core/IconTheme` busca `icons/<tema>/index.theme` en `$XDG_DATA_HOME`, cada dir de `$XDG_DATA_DIRS` y `~/.icons` (con `FileView`, sin `Process`) y avisa si no existe; Qt y Quickshell no avisan.
+- Fuente: `theme.font.family` (`JetBrainsMono Nerd Font`) y `theme.font.size` (16), en negrita; la shell no la instala (FR-CONF-19: aviso si no se resuelve).
+- Opacidad del fondo de la barra: α = 1 − `transparency` efectiva (perfil y `overrides`); balanced y expressive 0,20, minimal 0.
+- Workspaces: clic con `Exec.hyprDispatch(["hl.dsp.focus({ workspace = <id> })"])` (id entero validado); sin número fijo, solo los que existen en Hyprland (desviación conocida de FR-BAR-02 en la laptop, a resolver en config-of-nixos fuera de N2). Excepción de FR-BAR-09: cambiar de workspace no lleva IPC propia, porque ya tiene atajo en Hyprland.
 
 ## Hitos (etapa 5, aprobada)
 

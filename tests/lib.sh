@@ -14,6 +14,16 @@ if [ -z "${QUICKSHELL:-}" ]; then
 fi
 QT_QPA_PLATFORM=${N1A_QPA_PLATFORM:-offscreen}
 
+# Compositor mode: COMPOSITOR=sway runs the instances on a headless sway (wlroots with the
+# pixman renderer), so the real bars exist. Needs SWAY (sway-unwrapped: pkgs.sway wraps
+# dbus-run-session and fails without dbus-daemon), GRIM and, optionally, FONTCONFIG_FILE for the
+# test font. Without it the instances use the offscreen platform and no bar can be created.
+: "${COMPOSITOR:=}"
+: "${SWAY:=}"
+: "${GRIM:=}"
+: "${FONTCONFIG_FILE:=}"
+WAYLAND_SOCK=
+
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/alkshell-test.XXXXXX")
 PIDS=()
 cleanup() {
@@ -22,6 +32,30 @@ cleanup() {
     rm -rf "$WORK"
 }
 trap cleanup EXIT
+
+# Starts the headless sway once (compositor mode only). Sets WAYLAND_SOCK and SWAY_RUN.
+start_sway() {
+    [ "$COMPOSITOR" = sway ] || return 0
+    [ -z "$WAYLAND_SOCK" ] || return 0
+    SWAY_RUN=$WORK/swayrun
+    mkdir -p -m 700 "$SWAY_RUN" "$WORK/swayhome"
+    echo "output HEADLESS-1 mode 1280x720" >"$WORK/sway.cfg"
+    env -i PATH="$PATH" HOME="$WORK/swayhome" XDG_RUNTIME_DIR="$SWAY_RUN" XDG_CACHE_HOME="$WORK/swayhome" \
+        ${FONTCONFIG_FILE:+FONTCONFIG_FILE="$FONTCONFIG_FILE"} \
+        WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 \
+        "$SWAY" -c "$WORK/sway.cfg" >"$WORK/sway.log" 2>&1 &
+    PIDS+=("$!")
+    local i
+    for i in $(seq 1 100); do
+        [ -S "$SWAY_RUN/wayland-1" ] && { WAYLAND_SOCK=$SWAY_RUN/wayland-1; return 0; }
+        sleep 0.1
+    done
+    echo "sway did not start in 10 s" >&2
+    tail -5 "$WORK/sway.log" >&2
+    return 1
+}
+# Captures the headless output as PPM into $1.
+grab() { WAYLAND_DISPLAY=$WAYLAND_SOCK "$GRIM" -t ppm "$1"; }
 
 PASS=0
 FAIL=0
@@ -76,9 +110,16 @@ start() {
     if [ "$state" != - ]; then
         case $state in /*) cp --no-preserve=mode "$state" "$STATE" ;; *) cp --no-preserve=mode "$FIX/$state" "$STATE" ;; esac
     fi
+    start_sway || return 1
+    local platform=$QT_QPA_PLATFORM
+    local -a compositor=()
+    if [ "$COMPOSITOR" = sway ]; then
+        platform=wayland
+        compositor=(WAYLAND_DISPLAY="$WAYLAND_SOCK" QT_QUICK_BACKEND=software ${FONTCONFIG_FILE:+FONTCONFIG_FILE="$FONTCONFIG_FILE"})
+    fi
     local -a envv=(env -i PATH="${STUB_BIN:+$STUB_BIN:}$PATH" HOME="$W/home" XDG_CONFIG_HOME="$W/config"
         XDG_STATE_HOME="$W/state" XDG_CACHE_HOME="$W/cache" XDG_RUNTIME_DIR="$W/run"
-        XDG_DATA_DIRS="$W/data" QT_QPA_PLATFORM="$QT_QPA_PLATFORM" "${EXTRA_ENV[@]}")
+        XDG_DATA_DIRS="$W/data" QT_QPA_PLATFORM="$platform" "${compositor[@]}" "${EXTRA_ENV[@]}")
     if [ "$mode" = harness ]; then
         mkdir -p "$W/shell"
         cp -r "$SHELL_DIR/." "$W/shell/"
@@ -93,11 +134,15 @@ start() {
     PIDS+=("$PID")
     RUNTIME=$W/run
     local i
+    # Ready when IPC answers and, with a compositor and the real shell, the bar exists
+    # (polled, up to 15 s).
+    local want='.ok == true'
+    if [ "$COMPOSITOR" = sway ] && [ "$mode" != harness ]; then want='.ok == true and (.bars | length) > 0'; fi
     for i in $(seq 1 150); do
-        if ipc shell status >/dev/null 2>&1; then return 0; fi
+        if ipc shell status 2>/dev/null | jq -e "$want" >/dev/null 2>&1; then return 0; fi
         sleep 0.1
     done
-    bad "instance $name did not answer IPC in 15 s" "$(tail -5 "$LOG")"
+    bad "instance $name was not ready in 15 s" "$(tail -5 "$LOG")"
     return 1
 }
 ipc() { XDG_RUNTIME_DIR=$RUNTIME "$QUICKSHELL" ipc --pid "$PID" call "$@"; }

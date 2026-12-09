@@ -18,7 +18,8 @@ Scope {
                 failedModules: Modules.failed,
                 profile: Config.profile,
                 config: Config.effective,
-                monitors: Monitors.assignment
+                monitors: Monitors.assignment,
+                bars: Monitors.barGeometry()
             });
         }
 
@@ -26,7 +27,7 @@ Scope {
         function errors(): string {
             return JSON.stringify({
                 ok: true,
-                errors: Config.issues.concat(Modules.problems),
+                errors: Problems.list,
                 log: Log.problems()
             });
         }
