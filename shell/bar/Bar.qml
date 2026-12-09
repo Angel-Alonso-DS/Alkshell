@@ -11,7 +11,7 @@ PanelWindow {
     id: root
 
     // Problems indicator state, read by the tests through shell status.
-    readonly property var indicatorState: indicator.state
+    readonly property var indicatorState: indicator.severity
 
     // Settings of this connector merged over monitors.default (FR-CONF-10).
     readonly property var settings: Monitors.settingsFor(root.screen.name)

@@ -1,0 +1,2 @@
+# Declares the Theme singleton (Quickshell 0.3.0 resolves it reliably with it).
+singleton Theme 1.0 Theme.qml

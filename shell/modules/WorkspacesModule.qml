@@ -33,7 +33,7 @@ Item {
                 readonly property var look: Format.workspaceLook(button.modelData)
 
                 width: label.implicitWidth + 20
-                height: row.height
+                height: parent.height
 
                 Rectangle {
                     anchors.fill: parent

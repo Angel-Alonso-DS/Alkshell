@@ -13,7 +13,7 @@ Item {
     readonly property string tone: "a"
     readonly property color accent: Problems.hasError ? Theme.critical : Theme.warning
     // For the tests (through shell status).
-    readonly property var state: ({ visible: root.shown, count: Problems.count, level: Problems.hasError ? "critical" : "warning" })
+    readonly property var severity: ({ visible: root.shown, count: Problems.count, level: Problems.hasError ? "critical" : "warning" })
 
     visible: root.shown
     implicitWidth: root.shown ? row.implicitWidth : 0

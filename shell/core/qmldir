@@ -1,0 +1,10 @@
+# Declares the singletons and types of core/ (Quickshell 0.3.0 resolves them reliably with it).
+singleton Config 1.0 Config.qml
+singleton Exec 1.0 Exec.qml
+singleton IconTheme 1.0 IconTheme.qml
+singleton Log 1.0 Log.qml
+singleton Modules 1.0 Modules.qml
+singleton Monitors 1.0 Monitors.qml
+singleton Problems 1.0 Problems.qml
+singleton ShellState 1.0 ShellState.qml
+Ipc 1.0 Ipc.qml

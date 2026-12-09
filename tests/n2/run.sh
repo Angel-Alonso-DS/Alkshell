@@ -191,6 +191,25 @@ check "a non-integer id yields no expression" '. == null' "$(L focusExpression '
 check "an id <= 0 yields no expression" '. == null' "$(L focusExpression '{"a":[0]}')"
 stop
 
+echo "Theme: the bundled profile cannot be read (missing, or a directory where the file should be) -> built-in values and an error in the log"
+HARNESS_DIR=$HERE/harness
+SAVED_SHELL_DIR=$SHELL_DIR
+for variant in missing unreadable; do
+    SHELL_DIR=$WORK/shell-$variant
+    mkdir -p "$SHELL_DIR"
+    cp -r "$SAVED_SHELL_DIR/." "$SHELL_DIR/"
+    chmod -R u+w "$SHELL_DIR"
+    if [ "$variant" = missing ]; then rm "$SHELL_DIR/theme/profiles/balanced.json"; else rm "$SHELL_DIR/theme/profiles/balanced.json" && mkdir "$SHELL_DIR/theme/profiles/balanced.json"; fi
+    start "profile-$variant" - - harness || exit 1
+    T=$(ipc harness theme)
+    check "$variant: the shell still starts with the configured profile id" '.profile == "balanced"' "$T"
+    check "$variant: built-in values (transparency 0.2, animations on, shadows off)" \
+        '.values == {animations:{enabled:true,intensity:0.5,durationScale:1},transparency:0.2,shadows:{enabled:false}} and .barOpacity == 0.8' "$T"
+    expect "$variant: the error is in the log" grep -qE 'ERROR.*\[theme\] profile balanced cannot be read \(error [^)]*\); using built-in values' <<<"$(clean)"
+    stop
+done
+SHELL_DIR=$SAVED_SHELL_DIR
+
 echo
 echo "N2: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

@@ -28,6 +28,11 @@ ShellRoot {
         function font(): string {
             return JSON.stringify({ width: glyph.width, configured: Theme.fontFamily, resolved: Theme.resolvedFont });
         }
+
+        // Effective profile values and the bar opacity derived from them.
+        function theme(): string {
+            return JSON.stringify({ profile: Config.effective.profile, values: Theme.effectiveProfile, barOpacity: Theme.barOpacity });
+        }
     }
 
     Component.onCompleted: {
