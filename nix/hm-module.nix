@@ -62,8 +62,9 @@ in
       ];
       default = "software";
       description = ''
-        Qt Quick renderer (D2, FR-COMP-11). `software` sets `QT_QUICK_BACKEND=software`
-        and is the only supported mode in v1; `gl` is not guaranteed.
+        Qt Quick renderer (D2, FR-COMP-11), passed as `ALKSHELL_RENDERER`. `software` sets
+        `QT_QUICK_BACKEND=software` and is the only supported mode in v1; `gl` removes
+        `QT_QUICK_BACKEND` and is not guaranteed.
       '';
     };
   };
@@ -100,16 +101,16 @@ in
         Environment = [
           "QT_QPA_PLATFORM=wayland"
           "QS_ICON_THEME=${cfg.iconTheme}"
-          "PATH=${lib.makeBinPath runtimeDeps}"
-        ]
-        ++ lib.optional (cfg.renderer == "software") "QT_QUICK_BACKEND=software";
+          "ALKSHELL_RENDERER=${cfg.renderer}"
+          # The system profile comes last, so hyprctl and uwsm are the system's (FR-DIST-04).
+          "PATH=${lib.makeBinPath runtimeDeps}:/run/current-system/sw/bin"
+        ];
 
         UnsetEnvironment = [
           "QT_QPA_PLATFORMTHEME"
           "QML2_IMPORT_PATH"
           "QT_PLUGIN_PATH"
-        ]
-        ++ lib.optional (cfg.renderer == "gl") "QT_QUICK_BACKEND";
+        ];
       };
 
       Install.WantedBy = [ "graphical-session.target" ];

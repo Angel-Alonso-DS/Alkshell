@@ -30,8 +30,29 @@ stdenvNoCC.mkDerivation {
 
     # QS_CONFIG_PATH selects the config for every qs subcommand, so
     # `alkshell`, `alkshell ipc call …` and `alkshell log` all target this shell.
+    #
+    # FR-DIST-08 / FR-COMP-12: the wrapper isolates the Qt environment, so `nix run`
+    # behaves like the unit. QT_QPA_PLATFORM is always wayland (FR-COMP-10 excludes X11). Quickshell's own wrapper runs after this one and sets
+    # Qt 6 paths from the store. ALKSHELL_RENDERER picks the Qt Quick backend:
+    # `gl` removes QT_QUICK_BACKEND, anything else (default) is software.
     makeWrapper ${lib.getExe quickshell} $out/bin/alkshell \
-      --set QS_CONFIG_PATH $out/share/alkshell
+      --set QS_CONFIG_PATH $out/share/alkshell \
+      --unset QT_QPA_PLATFORMTHEME \
+      --unset QML2_IMPORT_PATH \
+      --unset QT_PLUGIN_PATH \
+      --set QT_QPA_PLATFORM wayland \
+      --set-default QS_ICON_THEME hicolor \
+      --run 'if [ "''${ALKSHELL_RENDERER:-software}" = gl ]; then unset QT_QUICK_BACKEND; else export QT_QUICK_BACKEND=software; fi'
+
+    # Registers the app ID (`//@ pragma AppId alkshell`) with the desktop portal.
+    mkdir -p $out/share/applications
+    cat > $out/share/applications/alkshell.desktop <<EOF
+    [Desktop Entry]
+    Type=Application
+    Name=Alkshell
+    Exec=alkshell
+    NoDisplay=true
+    EOF
 
     runHook postInstall
   '';

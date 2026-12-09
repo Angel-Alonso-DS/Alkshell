@@ -14,6 +14,11 @@ let
     fileset = src + "/shell";
   };
 
+  testsSrc = lib.fileset.toSource {
+    root = src;
+    fileset = src + "/tests";
+  };
+
   # Evaluates the Home Manager module with `extra` options and returns the HM config.
   evalHome =
     extra:
@@ -81,8 +86,12 @@ let
       ]
       # FR-COMP-12 / D2 / FR-CONF-18, defaults
       [
-        (has d.Service.Environment "QT_QUICK_BACKEND=software")
+        (has d.Service.Environment "ALKSHELL_RENDERER=software")
         "software renderer by default"
+      ]
+      [
+        (!(builtins.any (lib.hasPrefix "QT_QUICK_BACKEND=") d.Service.Environment))
+        "the wrapper, not the unit, sets QT_QUICK_BACKEND"
       ]
       [
         (has d.Service.Environment "QT_QPA_PLATFORM=wayland")
@@ -104,10 +113,16 @@ let
         (has d.Service.UnsetEnvironment "QT_PLUGIN_PATH")
         "unset QT_PLUGIN_PATH"
       ]
-      # FR-DIST-04: the unit declares its own PATH
+      # FR-DIST-04: the unit declares its own PATH, ending in the system profile
       [
         (builtins.any (lib.hasPrefix "PATH=/nix/store/") d.Service.Environment)
         "declared PATH"
+      ]
+      [
+        (builtins.any (lib.hasSuffix ":/run/current-system/sw/bin") (
+          builtins.filter (lib.hasPrefix "PATH=") d.Service.Environment
+        ))
+        "PATH ends in /run/current-system/sw/bin"
       ]
       # FR-CORE-01 / FR-DIST-02: no settings, no config.json
       [
@@ -129,12 +144,8 @@ let
         "iconTheme is passed"
       ]
       [
-        (!(has c.Service.Environment "QT_QUICK_BACKEND=software"))
-        "gl does not force software"
-      ]
-      [
-        (has c.Service.UnsetEnvironment "QT_QUICK_BACKEND")
-        "gl unsets QT_QUICK_BACKEND"
+        (has c.Service.Environment "ALKSHELL_RENDERER=gl")
+        "renderer is passed as ALKSHELL_RENDERER"
       ]
       [
         (custom.xdg.configFile ? "alkshell/config.json")
@@ -152,6 +163,54 @@ in
   # Builds the package with the flake's nixpkgs.
   package = alkshell;
 
+  # FR-DIST-08 / FR-COMP-12: the wrapper isolates the Qt environment (so `nix run` matches
+  # the unit) and ALKSHELL_RENDERER picks the backend. A stand-in Quickshell prints its
+  # environment; the real one is never started.
+  wrapper-env =
+    let
+      probe = alkshell.override {
+        quickshell = pkgs.writeShellScriptBin "quickshell" "exec ${pkgs.coreutils}/bin/env";
+      };
+    in
+    pkgs.runCommand "alkshell-wrapper-env-check" { } ''
+      polluted() {
+        env QT_QPA_PLATFORMTHEME=kde QML2_IMPORT_PATH=/qt5 QT_PLUGIN_PATH=/qt5 \
+          QT_QPA_PLATFORM=xcb QS_ICON_THEME=breeze QT_QUICK_BACKEND=opengl "$@" ${probe}/bin/alkshell
+      }
+      absent() { ! grep -q "^$1=" "$2" || { echo "$1 leaked" >&2; cat "$2" >&2; exit 1; }; }
+      present() { grep -qx "$1" "$2" || { echo "missing $1" >&2; cat "$2" >&2; exit 1; }; }
+
+      # Default: Qt environment isolated, software renderer. The icon theme default is kept
+      # when the caller sets it (the unit does).
+      polluted > default.env
+      absent QT_QPA_PLATFORMTHEME default.env
+      absent QML2_IMPORT_PATH default.env
+      absent QT_PLUGIN_PATH default.env
+      present QT_QUICK_BACKEND=software default.env
+      # FR-COMP-10: always wayland, whatever the caller sets.
+      present QT_QPA_PLATFORM=wayland default.env
+      present QS_ICON_THEME=breeze default.env
+      present QS_CONFIG_PATH=${probe}/share/alkshell default.env
+
+      # Without the variables, the wrapper sets its own values.
+      env -i ${probe}/bin/alkshell > bare.env
+      present QT_QPA_PLATFORM=wayland bare.env
+      present QS_ICON_THEME=hicolor bare.env
+      present QT_QUICK_BACKEND=software bare.env
+
+      # GL mode removes QT_QUICK_BACKEND instead of forcing software.
+      polluted ALKSHELL_RENDERER=gl > gl.env
+      absent QT_QUICK_BACKEND gl.env
+      absent QML2_IMPORT_PATH gl.env
+
+      # FR-DIST-08: the app ID is registered with the portal.
+      grep -qx 'Exec=alkshell' ${alkshell}/share/applications/alkshell.desktop
+      grep -qx 'NoDisplay=true' ${alkshell}/share/applications/alkshell.desktop
+      grep -qx '//@ pragma AppId alkshell' ${shellSrc}/shell/shell.qml
+
+      touch $out
+    '';
+
   # Evaluation of the Home Manager module (FR-DIST-02, 03, 04; FR-COMP-12; FR-CONF-18).
   # The generated config.json must equal `settings` (checked at build time, no IFD).
   hm-module =
@@ -164,6 +223,27 @@ in
       ''
     else
       throw "hm-module check failed: ${lib.concatMapStringsSep ", " (a: builtins.elemAt a 1) failed}";
+
+  # N1a: Log, Config, ShellState and the `shell` IPC target, with real instances on the
+  # offscreen Qt platform (no compositor) and temporary XDG directories.
+  n1a =
+    pkgs.runCommand "alkshell-n1a-tests"
+      {
+        nativeBuildInputs = with pkgs; [
+          bash
+          coreutils
+          findutils
+          gnugrep
+          gnused
+          jq
+        ];
+      }
+      ''
+        export QUICKSHELL=${pkgs.quickshell}/bin/quickshell
+        export SHELL_DIR=${shellSrc}/shell
+        bash ${testsSrc}/tests/n1a/run.sh
+        touch $out
+      '';
 
   # Static checks over the QML tree.
   static = pkgs.runCommand "alkshell-static-check" { } ''

@@ -23,6 +23,8 @@ Alkshell es una shell de escritorio modular para NixOS 26.05 + Hyprland ≥ 0.55
 - Un hito por rama local (`n0-skeleton`, `n1-core`, …). Commits pequeños; el usuario decide cuándo se publica.
 - Al cerrar un hito: `nix fmt`, `nix flake check -L` en verde y un informe con los criterios cumplidos, los supuestos verificados (con la evidencia) y lo pendiente.
 - Las pruebas P y las de la laptop las hace el usuario: dejar los pasos exactos.
+- Cada hito se integra en `main` con un PR desde su rama y «Squash and merge» (los rulesets de `main` exigen historial lineal y firmas verificadas). Claude Code no hace push ni abre PR; lo hace el usuario.
+- N1 se divide en N1a (Log, Config, ShellState, Ipc del target `shell`, pendientes de N0) y N1b (Exec, Modules, Monitors).
 
 ## Estructura (etapa 2, aprobada)
 
@@ -38,7 +40,7 @@ tests/, docs/
 ## Capas (etapa 3, aprobada)
 
 - Dependencias: ui → services → core. Solo `core/Exec` crea `Process` (lo comprueba un check).
-- core: Log, Config (validador por esquema declarativo; una única función de carga y validación), State, Exec, Ipc, Modules (un `Loader` por módulo), Monitors.
+- core: Log, Config (validador por esquema declarativo; una única función de carga y validación), ShellState (se llama así porque `State` choca con `QtQuick.State`), Exec, Ipc, Modules (un `Loader` por módulo), Monitors.
 - services: adapters con `available`, `ready` y valores normalizados; si falta el servicio, el módulo se oculta.
 - theme: Theme (perfiles; sombras con `Rectangle`, nunca `MultiEffect`).
 - ui: bar (`PanelWindow` por `Variants`), popouts (`PopoutController` + `PopupWindow` + `HyprlandFocusGrab` + `ToplevelManager`), launcher (`LazyLoader`).
@@ -47,13 +49,17 @@ tests/, docs/
 ## Restricciones técnicas verificadas (Fase 0)
 
 - Renderizado por software (`QT_QUICK_BACKEND=software`); `MultiEffect` no dibuja nada con él.
-- La unidad no hereda `QT_QPA_PLATFORMTHEME`, `QML2_IMPORT_PATH` ni `QT_PLUGIN_PATH`; fija `QT_QPA_PLATFORM`, `QT_QUICK_BACKEND` y `QS_ICON_THEME`.
+- Ni la unidad ni el wrapper `bin/alkshell` heredan `QT_QPA_PLATFORMTHEME`, `QML2_IMPORT_PATH` ni `QT_PLUGIN_PATH`; fijan `QT_QPA_PLATFORM` y `QS_ICON_THEME`. El backend lo decide el wrapper con `ALKSHELL_RENDERER` (`software` por defecto; `gl` quita `QT_QUICK_BACKEND`).
 - Todo se lanza como programa + argumentos; nunca `sh -c`. Apps con `uwsm app --` o, sin UWSM, `systemd-run --user --scope` (`setsid` no basta: `KillMode=control-group`).
 - `DesktopEntry.execute()` ignora `Terminal=true`: usar `exec.terminal`.
 - `hyprctl dispatch` se interpreta por stdout (`ok`, `error:`, `warning:`), no por el código de salida; `execDetached` no sirve si hace falta el resultado.
 - `UPower.displayDevice` y `PowerProfiles` dan valores provisionales hasta `ready`; batería con `isPresent`; porcentaje de 0 a 1.
 - Popouts: solo el popup en el grab; `ToplevelManager` inicializado al arrancar; restauración de foco a ~150 ms (provisional).
 - El reapuntado de un symlink no emite `fileChanged`.
+- `FileView.atomicWrites` existe y por defecto es `true` (escribe en un temporal y renombra). Cierra S9 (comprobado en el código de Quickshell 0.3.0).
+- `//@ pragma StateDir $BASE/alkshell` hace que `Quickshell.stateDir` sea `$XDG_STATE_HOME/alkshell` (FR-CONF-03).
+- `IpcHandler` admite funciones con tipo de retorno `string`; las funciones deben declarar tipos. S10 se confirma en ejecución.
+- Límite conocido: `alkshell ipc --pid <pid> …` no funciona, porque el wrapper fija `QS_CONFIG_PATH` y Quickshell trata la selección por config y por instancia como excluyentes. Las pruebas usan `quickshell ipc --pid`; el uso normal (`alkshell ipc call …`) funciona.
 - La shell no escribe `config.json`; solo `state.json` (lista cerrada de claves).
 
 ## Supuestos sin verificar (no depender de ellos sin plan B)
