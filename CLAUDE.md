@@ -60,6 +60,11 @@ tests/, docs/
 - `//@ pragma StateDir $BASE/alkshell` hace que `Quickshell.stateDir` sea `$XDG_STATE_HOME/alkshell` (FR-CONF-03).
 - `IpcHandler` admite funciones con tipo de retorno `string`; las funciones deben declarar tipos. S10 se confirma en ejecución.
 - Límite conocido: `alkshell ipc --pid <pid> …` no funciona, porque el wrapper fija `QS_CONFIG_PATH` y Quickshell trata la selección por config y por instancia como excluyentes. Las pruebas usan `quickshell ipc --pid`; el uso normal (`alkshell ipc call …`) funciona.
+- `FileView.setText` con texto idéntico al del archivo no emite `saved` ni `saveFailed`; no sustituye un `state.json` de solo lectura (`PermissionDenied`).
+- Un `Process` cuyo programa no existe no emite `exited`: `running` pasa a `false` y Quickshell avisa. `StdioCollector` termina antes que `exited`.
+- Quickshell solo captura SIGABRT y SIGSEGV: SIGTERM no ejecuta nada de QML. En salidas ordenadas (`quickshell kill`, recarga) solo corre el `Component.onDestruction` de `ShellRoot`, no el de los singletons.
+- Sesión UWSM: `uwsm check is-active` sin argumento también da cierto con cualquier `graphical-session.target`; se usa `systemctl --user is-active --quiet 'wayland-wm@*.service'` y `uwsm --version`.
+- El CLI de Quickshell parte un argumento `["a","b"]` en varios; los argumentos de prueba van como objeto JSON. Con `QT_QPA_PLATFORM=offscreen` hay una pantalla de nombre vacío, y `Quickshell.screens` está vacío justo al arrancar.
 - La shell no escribe `config.json`; solo `state.json` (lista cerrada de claves).
 
 ## Supuestos sin verificar (no depender de ellos sin plan B)
