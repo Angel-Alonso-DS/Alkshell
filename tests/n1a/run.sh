@@ -320,6 +320,24 @@ else
     stop
 fi
 
+echo "FR-CONF-13: read-only state.json keeps the shell running and logs a warning"
+if [ "$(id -u)" = 0 ]; then
+    echo "  skip running as root: file permissions are not enforced"
+else
+    start ro-file config-valid.json state-valid.json harness || exit 1
+    chmod 444 "$STATE"
+    H=$(sha "$STATE")
+    ipc harness setKey profile '"minimal"' >/dev/null
+    sleep 1.5
+    clean_log=$(sed 's/\x1b\[[0-9;]*m//g' "$LOG")
+    expect "journal: WARN [state] could not write state.json" grep -qE 'WARN.*\[state\] could not write state.json' <<<"$clean_log"
+    alive && ok "process alive after the failed write" || bad "process died"
+    check "the change stays applied in memory and pending" '.profile == "minimal"' "$(status)"
+    expect "read-only state.json untouched" test "$(sha "$STATE")" = "$H"
+    stop
+    chmod 644 "$STATE"
+fi
+
 echo "FR-CONF-13: corrupt state.json at startup is ignored with a warning and rewritten"
 start corrupt-state config-valid.json state-corrupt.json harness || exit 1
 check "config.json still applies" '.profile == "minimal"' "$(status)"

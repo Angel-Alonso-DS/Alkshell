@@ -29,6 +29,7 @@ const monitor = {
     props: {
         visibility: { type: "string", enum: ["always", "auto", "onDemand"], default: "always" },
         hideDelay: { type: "int", min: 0, max: 60000, default: 1000 },
+        // PROVISIONAL: the real value is set in N2 by measuring against Waybar.
         height: { type: "int", min: 16, max: 200, default: 32 },
         modules: {
             type: "object",
