@@ -22,18 +22,19 @@ const SUPPORTED_VERSION = 1;
 const PROFILES = ["minimal", "balanced", "expressive"];
 const POLICIES = ["power-saver", "normal", "performance"];
 
-const moduleList = { type: "list", items: { type: "string", minLength: 1 }, default: [] };
-
 const monitor = {
     type: "object",
     props: {
         visibility: { type: "string", enum: ["always", "auto", "onDemand"], default: "always" },
         hideDelay: { type: "int", min: 0, max: 60000, default: 1000 },
-        // PROVISIONAL: the real value is set in N2 by measuring against Waybar.
-        height: { type: "int", min: 16, max: 200, default: 32 },
+        height: { type: "int", min: 16, max: 200, default: 42 },
         modules: {
             type: "object",
-            props: { left: moduleList, center: moduleList, right: moduleList }
+            props: {
+                left: { type: "list", items: { type: "string", minLength: 1 }, default: ["workspaces"] },
+                center: { type: "list", items: { type: "string", minLength: 1 }, default: ["time", "date"] },
+                right: { type: "list", items: { type: "string", minLength: 1 }, default: ["battery"] }
+            }
         }
     }
 };
@@ -96,7 +97,9 @@ const SCHEMA = {
                     action: {
                         type: "object",
                         props: { type: { type: "string", enum: ["popout", "exec"] } }
-                    }
+                    },
+                    // No default here: each module declares its own tone.
+                    tone: { type: "string", enum: ["a", "b", "c"] }
                 }
             }
         },
@@ -122,6 +125,13 @@ const SCHEMA = {
         theme: {
             type: "object",
             props: {
+                font: {
+                    type: "object",
+                    props: {
+                        family: { type: "string", minLength: 1, default: "JetBrainsMono Nerd Font" },
+                        size: { type: "int", min: 8, max: 48, default: 16 }
+                    }
+                },
                 colors: {
                     type: "object",
                     default: {},

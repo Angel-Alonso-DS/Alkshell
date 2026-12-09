@@ -1,0 +1,5 @@
+{
+  "version": 1,
+  "modules": { "time": { "tone": "z" }, "date": { "tone": "c" } },
+  "theme": { "font": { "family": "", "size": 4 } }
+}

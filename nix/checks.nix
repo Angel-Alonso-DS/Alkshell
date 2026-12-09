@@ -261,6 +261,9 @@ in
   # N1b: Modules, Monitors, Exec and the `profile` IPC target.
   n1b = offscreenTests "n1b" "n1b/run.sh";
 
+  # N2: schema keys, Theme, modules and bar.
+  n2 = offscreenTests "n2" "n2/run.sh";
+
   # Static checks over the QML tree.
   static = pkgs.runCommand "alkshell-static-check" { } ''
     cd ${shellSrc}/shell
