@@ -133,6 +133,15 @@ let
         (d.Unit.X-Restart-Triggers == [ ])
         "no restart trigger without settings"
       ]
+      # Orderly stop: the unit asks this process to exit (writes a pending state.json)
+      [
+        (d.Service.ExecStop == "${lib.getExe pkgs.quickshell} kill --pid $MAINPID")
+        "ExecStop kills this unit's process by PID"
+      ]
+      [
+        ((svcOf overridden).Service.ExecStop != d.Service.ExecStop)
+        "ExecStop follows the package option"
+      ]
       # FR-DIST-05: `package` replaces the Quickshell used by the unit
       [
         ((svcOf overridden).Service.ExecStart != d.Service.ExecStart)

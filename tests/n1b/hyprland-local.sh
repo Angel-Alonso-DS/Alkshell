@@ -141,7 +141,9 @@ EOF
     local kitty_dir
     kitty_dir=$(dirname "$(command -v kitty)")
     data=$TMP/data
+    # shellcheck disable=SC2016  # $MAINPID is for systemd, not for this shell
     systemd-run --user --unit="$TEST_UNIT" --collect --quiet \
+        -p "ExecStop=$qs kill --pid \$MAINPID" \
         -E XDG_CONFIG_HOME="$TMP/config" -E XDG_STATE_HOME="$TMP/state" \
         -E XDG_DATA_DIRS="$data:${XDG_DATA_DIRS:-/run/current-system/sw/share}" \
         -E PATH="$kitty_dir:/run/current-system/sw/bin" -E QT_QPA_PLATFORM=wayland -E QS_ICON_THEME=hicolor \

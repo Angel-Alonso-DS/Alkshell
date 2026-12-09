@@ -88,6 +88,7 @@ shell.status/errors/capabilities/config · bar.toggle/show/hide(monitor?) · lau
 - Módulos: registro fijo `shell/modules/registry.js` (id → archivo QML), sin buscar en carpetas. Un módulo está habilitado si aparece en alguna lista de `monitors.*.modules` (incluida `default`); un id fuera del registro se descarta con aviso. Un `Loader` por módulo; un deshabilitado no se crea. Los módulos de prueba (correcto, error de sintaxis, import inexistente) viven solo en el harness de `tests/`, nunca en el paquete.
 - Exec (`core/Exec.qml`): único archivo con `Process` y `execDetached`; nada de Exec se expone por IPC. Las aplicaciones llevan delante `uwsm app --` o, sin UWSM, `systemd-run --user --scope --`; un comando de un adapter que falla deja un error atribuido a ese adapter.
 - Monitores en pruebas: los automáticos usan las pantallas que haya (offscreen); la prueba con monitor headless de Hyprland es un script local aparte, ejecutado por el usuario en su sesión.
+- Parada de la unidad: `ExecStop=<quickshell> kill --pid $MAINPID`, para que la shell salga de forma ordenada y escriba lo pendiente (SIGTERM no ejecuta QML). Se usa `--pid` porque el kill por config depende de la pantalla y no distingue dos instancias del mismo paquete, y no se puede combinar con el wrapper (`QS_CONFIG_PATH`); por eso no es `alkshell kill`.
 - Perfil: `profile.set` escribe `state.json` al momento; el retardo queda solo para `launcher.history`. Si la escritura falla, el perfil queda aplicado en memoria con un aviso y se reintenta en el siguiente cambio.
 
 ## Hitos (etapa 5, aprobada)
