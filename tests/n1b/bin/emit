@@ -1,0 +1,5 @@
+#!/bin/sh
+# Stub: prints on both streams and exits with the code in $1 (default 3).
+echo "hello"
+echo "oops" >&2
+exit "${1:-3}"

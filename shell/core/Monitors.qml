@@ -34,15 +34,21 @@ Singleton {
     }
 
     property bool _started: false
+    property string _logged: ""
 
     function init(): void {
         root._started = true;
-        Log.info("monitors", "assignment: " + JSON.stringify(root.assignment));
+        root._logged = JSON.stringify(root.assignment);
+        Log.info("monitors", "assignment: " + root._logged);
     }
 
-    // Screens connected or disconnected after startup.
+    // Screens connected or disconnected after startup (the binding also re-evaluates when the
+    // configuration object is replaced; only a real difference is logged).
     onAssignmentChanged: {
-        if (root._started)
-            Log.info("monitors", "assignment changed: " + JSON.stringify(root.assignment));
+        const now = JSON.stringify(root.assignment);
+        if (root._started && now !== root._logged) {
+            root._logged = now;
+            Log.info("monitors", "assignment changed: " + now);
+        }
     }
 }

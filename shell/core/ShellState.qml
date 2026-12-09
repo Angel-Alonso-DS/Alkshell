@@ -82,13 +82,15 @@ Singleton {
         file.setText(text);
     }
 
-    // Orderly exits (`quickshell kill`, reload) run this; SIGTERM does not (Quickshell only
-    // catches SIGABRT and SIGSEGV), so a delayed change can still be lost when the unit stops.
-    Component.onDestruction: {
-        if (root.dirty) {
-            file.blockWrites = true;
-            root.flush();
-        }
+    // Writes a pending change synchronously. shell.qml calls it when the root is destroyed,
+    // which happens on orderly exits (`quickshell kill`, reload). Quickshell exits without
+    // destroying singletons, and SIGTERM runs no QML at all (it only catches SIGABRT and
+    // SIGSEGV), so a delayed change can still be lost when the unit stops.
+    function persist(): void {
+        if (!root.dirty)
+            return;
+        file.blockWrites = true;
+        root.flush();
     }
 
     Timer {

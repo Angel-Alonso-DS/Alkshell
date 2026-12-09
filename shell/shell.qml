@@ -17,6 +17,8 @@ ShellRoot {
         Exec.init();
         Modules.start();
         Monitors.init();
-        Log.info("shell", "started (N1a core)");
+        Log.info("shell", "started (N1b core)");
     }
+
+    Component.onDestruction: ShellState.persist()
 }

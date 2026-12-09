@@ -69,8 +69,10 @@ start() {
         chmod 555 "$W/store"
         ln -s "$W/store/config.json" "$CFG"
     elif [ "$cfg" != - ]; then
-        cp --no-preserve=mode "$FIX/$cfg" "$CFG"
+        case $cfg in /*) cp --no-preserve=mode "$cfg" "$CFG" ;; *) cp --no-preserve=mode "$FIX/$cfg" "$CFG" ;; esac
     fi
+    # Desktop entries for the instance (tests that launch applications).
+    if [ -d "$FIX/desktop" ]; then cp --no-preserve=mode "$FIX"/desktop/*.desktop "$W/data/applications/" 2>/dev/null; fi
     if [ "$state" != - ]; then
         case $state in /*) cp --no-preserve=mode "$state" "$STATE" ;; *) cp --no-preserve=mode "$FIX/$state" "$STATE" ;; esac
     fi
