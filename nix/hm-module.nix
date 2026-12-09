@@ -1,0 +1,118 @@
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
+
+let
+  cfg = config.programs.alkshell;
+  json = pkgs.formats.json { };
+
+  # Alkshell built on the Quickshell chosen in `package` (FR-DIST-05).
+  finalPackage = pkgs.callPackage ./package.nix { quickshell = cfg.package; };
+
+  hasSettings = cfg.settings != { };
+  configFile = config.xdg.configFile."alkshell/config.json".source;
+
+  # Declared PATH of the unit (FR-DIST-04). N0 only needs systemd-run (R7);
+  # the remaining runtime tools are added with the milestones that use them.
+  runtimeDeps = [
+    pkgs.coreutils
+    pkgs.systemd
+  ];
+in
+{
+  options.programs.alkshell = {
+    enable = lib.mkEnableOption "Alkshell, a modular desktop shell for Hyprland";
+
+    package = lib.mkPackageOption pkgs "quickshell" {
+      extraDescription = "Alkshell is built on this Quickshell (FR-DIST-05).";
+    };
+
+    settings = lib.mkOption {
+      type = json.type;
+      default = { };
+      example = lib.literalExpression ''
+        {
+          version = 1;
+          profile = "balanced";
+        }
+      '';
+      description = ''
+        Contents of `$XDG_CONFIG_HOME/alkshell/config.json` (FR-CONF-02).
+        When empty, no file is written and Alkshell uses its defaults (FR-CORE-01).
+      '';
+    };
+
+    iconTheme = lib.mkOption {
+      type = lib.types.str;
+      default = "hicolor";
+      example = "Papirus-Dark";
+      description = ''
+        Icon theme, passed to the shell as `QS_ICON_THEME` (FR-CONF-18, FR-COMP-12).
+        Changing it restarts the shell.
+      '';
+    };
+
+    renderer = lib.mkOption {
+      type = lib.types.enum [
+        "software"
+        "gl"
+      ];
+      default = "software";
+      description = ''
+        Qt Quick renderer (D2, FR-COMP-11). `software` sets `QT_QUICK_BACKEND=software`
+        and is the only supported mode in v1; `gl` is not guaranteed.
+      '';
+    };
+  };
+
+  config = lib.mkIf cfg.enable {
+    assertions = [
+      (lib.hm.assertions.assertPlatform "programs.alkshell" pkgs lib.platforms.linux)
+    ];
+
+    # Makes `alkshell ipc call …` available to Hyprland binds (FR-CORE-07).
+    home.packages = [ finalPackage ];
+
+    xdg.configFile."alkshell/config.json" = lib.mkIf hasSettings {
+      source = json.generate "alkshell-config.json" cfg.settings;
+    };
+
+    # FR-DIST-03.
+    systemd.user.services.alkshell = {
+      Unit = {
+        Description = "Alkshell desktop shell";
+        Documentation = [ "https://github.com/Angel-Alonso-DS/Alkshell" ];
+        After = [ "graphical-session.target" ];
+        PartOf = [ "graphical-session.target" ];
+        ConditionEnvironment = "XDG_CURRENT_DESKTOP=Hyprland";
+        # Restart when the generated config.json changes (S5).
+        X-Restart-Triggers = lib.mkIf hasSettings [ "${configFile}" ];
+      };
+
+      Service = {
+        ExecStart = lib.getExe finalPackage;
+        Restart = "on-failure";
+
+        # FR-COMP-12: controlled Qt environment.
+        Environment = [
+          "QT_QPA_PLATFORM=wayland"
+          "QS_ICON_THEME=${cfg.iconTheme}"
+          "PATH=${lib.makeBinPath runtimeDeps}"
+        ]
+        ++ lib.optional (cfg.renderer == "software") "QT_QUICK_BACKEND=software";
+
+        UnsetEnvironment = [
+          "QT_QPA_PLATFORMTHEME"
+          "QML2_IMPORT_PATH"
+          "QT_PLUGIN_PATH"
+        ]
+        ++ lib.optional (cfg.renderer == "gl") "QT_QUICK_BACKEND";
+      };
+
+      Install.WantedBy = [ "graphical-session.target" ];
+    };
+  };
+}
