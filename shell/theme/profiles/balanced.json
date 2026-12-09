@@ -1,0 +1,5 @@
+{
+  "animations": { "enabled": true, "intensity": 0.5, "durationScale": 1 },
+  "transparency": 0.2,
+  "shadows": { "enabled": false }
+}

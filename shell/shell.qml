@@ -4,9 +4,10 @@
 import QtQuick
 import Quickshell
 import "core"
+import "theme"
 
-// Startup order (etapa 3): Log -> Config -> ShellState -> Exec -> Modules -> Monitors.
-// ToplevelManager, Theme and the bars join in later milestones.
+// Startup order: Log -> Config -> ShellState -> Exec -> Modules -> Monitors -> Theme -> bars.
+// ToplevelManager joins in M0; the bars in stage 2 of N2.
 ShellRoot {
     Ipc {}
 
@@ -17,6 +18,7 @@ ShellRoot {
         Exec.init();
         Modules.start();
         Monitors.init();
+        Theme.checkFont();
         Log.info("shell", "started (N1b core)");
     }
 
