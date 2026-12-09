@@ -80,6 +80,8 @@ Singleton {
                 Log.warn("hyprland", what + ": " + message);
             else if (kind !== "ok")
                 Log.error("hyprland", what + ": " + message);
+            else
+                Log.info("hyprland", what + ": ok");
             if (callback)
                 callback({ ok: kind === "ok", kind: kind, message: message, exitCode: result.exitCode });
         });
