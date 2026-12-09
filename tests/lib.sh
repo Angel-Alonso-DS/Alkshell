@@ -1,0 +1,116 @@
+#!/usr/bin/env bash
+# Shared by tests/n1a/run.sh and tests/n1b/run.sh. The caller sets HERE (its own directory)
+# before sourcing this file.
+ROOT=$(cd "$HERE/../.." && pwd)
+FIX=$HERE/fixtures
+# Overlay copied over a throwaway copy of shell/ for `harness` instances.
+: "${HARNESS_DIR:=$HERE/harness}"
+# Directory with stub programs put first in the instances' PATH, and extra `VAR=value` pairs.
+: "${STUB_BIN:=}"
+EXTRA_ENV=()
+: "${SHELL_DIR:=$ROOT/shell}"
+if [ -z "${QUICKSHELL:-}" ]; then
+    QUICKSHELL=$(nix build --inputs-from "$ROOT" nixpkgs#quickshell --no-link --print-out-paths)/bin/quickshell || exit 2
+fi
+QT_QPA_PLATFORM=${N1A_QPA_PLATFORM:-offscreen}
+
+WORK=$(mktemp -d "${TMPDIR:-/tmp}/alkshell-test.XXXXXX")
+PIDS=()
+cleanup() {
+    for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null; done
+    chmod -R u+w "$WORK" 2>/dev/null
+    rm -rf "$WORK"
+}
+trap cleanup EXIT
+
+PASS=0
+FAIL=0
+ok() { PASS=$((PASS + 1)); echo "  ok   $1"; }
+bad() {
+    FAIL=$((FAIL + 1))
+    echo "  FAIL $1"
+    shift
+    for l in "$@"; do echo "       $l"; done
+    # Context for the failure: the instance log tail and the state directory.
+    if [ -n "${LOG:-}" ] && [ -f "$LOG" ]; then
+        echo "       --- log tail ($LOG)"
+        sed 's/\x1b\[[0-9;]*m//g' "$LOG" | tail -n 8 | sed 's/^/       | /'
+        echo "       --- state dir: $(ls -la "$(dirname "$STATE")" 2>&1 | tr '\n' ';')"
+    fi
+}
+
+# check <description> <jq filter> <json>: passes when the filter is true for the document.
+check() {
+    if jq -e "$2" <<<"$3" >/dev/null 2>&1; then ok "$1"; else bad "$1" "filter: $2" "input:  $(head -c 600 <<<"$3")"; fi
+}
+# expect <description> <condition command...>
+expect() {
+    local d=$1
+    shift
+    if "$@" >/dev/null 2>&1; then ok "$d"; else bad "$d" "command: $*"; fi
+}
+
+# ---------------------------------------------------------------- instances
+# start <name> <config fixture|-> <state fixture|-> [harness]
+# Sets: W (instance dir), PID, LOG, CFG (config.json path), STATE (state.json path).
+start() {
+    local name=$1 cfg=$2 state=$3 mode=${4:-}
+    W=$WORK/$name
+    mkdir -p "$W"/{home,cache,run,data/applications,config/alkshell,state/alkshell}
+    chmod 700 "$W/run"
+    CFG=$W/config/alkshell/config.json
+    STATE=$W/state/alkshell/state.json
+    LOG=$W/log
+    if [ "${cfg#link:}" != "$cfg" ]; then
+        # Read-only store file behind a symlink, as Home Manager generates it.
+        mkdir -p "$W/store"
+        cp "$FIX/${cfg#link:}" "$W/store/config.json"
+        chmod 444 "$W/store/config.json"
+        chmod 555 "$W/store"
+        ln -s "$W/store/config.json" "$CFG"
+    elif [ "$cfg" != - ]; then
+        cp --no-preserve=mode "$FIX/$cfg" "$CFG"
+    fi
+    if [ "$state" != - ]; then
+        case $state in /*) cp --no-preserve=mode "$state" "$STATE" ;; *) cp --no-preserve=mode "$FIX/$state" "$STATE" ;; esac
+    fi
+    local -a envv=(env -i PATH="${STUB_BIN:+$STUB_BIN:}$PATH" HOME="$W/home" XDG_CONFIG_HOME="$W/config"
+        XDG_STATE_HOME="$W/state" XDG_CACHE_HOME="$W/cache" XDG_RUNTIME_DIR="$W/run"
+        XDG_DATA_DIRS="$W/data" QT_QPA_PLATFORM="$QT_QPA_PLATFORM" "${EXTRA_ENV[@]}")
+    if [ "$mode" = harness ]; then
+        mkdir -p "$W/shell"
+        cp -r "$SHELL_DIR/." "$W/shell/"
+        chmod -R u+w "$W/shell"
+        cp -r "$HARNESS_DIR/." "$W/shell/"
+        chmod -R u+w "$W/shell"
+        "${envv[@]}" "$QUICKSHELL" --no-color -p "$W/shell" >"$LOG" 2>&1 &
+    else
+        "${envv[@]}" "$QUICKSHELL" --no-color -p "$SHELL_DIR" >"$LOG" 2>&1 &
+    fi
+    PID=$!
+    PIDS+=("$PID")
+    RUNTIME=$W/run
+    local i
+    for i in $(seq 1 150); do
+        if ipc shell status >/dev/null 2>&1; then return 0; fi
+        sleep 0.1
+    done
+    bad "instance $name did not answer IPC in 15 s" "$(tail -5 "$LOG")"
+    return 1
+}
+ipc() { XDG_RUNTIME_DIR=$RUNTIME "$QUICKSHELL" ipc --pid "$PID" call "$@"; }
+stop() { kill "$PID" 2>/dev/null; wait "$PID" 2>/dev/null; }
+alive() { kill -0 "$PID" 2>/dev/null; }
+status() { ipc shell status; }
+errors() { ipc shell errors; }
+sha() { sha256sum "$1" | cut -d' ' -f1; }
+# Waits until `jq -e <filter>` holds for the content of file $1 (up to 5 s).
+wait_file() {
+    local i
+    for i in $(seq 1 50); do
+        jq -e "$2" "$1" >/dev/null 2>&1 && return 0
+        sleep 0.1
+    done
+    return 1
+}
+

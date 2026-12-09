@@ -5,8 +5,8 @@ import QtQuick
 import Quickshell
 import "core"
 
-// Startup order (etapa 3): Log -> Config -> ShellState. ToplevelManager, Monitors, Theme and
-// the bars join in later milestones.
+// Startup order (etapa 3): Log -> Config -> ShellState -> Exec -> Modules -> Monitors.
+// ToplevelManager, Theme and the bars join in later milestones.
 ShellRoot {
     Ipc {}
 
@@ -14,6 +14,9 @@ ShellRoot {
         Log.info("shell", "starting");
         Config.load();
         ShellState.init();
+        Exec.init();
+        Modules.start();
+        Monitors.init();
         Log.info("shell", "started (N1a core)");
     }
 }

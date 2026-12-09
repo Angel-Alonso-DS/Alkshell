@@ -30,6 +30,11 @@ Singleton {
         root.write("error", module, message);
     }
 
+    // Entries of level warn or error, oldest first.
+    function problems(): var {
+        return root.entries.filter(e => e.level === "warn" || e.level === "error");
+    }
+
     function write(level: string, module: string, message: string): void {
         root.entries.push({
             time: new Date().toISOString(),
