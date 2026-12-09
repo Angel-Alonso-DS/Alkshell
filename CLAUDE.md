@@ -52,7 +52,7 @@ tests/, docs/
 - Ni la unidad ni el wrapper `bin/alkshell` heredan `QT_QPA_PLATFORMTHEME`, `QML2_IMPORT_PATH` ni `QT_PLUGIN_PATH`; fijan `QT_QPA_PLATFORM` y `QS_ICON_THEME`. El backend lo decide el wrapper con `ALKSHELL_RENDERER` (`software` por defecto; `gl` quita `QT_QUICK_BACKEND`).
 - Todo se lanza como programa + argumentos; nunca `sh -c`. Apps con `uwsm app --` o, sin UWSM, `systemd-run --user --scope` (`setsid` no basta: `KillMode=control-group`).
 - `DesktopEntry.execute()` ignora `Terminal=true`: usar `exec.terminal`.
-- `hyprctl dispatch` se interpreta por stdout (`ok`, `error:`, `warning:`), no por el código de salida; `execDetached` no sirve si hace falta el resultado.
+- `hyprctl dispatch` se interpreta por stdout (`ok`, `error:`, `warning:`), no por el código de salida. Con la configuración Lua de Hyprland 0.55, toda acción sobre Hyprland es una expresión `hl.dsp.*` enviada con `Exec.hyprDispatch` (por ejemplo, `["hl.dsp.focus({ workspace = 7 })"]` como un único argumento). La sintaxis clásica falla: `hyprctl dispatch workspace 7` da un error de Lua (verificado el 2026-12-09). No se usa `Hyprland.dispatch` de Quickshell, porque no devuelve resultado. `execDetached` no sirve si hace falta el resultado.
 - `UPower.displayDevice` y `PowerProfiles` dan valores provisionales hasta `ready`; batería con `isPresent`; porcentaje de 0 a 1.
 - Popouts: solo el popup en el grab; `ToplevelManager` inicializado al arrancar; restauración de foco a ~150 ms (provisional).
 - El reapuntado de un symlink no emite `fileChanged`.
@@ -90,6 +90,17 @@ shell.status/errors/capabilities/config · bar.toggle/show/hide(monitor?) · lau
 - Monitores en pruebas: los automáticos usan las pantallas que haya (offscreen); la prueba con monitor headless de Hyprland es un script local aparte, ejecutado por el usuario en su sesión.
 - Parada de la unidad: `ExecStop=<quickshell> kill --pid $MAINPID`, para que la shell salga de forma ordenada y escriba lo pendiente (SIGTERM no ejecuta QML). Se usa `--pid` porque el kill por config depende de la pantalla y no distingue dos instancias del mismo paquete, y no se puede combinar con el wrapper (`QS_CONFIG_PATH`); por eso no es `alkshell kill`.
 - Perfil: `profile.set` escribe `state.json` al momento; el retardo queda solo para `launcher.history`. Si la escritura falla, el perfil queda aplicado en memoria con un aviso y se reintenta en el siguiente cambio.
+
+## Decisiones de N2 (aprobadas el 2026-12-09)
+
+- Referencia de diseño: la barra actual de Waybar (config-of-nixos `dev` 2de2864); FR-BAR-05 se mide contra sus capturas.
+- Divisores: los dibuja la barra, no son módulos. Regla simplificada: cada zona es un grupo de bloques; abre con U+E0B6 (color del tono del primer bloque, fondo transparente), entre vecinos va U+E0B4 (color del tono anterior sobre el fondo del siguiente) y cierra con U+E0B4 (tono del último bloque). Las variantes de mechabar llegan con la barra completa, así que FR-BAR-05 queda parcial en N2.
+- Tonos: `modules.<id>.tone` ∈ {a, b, c}; el tono por defecto lo declara cada módulo (workspaces a, time c, date b, battery c). Paleta: `toneA` #0A131D, `toneB` #122131, `toneC` #1C2D3E.
+- `time`: `<U+F43A> HH:mm`; `date`: ` <U+F0E17> dd-MM`. Fuente: `SystemClock` con precisión de minutos.
+- Margen lateral fijo de 4 px y `monitors.default.height = 42`.
+- Fuente: `theme.font.family` (`JetBrainsMono Nerd Font`) y `theme.font.size` (16), en negrita; la shell no la instala (FR-CONF-19: aviso si no se resuelve).
+- Opacidad del fondo de la barra: α = 1 − `transparency` efectiva (perfil y `overrides`); balanced y expressive 0,20, minimal 0.
+- Workspaces: clic con `Exec.hyprDispatch(["hl.dsp.focus({ workspace = <id> })"])` (id entero validado); sin número fijo, solo los que existen en Hyprland (desviación conocida de FR-BAR-02 en la laptop, a resolver en config-of-nixos fuera de N2). Excepción de FR-BAR-09: cambiar de workspace no lleva IPC propia, porque ya tiene atajo en Hyprland.
 
 ## Hitos (etapa 5, aprobada)
 
