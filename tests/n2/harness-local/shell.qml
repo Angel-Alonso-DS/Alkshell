@@ -26,6 +26,11 @@ ShellRoot {
             return JSON.stringify(Workspaces.focus(JSON.parse(id)));
         }
 
+        // Workspaces.ready; the first read also makes the adapter connect to Hyprland.
+        function ready(): string {
+            return JSON.stringify(Workspaces.ready);
+        }
+
         // Workspaces of one monitor as the adapter lists them.
         function workspaces(monitor: string): string {
             return JSON.stringify(Workspaces.forMonitor(monitor));

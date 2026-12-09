@@ -4,7 +4,7 @@ import "../theme"
 import "Format.js" as Format
 
 // Workspaces of the bar's monitor, ordered by id (FR-BAR-02, FR-BAR-04). Only the ones that
-// exist in Hyprland are shown. A click asks the adapter to focus the workspace (FR-BAR-09: no
+// exist in Hyprland are shown, and nothing until the adapter is ready. A click asks the adapter to focus the workspace (FR-BAR-09: no
 // IPC of its own, Hyprland already has a shortcut for it).
 Item {
     id: root
@@ -14,7 +14,7 @@ Item {
     property string monitorName: ""
 
     readonly property var shown: Workspaces.forMonitor(root.monitorName)
-    readonly property bool available: root.shown.length > 0
+    readonly property bool available: Workspaces.ready && root.shown.length > 0
 
     implicitWidth: row.implicitWidth
 

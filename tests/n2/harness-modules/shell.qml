@@ -6,6 +6,7 @@ import Quickshell
 import Quickshell.Io
 import "bar"
 import "core"
+import "services"
 import "theme"
 import "modules/Format.js" as Format
 import "services/WorkspaceList.js" as WorkspaceList
@@ -44,8 +45,26 @@ ShellRoot {
         }
     }
 
+    // The real workspaces module, outside any bar (no Hyprland under sway).
+    Loader {
+        id: workspacesModule
+
+        source: "modules/WorkspacesModule.qml"
+    }
+
     IpcHandler {
         target: "harness"
+
+        // The Workspaces adapter and the real workspaces module on top of it.
+        function workspacesState(): string {
+            const m = workspacesModule.item;
+            return JSON.stringify({
+                available: Workspaces.available,
+                ready: Workspaces.ready,
+                list: Workspaces.forMonitor("T"),
+                module: m ? { available: m.available, shown: m.shown } : null
+            });
+        }
 
         // The blocks of a zone ("left", "center", "right") and its closing divider.
         function zone(name: string): string {

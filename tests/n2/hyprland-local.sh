@@ -11,7 +11,8 @@
 #             - Workspaces.focus("7; reboot") and focus(0) run nothing;
 #             - Exec.hyprDispatch(["workspace", "7"]) (classic syntax) is an error: the log has the
 #               `error:` line from stdout;
-#             - the adapter's list for each monitor equals `hyprctl workspaces` (ids > 0).
+#             - Workspaces.ready becomes true within ~5 s, then the adapter's list for each monitor equals
+#               `hyprctl workspaces` (ids > 0), compared once.
 #           It switches workspace and goes back to the one you were on. Nothing else changes.
 # layer     FR-BAR-01 on the RUNNING shell (the alkshell unit): for every monitor, the bar layer is at
 #           y = 0, as high as monitors.<connector>.height, 4 px in from each side, and the reserved
@@ -107,6 +108,15 @@ part_dispatch() {
     r=$(result "$id")
     if jq -e '.ok == false and .kind == "error"' <<<"$r" >/dev/null 2>&1; then ok "the classic syntax (workspace 7) is an error"; else bad "the classic syntax did not fail as expected" "$r"; fi
     clean_log | grep -qE 'ERROR.*\[hyprland\] .*"workspace","7".*error:' && ok "the log has the error: line from stdout" || bad "no error line in the log" "$(clean_log | grep hyprland | tail -3)"
+
+    # The adapter connects to Hyprland on first use and fills its lists asynchronously: wait for
+    # Workspaces.ready (up to ~5 s), then compare once, strictly.
+    local ready=false
+    for i in $(seq 1 50); do
+        [ "$(ipc harness ready)" = true ] && { ready=true; break; }
+        sleep 0.1
+    done
+    if [ "$ready" = true ]; then ok "Workspaces.ready became true"; else bad "Workspaces.ready did not become true in 5 s"; fi
 
     local monitor want got
     for monitor in $(hyprctl monitors -j | jq -r '.[].name'); do

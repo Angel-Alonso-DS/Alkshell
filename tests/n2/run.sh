@@ -152,6 +152,15 @@ check "right: closing divider" ".closing == {glyph: \"\\uE0B4\", color: $C}" "$Z
 check "each fake module is reported once to Modules (an unavailable one still loads)" '.modules == ["fa","fb","fc","fd","hidden"]' "$(status)"
 stop
 
+echo "FR-BAR-04: without a Hyprland session the Workspaces adapter is unavailable and the module is hidden"
+start ws-nohypr - - harness || exit 1
+W_STATE=$(ipc harness workspacesState)
+check "available is false and ready is false" '.available == false and .ready == false' "$W_STATE"
+check "forMonitor is empty" '.list == []' "$W_STATE"
+check "the workspaces module is loaded and reports itself unavailable (the block hides)" '.module == {available: false, shown: []}' "$W_STATE"
+expect "Hyprland is never touched: no connection attempt in the log" bash -c '! grep -q "HYPRLAND_INSTANCE_SIGNATURE" "$1"' _ "$LOG"
+stop
+
 echo "FR-BAR-02: time and date formats (injected time)"
 start logic - - harness || exit 1
 L() { ipc harness logic "$1" "$2"; }
