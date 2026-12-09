@@ -53,6 +53,29 @@ PanelWindow {
         }
     }
 
+    // FR-COMP-11: the renderer Qt Quick runs this window with (Software with the default).
+    Item {
+        id: renderer
+
+        readonly property var names: ({
+                [GraphicsInfo.Software]: "Software",
+                [GraphicsInfo.OpenGL]: "OpenGL",
+                [GraphicsInfo.Vulkan]: "Vulkan",
+                [GraphicsInfo.Direct3D11]: "Direct3D11",
+                [GraphicsInfo.Metal]: "Metal",
+                [GraphicsInfo.Null]: "Null"
+            })
+
+        function report(): void {
+            const name = renderer.names[GraphicsInfo.api];
+            if (name !== undefined)
+                Monitors.logRenderer(name);
+        }
+
+        GraphicsInfo.onApiChanged: renderer.report()
+        Component.onCompleted: renderer.report()
+    }
+
     // Content area inside the border and the padding.
     Item {
         id: content

@@ -45,6 +45,16 @@ Singleton {
         return root.bars.filter(b => b !== null && b !== undefined).map(b => ({ screen: b.screen.name, width: b.width, height: b.height }));
     }
 
+    // FR-COMP-11: the active renderer, logged once, when the first window reports it.
+    property bool _rendererLogged: false
+
+    function logRenderer(name: string): void {
+        if (root._rendererLogged || name === "")
+            return;
+        root._rendererLogged = true;
+        Log.info("shell", "renderer: " + name);
+    }
+
     property bool _started: false
     property string _logged: ""
 

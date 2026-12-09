@@ -51,6 +51,24 @@ if [ "$COMPOSITOR" = sway ]; then
     G=$(python3 -I "$HERE/geometry.py" "$W/shot.ppm")
     check "screenshot: bar height is 42 +-1 px" '.bar_height >= 41 and .bar_height <= 43' "$G"
     check "screenshot: side margins are 4 px" '.left_margin == 4 and .right_margin == 4' "$G"
+    expect "FR-COMP-11: the log names the renderer (Software by default)" grep -q "\[shell\] renderer: Software" <<<"$(clean)"
+    stop
+
+    echo "FR-CONF-07: configuration errors never leave the shell without a bar"
+    cat >"$WORK/config-broken.json" <<'JSON'
+{ "version": 1, "profile": "nope", "monitors": { "default": { "height": "tall", "modules": { "left": ["ghost"] } } }
+JSON
+    start broken "$WORK/config-broken.json" - || exit 1
+    check "a corrupt config.json still gives one bar, with the default height" '(.bars | length) == 1 and .bars[0].height == 42' "$(status)"
+    check "the errors are listed over IPC" '[.errors[] | .code] | index("corrupt") != null' "$(errors)"
+    expect "the error is in the log" grep -qE 'ERROR.*\[config\] config.json: invalid JSON' <<<"$(clean)"
+    stop
+    cat >"$WORK/config-invalid.json" <<'JSON'
+{ "version": 1, "profile": "nope", "monitors": { "default": { "height": "tall", "modules": { "left": ["ghost"] } } } }
+JSON
+    start invalid "$WORK/config-invalid.json" - || exit 1
+    check "invalid values and an unknown module still give a bar, with defaults" '(.bars | length) == 1 and .bars[0].height == 42' "$(status)"
+    check "invalid keys and the discarded module are listed over IPC" '([.errors[] | .code] | sort | unique) == ["invalid","unknown-module"]' "$(errors)"
     stop
 else
     echo "  skipped: needs COMPOSITOR=sway"
