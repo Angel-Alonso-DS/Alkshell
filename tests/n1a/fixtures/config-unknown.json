@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "profile": "minimal",
+  "bogus": 1,
+  "monitors": { "default": { "colour": "red", "height": 36 } }
+}

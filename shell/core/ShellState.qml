@@ -22,8 +22,14 @@ Singleton {
     // Successful writes since startup.
     property int writes: 0
 
+    // Content the file is known to hold (null when unknown). FileView.setText emits neither
+    // `saved` nor `saveFailed` when the text is identical to the file's, so equal text is
+    // skipped here instead of waiting for a signal that never comes.
+    property var _known: null
+
     // Takes the state.json content Config validated at startup. A corrupt file is replaced.
     function init(): void {
+        root._known = file.text();
         root.data = JSON.parse(JSON.stringify(Config.stateLayer));
         if (Config.stateCorrupt) {
             Log.warn("state", "state.json was not usable at startup; it will be rewritten");
@@ -59,7 +65,13 @@ Singleton {
 
     function flush(): void {
         delay.stop();
-        file.setText(JSON.stringify(root.data, null, 2) + "\n");
+        const text = JSON.stringify(root.data, null, 2) + "\n";
+        if (text === root._known) {
+            root.dirty = false;
+            return;
+        }
+        root._known = text;
+        file.setText(text);
     }
 
     Timer {
@@ -73,6 +85,7 @@ Singleton {
         id: file
 
         path: Config.statePath
+        blockLoading: true
         atomicWrites: true
         printErrors: false
         onSaved: {
@@ -81,6 +94,7 @@ Singleton {
             root.dirty = delay.running;
         }
         onSaveFailed: error => {
+            root._known = null;
             root.dirty = true;
             Log.warn("state", "could not write state.json (error " + error
                 + "); the change stays in memory and is retried on the next change");

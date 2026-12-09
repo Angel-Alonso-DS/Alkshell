@@ -14,6 +14,11 @@ let
     fileset = src + "/shell";
   };
 
+  testsSrc = lib.fileset.toSource {
+    root = src;
+    fileset = src + "/tests";
+  };
+
   # Evaluates the Home Manager module with `extra` options and returns the HM config.
   evalHome =
     extra:
@@ -217,6 +222,28 @@ in
       ''
     else
       throw "hm-module check failed: ${lib.concatMapStringsSep ", " (a: builtins.elemAt a 1) failed}";
+
+  # N1a: Log, Config, ShellState and the `shell` IPC target, with real instances on the
+  # offscreen Qt platform (no compositor) and temporary XDG directories.
+  n1a =
+    pkgs.runCommand "alkshell-n1a-tests"
+      {
+        nativeBuildInputs = with pkgs; [
+          bash
+          coreutils
+          findutils
+          gnugrep
+          gnused
+          jq
+        ];
+      }
+      ''
+        export ALKSHELL=${alkshell}/bin/alkshell
+        export QUICKSHELL=${pkgs.quickshell}/bin/quickshell
+        export SHELL_DIR=${shellSrc}/shell
+        bash ${testsSrc}/tests/n1a/run.sh
+        touch $out
+      '';
 
   # Static checks over the QML tree.
   static = pkgs.runCommand "alkshell-static-check" { } ''

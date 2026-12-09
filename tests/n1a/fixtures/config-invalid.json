@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "profile": "nope",
+  "power": { "initial": "normal" },
+  "monitors": { "default": { "height": 5, "hideDelay": 2500 } },
+  "launcher": { "modes": "apps" }
+}
