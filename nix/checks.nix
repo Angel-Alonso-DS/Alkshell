@@ -133,6 +133,15 @@ let
         (d.Unit.X-Restart-Triggers == [ ])
         "no restart trigger without settings"
       ]
+      # Orderly stop: the unit asks this process to exit (writes a pending state.json)
+      [
+        (d.Service.ExecStop == "${lib.getExe pkgs.quickshell} kill --pid $MAINPID")
+        "ExecStop kills this unit's process by PID"
+      ]
+      [
+        ((svcOf overridden).Service.ExecStop != d.Service.ExecStop)
+        "ExecStop follows the package option"
+      ]
       # FR-DIST-05: `package` replaces the Quickshell used by the unit
       [
         ((svcOf overridden).Service.ExecStart != d.Service.ExecStart)
@@ -156,6 +165,28 @@ let
         "restart trigger on config.json"
       ]
     ];
+
+  # Real instances on the offscreen Qt platform (no compositor) with temporary XDG
+  # directories; `script` is under tests/ and drives them over IPC.
+  offscreenTests =
+    name: script:
+    pkgs.runCommand "alkshell-${name}-tests"
+      {
+        nativeBuildInputs = with pkgs; [
+          bash
+          coreutils
+          findutils
+          gnugrep
+          gnused
+          jq
+        ];
+      }
+      ''
+        export QUICKSHELL=${pkgs.quickshell}/bin/quickshell
+        export SHELL_DIR=${shellSrc}/shell
+        bash ${testsSrc}/tests/${script}
+        touch $out
+      '';
 
   failed = builtins.filter (a: !(builtins.elemAt a 0)) moduleAssertions;
 in
@@ -224,26 +255,11 @@ in
     else
       throw "hm-module check failed: ${lib.concatMapStringsSep ", " (a: builtins.elemAt a 1) failed}";
 
-  # N1a: Log, Config, ShellState and the `shell` IPC target, with real instances on the
-  # offscreen Qt platform (no compositor) and temporary XDG directories.
-  n1a =
-    pkgs.runCommand "alkshell-n1a-tests"
-      {
-        nativeBuildInputs = with pkgs; [
-          bash
-          coreutils
-          findutils
-          gnugrep
-          gnused
-          jq
-        ];
-      }
-      ''
-        export QUICKSHELL=${pkgs.quickshell}/bin/quickshell
-        export SHELL_DIR=${shellSrc}/shell
-        bash ${testsSrc}/tests/n1a/run.sh
-        touch $out
-      '';
+  # N1a: Log, Config, ShellState and the `shell` IPC target.
+  n1a = offscreenTests "n1a" "n1a/run.sh";
+
+  # N1b: Modules, Monitors, Exec and the `profile` IPC target.
+  n1b = offscreenTests "n1b" "n1b/run.sh";
 
   # Static checks over the QML tree.
   static = pkgs.runCommand "alkshell-static-check" { } ''

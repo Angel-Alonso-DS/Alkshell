@@ -1,0 +1,5 @@
+#!/bin/sh
+# Stub: answers --version and records `app -- ...` launches in $STUB_LOG, one tab-separated line each.
+[ "$1" = --version ] && { echo "uwsm stub"; exit 0; }
+printf '%s\t' "$(basename "$0")" "$@" >>"$STUB_LOG"
+echo >>"$STUB_LOG"

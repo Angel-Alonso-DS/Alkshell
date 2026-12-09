@@ -14,6 +14,9 @@ Singleton {
     id: root
 
     readonly property int writeDelay: 500
+    // Keys written at once instead of after the delay (FR-PROF-02); the delay is for
+    // launcher.history, which changes often.
+    readonly property var immediateKeys: ["profile"]
 
     // In-memory state: only keys that were set, nested like the file.
     property var data: ({})
@@ -54,7 +57,12 @@ Singleton {
         }
         node[path[path.length - 1]] = checked.value;
         Config.applyState(root.data);
-        root.schedule();
+        if (root.immediateKeys.indexOf(key) >= 0) {
+            root.dirty = true;
+            root.flush();
+        } else {
+            root.schedule();
+        }
         return { ok: true };
     }
 
@@ -72,6 +80,17 @@ Singleton {
         }
         root._known = text;
         file.setText(text);
+    }
+
+    // Writes a pending change synchronously. shell.qml calls it when the root is destroyed,
+    // which happens on orderly exits (`quickshell kill`, reload). Quickshell exits without
+    // destroying singletons, and SIGTERM runs no QML at all (it only catches SIGABRT and
+    // SIGSEGV), so a delayed change can still be lost when the unit stops.
+    function persist(): void {
+        if (!root.dirty)
+            return;
+        file.blockWrites = true;
+        root.flush();
     }
 
     Timer {

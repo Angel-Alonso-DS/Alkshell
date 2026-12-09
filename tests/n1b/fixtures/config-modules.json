@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "monitors": {
+    "default": { "modules": { "left": ["good", "syntax"], "center": ["badimport", "ghost"], "right": [] } },
+    "DP-9": { "height": 60, "modules": { "right": ["good2"] } },
+    "": { "height": 50, "visibility": "auto" }
+  }
+}

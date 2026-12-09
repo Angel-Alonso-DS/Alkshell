@@ -60,6 +60,11 @@ tests/, docs/
 - `//@ pragma StateDir $BASE/alkshell` hace que `Quickshell.stateDir` sea `$XDG_STATE_HOME/alkshell` (FR-CONF-03).
 - `IpcHandler` admite funciones con tipo de retorno `string`; las funciones deben declarar tipos. S10 se confirma en ejecución.
 - Límite conocido: `alkshell ipc --pid <pid> …` no funciona, porque el wrapper fija `QS_CONFIG_PATH` y Quickshell trata la selección por config y por instancia como excluyentes. Las pruebas usan `quickshell ipc --pid`; el uso normal (`alkshell ipc call …`) funciona.
+- `FileView.setText` con texto idéntico al del archivo no emite `saved` ni `saveFailed`; no sustituye un `state.json` de solo lectura (`PermissionDenied`).
+- Un `Process` cuyo programa no existe no emite `exited`: `running` pasa a `false` y Quickshell avisa. `StdioCollector` termina antes que `exited`.
+- Quickshell solo captura SIGABRT y SIGSEGV: SIGTERM no ejecuta nada de QML. En salidas ordenadas (`quickshell kill`, recarga) solo corre el `Component.onDestruction` de `ShellRoot`, no el de los singletons.
+- Sesión UWSM: `uwsm check is-active` sin argumento también da cierto con cualquier `graphical-session.target`; se usa `systemctl --user is-active --quiet 'wayland-wm@*.service'` y `uwsm --version`.
+- El CLI de Quickshell parte un argumento `["a","b"]` en varios; los argumentos de prueba van como objeto JSON. Con `QT_QPA_PLATFORM=offscreen` hay una pantalla de nombre vacío, y `Quickshell.screens` está vacío justo al arrancar.
 - La shell no escribe `config.json`; solo `state.json` (lista cerrada de claves).
 
 ## Supuestos sin verificar (no depender de ellos sin plan B)
@@ -77,6 +82,14 @@ shell.status/errors/capabilities/config · bar.toggle/show/hide(monitor?) · lau
 - Perfiles empaquetados en `theme/profiles/*.json`: animations.enabled/intensity/durationScale, transparency, shadows.enabled.
 - `state.json`: `profile`, `launcher.history` {id: conteo}.
 - Capas: predeterminados < config.json < state.json; objetos en profundidad, listas reemplazadas; valor inválido → el de la capa inferior válida más cercana, con aviso.
+
+## Decisiones de N1b (aprobadas el 2026-12-08)
+
+- Módulos: registro fijo `shell/modules/registry.js` (id → archivo QML), sin buscar en carpetas. Un módulo está habilitado si aparece en alguna lista de `monitors.*.modules` (incluida `default`); un id fuera del registro se descarta con aviso. Un `Loader` por módulo; un deshabilitado no se crea. Los módulos de prueba (correcto, error de sintaxis, import inexistente) viven solo en el harness de `tests/`, nunca en el paquete.
+- Exec (`core/Exec.qml`): único archivo con `Process` y `execDetached`; nada de Exec se expone por IPC. Las aplicaciones llevan delante `uwsm app --` o, sin UWSM, `systemd-run --user --scope --`; un comando de un adapter que falla deja un error atribuido a ese adapter.
+- Monitores en pruebas: los automáticos usan las pantallas que haya (offscreen); la prueba con monitor headless de Hyprland es un script local aparte, ejecutado por el usuario en su sesión.
+- Parada de la unidad: `ExecStop=<quickshell> kill --pid $MAINPID`, para que la shell salga de forma ordenada y escriba lo pendiente (SIGTERM no ejecuta QML). Se usa `--pid` porque el kill por config depende de la pantalla y no distingue dos instancias del mismo paquete, y no se puede combinar con el wrapper (`QS_CONFIG_PATH`); por eso no es `alkshell kill`.
+- Perfil: `profile.set` escribe `state.json` al momento; el retardo queda solo para `launcher.history`. Si la escritura falla, el perfil queda aplicado en memoria con un aviso y se reintenta en el siguiente cambio.
 
 ## Hitos (etapa 5, aprobada)
 

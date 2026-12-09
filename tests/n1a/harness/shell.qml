@@ -32,8 +32,8 @@ ShellRoot {
             });
         }
 
-        // Alternates the profile `count` times, 5 ms apart, forcing a write every
-        // `flushEvery` changes (0 = never, only the delayed write).
+        // Changes launcher.history (the delayed key) `count` times, 5 ms apart, forcing a
+        // write every `flushEvery` changes (0 = never, only the delayed write).
         function burst(count: int, flushEvery: int): string {
             burstTimer.n = 0;
             burstTimer.count = count;
@@ -54,7 +54,7 @@ ShellRoot {
         repeat: true
         onTriggered: {
             n++;
-            ShellState.set("profile", n % 2 === 1 ? "minimal" : "expressive");
+            ShellState.set("launcher.history", { app: n });
             if (flushEvery > 0 && n % flushEvery === 0)
                 ShellState.flush();
             if (n >= count)

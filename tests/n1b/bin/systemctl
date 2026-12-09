@@ -1,0 +1,8 @@
+#!/bin/sh
+# Stub: `systemctl --user is-active --quiet wayland-wm@*.service` is "active" (0) when
+# STUB_UWSM=1 and "unknown" (4) otherwise.
+if [ "$*" = "--user is-active --quiet wayland-wm@*.service" ]; then
+    [ "${STUB_UWSM:-0}" = 1 ] && exit 0
+    exit 4
+fi
+exit 2

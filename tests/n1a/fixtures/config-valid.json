@@ -4,7 +4,7 @@
   "power": { "initial": "performance" },
   "exec": { "terminal": ["foot", "-e"] },
   "monitors": {
-    "default": { "height": 40, "modules": { "left": ["launcher", "clock"] } },
+    "default": { "height": 40, "modules": { "left": [] } },
     "DP-1": { "visibility": "auto" }
   }
 }

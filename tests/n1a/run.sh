@@ -12,110 +12,8 @@
 set -u
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-ROOT=$(cd "$HERE/../.." && pwd)
-FIX=$HERE/fixtures
-: "${SHELL_DIR:=$ROOT/shell}"
-if [ -z "${QUICKSHELL:-}" ]; then
-    QUICKSHELL=$(nix build --inputs-from "$ROOT" nixpkgs#quickshell --no-link --print-out-paths)/bin/quickshell || exit 2
-fi
-QT_QPA_PLATFORM=${N1A_QPA_PLATFORM:-offscreen}
-
-WORK=$(mktemp -d "${TMPDIR:-/tmp}/n1a.XXXXXX")
-PIDS=()
-cleanup() {
-    for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null; done
-    chmod -R u+w "$WORK" 2>/dev/null
-    rm -rf "$WORK"
-}
-trap cleanup EXIT
-
-PASS=0
-FAIL=0
-ok() { PASS=$((PASS + 1)); echo "  ok   $1"; }
-bad() {
-    FAIL=$((FAIL + 1))
-    echo "  FAIL $1"
-    shift
-    for l in "$@"; do echo "       $l"; done
-    # Context for the failure: the instance log tail and the state directory.
-    if [ -n "${LOG:-}" ] && [ -f "$LOG" ]; then
-        echo "       --- log tail ($LOG)"
-        sed 's/\x1b\[[0-9;]*m//g' "$LOG" | tail -n 8 | sed 's/^/       | /'
-        echo "       --- state dir: $(ls -la "$(dirname "$STATE")" 2>&1 | tr '\n' ';')"
-    fi
-}
-
-# check <description> <jq filter> <json>: passes when the filter is true for the document.
-check() {
-    if jq -e "$2" <<<"$3" >/dev/null 2>&1; then ok "$1"; else bad "$1" "filter: $2" "input:  $(head -c 600 <<<"$3")"; fi
-}
-# expect <description> <condition command...>
-expect() {
-    local d=$1
-    shift
-    if "$@" >/dev/null 2>&1; then ok "$d"; else bad "$d" "command: $*"; fi
-}
-
-# ---------------------------------------------------------------- instances
-# start <name> <config fixture|-> <state fixture|-> [harness]
-# Sets: W (instance dir), PID, LOG, CFG (config.json path), STATE (state.json path).
-start() {
-    local name=$1 cfg=$2 state=$3 mode=${4:-}
-    W=$WORK/$name
-    mkdir -p "$W"/{home,cache,run,config/alkshell,state/alkshell}
-    chmod 700 "$W/run"
-    CFG=$W/config/alkshell/config.json
-    STATE=$W/state/alkshell/state.json
-    LOG=$W/log
-    if [ "${cfg#link:}" != "$cfg" ]; then
-        # Read-only store file behind a symlink, as Home Manager generates it.
-        mkdir -p "$W/store"
-        cp "$FIX/${cfg#link:}" "$W/store/config.json"
-        chmod 444 "$W/store/config.json"
-        chmod 555 "$W/store"
-        ln -s "$W/store/config.json" "$CFG"
-    elif [ "$cfg" != - ]; then
-        cp --no-preserve=mode "$FIX/$cfg" "$CFG"
-    fi
-    [ "$state" = - ] || cp --no-preserve=mode "$FIX/$state" "$STATE"
-    local -a envv=(env -i PATH="$PATH" HOME="$W/home" XDG_CONFIG_HOME="$W/config"
-        XDG_STATE_HOME="$W/state" XDG_CACHE_HOME="$W/cache" XDG_RUNTIME_DIR="$W/run"
-        QT_QPA_PLATFORM="$QT_QPA_PLATFORM")
-    if [ "$mode" = harness ]; then
-        mkdir -p "$W/shell"
-        cp -r "$SHELL_DIR/." "$W/shell/"
-        chmod -R u+w "$W/shell"
-        cp "$HERE/harness/shell.qml" "$W/shell/shell.qml"
-        "${envv[@]}" "$QUICKSHELL" --no-color -p "$W/shell" >"$LOG" 2>&1 &
-    else
-        "${envv[@]}" "$QUICKSHELL" --no-color -p "$SHELL_DIR" >"$LOG" 2>&1 &
-    fi
-    PID=$!
-    PIDS+=("$PID")
-    RUNTIME=$W/run
-    local i
-    for i in $(seq 1 150); do
-        if ipc shell status >/dev/null 2>&1; then return 0; fi
-        sleep 0.1
-    done
-    bad "instance $name did not answer IPC in 15 s" "$(tail -5 "$LOG")"
-    return 1
-}
-ipc() { XDG_RUNTIME_DIR=$RUNTIME "$QUICKSHELL" ipc --pid "$PID" call "$@"; }
-stop() { kill "$PID" 2>/dev/null; wait "$PID" 2>/dev/null; }
-alive() { kill -0 "$PID" 2>/dev/null; }
-status() { ipc shell status; }
-errors() { ipc shell errors; }
-sha() { sha256sum "$1" | cut -d' ' -f1; }
-# Waits until `jq -e <filter>` holds for the content of file $1 (up to 5 s).
-wait_file() {
-    local i
-    for i in $(seq 1 50); do
-        jq -e "$2" "$1" >/dev/null 2>&1 && return 0
-        sleep 0.1
-    done
-    return 1
-}
+# shellcheck source=../lib.sh
+source "$HERE/../lib.sh"
 
 # =========================================================================
 echo "FR-CORE-01 / FR-CONF-08: defaults and XDG path"
@@ -140,7 +38,7 @@ S=$(status)
 check "profile comes from config.json" '.profile == "minimal" and .config.profile == "minimal"' "$S"
 check "nested value changed, siblings keep defaults (deep merge)" \
     '.config.monitors.default.height == 40 and .config.monitors.default.hideDelay == 1000 and .config.monitors.default.visibility == "always"' "$S"
-check "a list replaces the default list (FR-CONF-01)" '.config.exec.terminal == ["foot","-e"] and .config.monitors.default.modules.left == ["launcher","clock"]' "$S"
+check "a list replaces the default list (FR-CONF-01)" '.config.exec.terminal == ["foot","-e"]' "$S"
 check "per-connector entry is kept apart from default" '.config.monitors["DP-1"] == {visibility:"auto"}' "$S"
 check "power.initial is applied" '.config.power.initial == "performance"' "$S"
 check "no issues for a valid file" '.errors == []' "$(errors)"
@@ -244,8 +142,8 @@ stop
 echo "FR-SEC-07: the IPC exposes only named, read-only actions"
 start sec config-valid.json - || exit 1
 SHOW=$(XDG_RUNTIME_DIR=$RUNTIME "$QUICKSHELL" ipc --pid "$PID" show)
-expect "ipc show lists only target shell with status and errors" \
-    test "$(sort <<<"$SHOW")" = "$(printf '  function errors(): string\n  function status(): string\ntarget shell')"
+expect "ipc show lists only the named catalogue: targets profile and shell" \
+    test "$(sort <<<"$SHOW")" = "$(printf '  function errors(): string\n  function get(): string\n  function list(): string\n  function set(id: string): string\n  function status(): string\ntarget profile\ntarget shell')"
 out=$(ipc shell status "x; touch $W/pwned" 2>&1)
 expect "an argument is data: extra argument rejected, nothing executed" test ! -e "$W/pwned"
 out=$(ipc shell exec "touch $W/pwned2" 2>&1)
@@ -267,7 +165,7 @@ check "and the previous profile is kept intact" '.profile == "expressive"' "$(st
 R=$(ipc harness setKey monitors.default.height 50)
 check "a key outside the closed list is rejected (FR-CONF-03)" '.ok == false' "$R"
 ipc harness setKey launcher.history '{"firefox":2}' >/dev/null
-expect "state.json written after the delay" wait_file "$STATE" '.profile == "expressive"'
+expect "profile written at once, history after the delay" wait_file "$STATE" '.profile == "expressive" and .launcher.history == {firefox:2}'
 check "state.json holds only closed-list keys" '(keys - ["profile","launcher"]) == [] and (.launcher | keys) == ["history"] and .launcher.history == {firefox:2}' "$(cat "$STATE")"
 expect "state dir has only state.json (no temporaries left)" test "$(ls -A "$W/state/alkshell")" = "state.json"
 expect "config dir has only config.json" test "$(ls -A "$W/config/alkshell")" = "config.json"
@@ -294,7 +192,7 @@ READS=$(wc -l <"$W/reads" 2>/dev/null || echo 0)
 check "all changes applied and persisted (dirty is false)" '.dirty == false' "$ST"
 expect "fewer writes than changes ($N writes for 100 changes)" test "$N" -ge 1 -a "$N" -lt 100
 expect "no partial read in $READS reads while writing" test ! -s "$W/badreads" -a "$READS" -gt 50
-check "last change persisted" '.profile == "expressive" or .profile == "minimal"' "$(cat "$STATE")"
+check "last change persisted" '.launcher.history.app == 100' "$(cat "$STATE")"
 alive && ok "process alive" || bad "process died"
 stop
 

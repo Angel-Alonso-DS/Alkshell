@@ -1,0 +1,4 @@
+#!/bin/sh
+# Stub: records `app -- ...` launches in $STUB_LOG, one tab-separated line each.
+printf '%s\t' "$(basename "$0")" "$@" >>"$STUB_LOG"
+echo >>"$STUB_LOG"

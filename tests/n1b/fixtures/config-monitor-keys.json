@@ -1,0 +1,4 @@
+{
+  "version": 1,
+  "monitors": { "default": { "scale": 2, "mode": "1920x1080@60", "refreshRate": 60, "rotation": 90, "height": 36 } }
+}

@@ -1,0 +1,11 @@
+#!/bin/sh
+# Stub for the tests: `hyprctl dispatch <mode>` answers like the real one in each case.
+[ "$1" = dispatch ] || exit 2
+case "$2" in
+ok) echo ok ;;
+err) echo "error: invalid dispatcher" ;;
+warn) echo "warning: no matching window" ;;
+noconn) echo "HYPRLAND_INSTANCE_SIGNATURE not set" >&2; exit 4 ;;
+fail) echo "boom" >&2; exit 1 ;;
+*) echo "unexpected output" ;;
+esac
