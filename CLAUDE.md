@@ -23,6 +23,8 @@ Alkshell es una shell de escritorio modular para NixOS 26.05 + Hyprland ≥ 0.55
 - Un hito por rama local (`n0-skeleton`, `n1-core`, …). Commits pequeños; el usuario decide cuándo se publica.
 - Al cerrar un hito: `nix fmt`, `nix flake check -L` en verde y un informe con los criterios cumplidos, los supuestos verificados (con la evidencia) y lo pendiente.
 - Las pruebas P y las de la laptop las hace el usuario: dejar los pasos exactos.
+- Cada hito se integra en `main` con un PR desde su rama y «Squash and merge» (los rulesets de `main` exigen historial lineal y firmas verificadas). Claude Code no hace push ni abre PR; lo hace el usuario.
+- N1 se divide en N1a (Log, Config, State, Ipc del target `shell`, pendientes de N0) y N1b (Exec, Modules, Monitors).
 
 ## Estructura (etapa 2, aprobada)
 
@@ -54,6 +56,9 @@ tests/, docs/
 - `UPower.displayDevice` y `PowerProfiles` dan valores provisionales hasta `ready`; batería con `isPresent`; porcentaje de 0 a 1.
 - Popouts: solo el popup en el grab; `ToplevelManager` inicializado al arrancar; restauración de foco a ~150 ms (provisional).
 - El reapuntado de un symlink no emite `fileChanged`.
+- `FileView.atomicWrites` existe y por defecto es `true` (escribe en un temporal y renombra). Cierra S9 (comprobado en el código de Quickshell 0.3.0).
+- `//@ pragma StateDir $BASE/alkshell` hace que `Quickshell.stateDir` sea `$XDG_STATE_HOME/alkshell` (FR-CONF-03).
+- `IpcHandler` admite funciones con tipo de retorno `string`; las funciones deben declarar tipos. S10 se confirma en ejecución.
 - La shell no escribe `config.json`; solo `state.json` (lista cerrada de claves).
 
 ## Supuestos sin verificar (no depender de ellos sin plan B)
