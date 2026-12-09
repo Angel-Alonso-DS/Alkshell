@@ -32,7 +32,7 @@ stdenvNoCC.mkDerivation {
     # `alkshell`, `alkshell ipc call …` and `alkshell log` all target this shell.
     #
     # FR-DIST-08 / FR-COMP-12: the wrapper isolates the Qt environment, so `nix run`
-    # behaves like the unit. Quickshell's own wrapper runs after this one and sets
+    # behaves like the unit. QT_QPA_PLATFORM is always wayland (FR-COMP-10 excludes X11). Quickshell's own wrapper runs after this one and sets
     # Qt 6 paths from the store. ALKSHELL_RENDERER picks the Qt Quick backend:
     # `gl` removes QT_QUICK_BACKEND, anything else (default) is software.
     makeWrapper ${lib.getExe quickshell} $out/bin/alkshell \
@@ -40,7 +40,7 @@ stdenvNoCC.mkDerivation {
       --unset QT_QPA_PLATFORMTHEME \
       --unset QML2_IMPORT_PATH \
       --unset QT_PLUGIN_PATH \
-      --set-default QT_QPA_PLATFORM wayland \
+      --set QT_QPA_PLATFORM wayland \
       --set-default QS_ICON_THEME hicolor \
       --run 'if [ "''${ALKSHELL_RENDERER:-software}" = gl ]; then unset QT_QUICK_BACKEND; else export QT_QUICK_BACKEND=software; fi'
 

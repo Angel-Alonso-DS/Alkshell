@@ -180,18 +180,19 @@ in
       absent() { ! grep -q "^$1=" "$2" || { echo "$1 leaked" >&2; cat "$2" >&2; exit 1; }; }
       present() { grep -qx "$1" "$2" || { echo "missing $1" >&2; cat "$2" >&2; exit 1; }; }
 
-      # Default: Qt environment isolated, software renderer. Overridable defaults are kept
-      # when the caller sets them explicitly (the unit sets both).
+      # Default: Qt environment isolated, software renderer. The icon theme default is kept
+      # when the caller sets it (the unit does).
       polluted > default.env
       absent QT_QPA_PLATFORMTHEME default.env
       absent QML2_IMPORT_PATH default.env
       absent QT_PLUGIN_PATH default.env
       present QT_QUICK_BACKEND=software default.env
-      present QT_QPA_PLATFORM=xcb default.env
+      # FR-COMP-10: always wayland, whatever the caller sets.
+      present QT_QPA_PLATFORM=wayland default.env
       present QS_ICON_THEME=breeze default.env
       present QS_CONFIG_PATH=${probe}/share/alkshell default.env
 
-      # Without the variables, the wrapper sets its own defaults.
+      # Without the variables, the wrapper sets its own values.
       env -i ${probe}/bin/alkshell > bare.env
       present QT_QPA_PLATFORM=wayland bare.env
       present QS_ICON_THEME=hicolor bare.env
@@ -238,7 +239,6 @@ in
         ];
       }
       ''
-        export ALKSHELL=${alkshell}/bin/alkshell
         export QUICKSHELL=${pkgs.quickshell}/bin/quickshell
         export SHELL_DIR=${shellSrc}/shell
         bash ${testsSrc}/tests/n1a/run.sh

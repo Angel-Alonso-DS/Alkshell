@@ -3,8 +3,8 @@
 # directories and compares what `ipc call shell status|errors` and the files report.
 #
 # Environment:
-#   ALKSHELL   the packaged wrapper (bin/alkshell)          default: nix build .#default
-#   QUICKSHELL the Quickshell binary, used as IPC client and to run the test harness
+#   QUICKSHELL the Quickshell binary: runs the instances (the alkshell wrapper forces
+#              QT_QPA_PLATFORM=wayland, FR-COMP-10) and is the IPC client
 #              (`alkshell ipc --pid` is refused: the wrapper fixes QS_CONFIG_PATH)
 #   SHELL_DIR  the shell/ tree, for the harness copy          default: ../../shell
 #   N1A_QPA_PLATFORM  Qt platform for the test instances; offscreen needs no compositor.
@@ -15,9 +15,6 @@ HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 ROOT=$(cd "$HERE/../.." && pwd)
 FIX=$HERE/fixtures
 : "${SHELL_DIR:=$ROOT/shell}"
-if [ -z "${ALKSHELL:-}" ]; then
-    ALKSHELL=$(nix build "$ROOT#default" --no-link --print-out-paths)/bin/alkshell || exit 2
-fi
 if [ -z "${QUICKSHELL:-}" ]; then
     QUICKSHELL=$(nix build --inputs-from "$ROOT" nixpkgs#quickshell --no-link --print-out-paths)/bin/quickshell || exit 2
 fi
@@ -91,7 +88,7 @@ start() {
         cp "$HERE/harness/shell.qml" "$W/shell/shell.qml"
         "${envv[@]}" "$QUICKSHELL" --no-color -p "$W/shell" >"$LOG" 2>&1 &
     else
-        "${envv[@]}" "$ALKSHELL" --no-color >"$LOG" 2>&1 &
+        "${envv[@]}" "$QUICKSHELL" --no-color -p "$SHELL_DIR" >"$LOG" 2>&1 &
     fi
     PID=$!
     PIDS+=("$PID")
