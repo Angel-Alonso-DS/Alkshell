@@ -76,6 +76,70 @@ else
     echo "  skipped: needs FONTCONFIG_FILE with the test font"
 fi
 
+# =========================================================================
+echo "FR-BAR-05 (simplified rule): divider sequence with fake modules of known tones"
+HARNESS_DIR=$HERE/harness-modules
+A='"#0a131d"' B='"#122131"' C='"#1c2d3e"' T='"#00000000"'
+start zones config-zones.json - harness || exit 1
+sleep 0.5
+Z=$(ipc harness zone left)
+check "left: all shown, tones a b c from the module defaults" '[.blocks[] | select(.shown) | .tone] == ["a","b","c"]' "$Z"
+check "left: opens with U+E0B6 in the first tone over nothing" \
+    ".blocks[0] | .glyph == \"\\uE0B6\" and .color == $A and .background == $T" "$Z"
+check "left: between neighbours U+E0B4, previous tone over the next block's colour" \
+    ".blocks[1] | .glyph == \"\\uE0B4\" and .color == $A and .background == $B" "$Z"
+check "left: second neighbour" ".blocks[2] | .glyph == \"\\uE0B4\" and .color == $B and .background == $C" "$Z"
+check "left: closes with U+E0B4 in the last tone" ".closing == {glyph: \"\\uE0B4\", color: $C}" "$Z"
+Z=$(ipc harness zone center)
+check "center: a block that is not available is dropped from the group" '[.blocks[] | select(.shown) | .id] == ["fa","fc"] and ([.blocks[] | select(.id == "hidden")] | .[0].shown == false)' "$Z"
+check "center: the neighbours join as if it did not exist" \
+    ".blocks[2] | .glyph == \"\\uE0B4\" and .color == $A and .background == $C" "$Z"
+check "center: closes in the last shown tone" ".closing == {glyph: \"\\uE0B4\", color: $C}" "$Z"
+Z=$(ipc harness zone right)
+check "right: a hidden first block does not open the group; the next one does" \
+    ".blocks[1] | .shown and .glyph == \"\\uE0B6\" and .color == $B and .background == $T" "$Z"
+check "right: modules.<id>.tone overrides the module's default tone" \
+    ".blocks[2] | .tone == \"c\" and .glyph == \"\\uE0B4\" and .color == $B and .background == $C" "$Z"
+check "right: closing divider" ".closing == {glyph: \"\\uE0B4\", color: $C}" "$Z"
+check "each fake module is reported once to Modules (an unavailable one still loads)" '.modules == ["fa","fb","fc","fd","hidden"]' "$(status)"
+stop
+
+echo "FR-BAR-02: time and date formats (injected time)"
+start logic - - harness || exit 1
+L() { ipc harness logic "$1" "$2"; }
+check "time: <icon> HH:mm with zero padding" '. == "\uF43A 07:05"' "$(L timeText '{"a":[2026,12,9,7,5]}')"
+check "time: 23:59" '. == "\uF43A 23:59"' "$(L timeText '{"a":[2026,1,1,23,59]}')"
+check "date: leading space, <icon> dd-MM" '. == " \udb83\ude17 09-12"' "$(L dateText '{"a":[2026,12,9,7,5]}')"
+check "date: 1 January" '. == " \udb83\ude17 01-01"' "$(L dateText '{"a":[2026,1,1,0,0]}')"
+
+echo "FR-BAR-02: battery icon table and states (simulated values)"
+# Icons from empty to full (U+F008E U+F007B ... U+F0079), as UTF-16 surrogate pairs for jq.
+ICONS='["\udb80\udc8e","\udb80\udc7b","\udb80\udc7c","\udb80\udc7d","\udb80\udc7e","\udb80\udc7f","\udb80\udc80","\udb80\udc81","\udb80\udc82","\udb80\udc79"]'
+for pair in 0:0 5:0 9:0 10:1 19:1 20:2 55:5 89:8 90:9 95:9 100:9; do
+    pct=${pair%%:*}
+    idx=${pair##*:}
+    check "icon index for $pct% is $idx" ".icon == $ICONS[$idx] and .percent == $pct" "$(L battery "{\"a\":[$(awk "BEGIN{print $pct/100}"),false]}")"
+done
+check "charging: icon U+F0241 and charging colour, whatever the level" \
+    '.icon == "\udb80\ude41" and .tone == "charging"' "$(L battery '{"a":[0.05,true]}')"
+check "<= 10%: critical" '.tone == "critical"' "$(L battery '{"a":[0.10,false]}')"
+check "11%: warning" '.tone == "warning"' "$(L battery '{"a":[0.11,false]}')"
+check "<= 20%: warning" '.tone == "warning"' "$(L battery '{"a":[0.20,false]}')"
+check "21%: normal" '.tone == "normal"' "$(L battery '{"a":[0.21,false]}')"
+check "text format" '.text | endswith(" 42%")' "$(L battery '{"a":[0.42,false]}')"
+
+echo "FR-BAR-04: workspaces (plain objects)"
+WS='[{"id":3,"monitor":{"name":"A"}},{"id":1,"monitor":{"name":"A"}},{"id":2,"monitor":{"name":"B"}},{"id":-98,"monitor":{"name":"A"}},{"id":4,"monitor":null}]'
+check "only the monitor's workspaces, ordered by id, special ones left out" '. == [1,3]' "$(L workspacesOf "{\"a\":[$WS,\"A\"]}")"
+check "the other monitor" '. == [2]' "$(L workspacesOf "{\"a\":[$WS,\"B\"]}")"
+check "focused: U+EA71, large" '.glyph == "\uEA71" and .state == "focused"' "$(L workspaceLook '{"a":[{"focused":true,"active":true}]}')"
+check "visible on another monitor: U+EA71, text colour" '.glyph == "\uEA71" and .state == "visible"' "$(L workspaceLook '{"a":[{"focused":false,"active":true}]}')"
+check "idle: U+EC07" '.glyph == "\uEC07" and .state == "idle"' "$(L workspaceLook '{"a":[{"focused":false,"active":false}]}')"
+check "click expression is the Lua dispatch" '. == "hl.dsp.focus({ workspace = 7 })"' "$(L focusExpression '{"a":[7]}')"
+check "a non-integer id yields no expression" '. == null' "$(L focusExpression '{"a":["7; reboot"]}')"
+check "an id <= 0 yields no expression" '. == null' "$(L focusExpression '{"a":[0]}')"
+stop
+
 echo
 echo "N2: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

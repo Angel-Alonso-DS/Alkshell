@@ -108,6 +108,7 @@ Singleton {
 
         visible: false
         text: "\uE0B6"
+        textFormat: Text.PlainText
         font.family: root.fontFamily
         font.pixelSize: root.fontSize
     }

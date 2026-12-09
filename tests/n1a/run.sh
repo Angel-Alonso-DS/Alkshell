@@ -19,7 +19,7 @@ source "$HERE/../lib.sh"
 echo "FR-CORE-01 / FR-CONF-08: defaults and XDG path"
 start no-files - - || exit 1
 S=$(status)
-check "no files: IPC answers, no modules loaded, balanced profile" '.ok == true and .modules == [] and .profile == "balanced"' "$S"
+check "no files: IPC answers, the default modules are loaded, balanced profile" '.ok == true and .modules == ["battery","date","time","workspaces"] and .profile == "balanced"' "$S"
 if [ "$(jq -S .config <<<"$S")" = "$(jq -S . "$FIX/defaults.json")" ]; then ok "no files: effective config equals tests/n1a/fixtures/defaults.json"; else bad "no files: effective config differs from defaults.json" "$(diff <(jq -S .config <<<"$S") <(jq -S . "$FIX/defaults.json"))"; fi
 check "no files: errors list is empty" '.errors == []' "$(errors)"
 clean_log=$(sed 's/\x1b\[[0-9;]*m//g' "$LOG")

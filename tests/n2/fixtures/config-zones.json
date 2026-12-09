@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "monitors": {
+    "default": {
+      "modules": {
+        "left": ["fa", "fb", "fc"],
+        "center": ["fa", "hidden", "fc"],
+        "right": ["hidden", "fb", "fd"]
+      }
+    }
+  },
+  "modules": { "fd": { "tone": "c" } }
+}

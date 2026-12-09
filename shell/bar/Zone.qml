@@ -11,6 +11,17 @@ Item {
     required property string screenName
     // Tone of the last shown block; "" while the zone is empty.
     property string lastTone: ""
+    // Closing divider (read by the tests).
+    readonly property string closingGlyph: root.lastTone !== "" ? "\uE0B4" : ""
+    readonly property color closingColor: Theme.tone(root.lastTone)
+
+    // Blocks in order, for the tests.
+    function blocks(): var {
+        const out = [];
+        for (let i = 0; i < repeater.count; i++)
+            out.push(repeater.itemAt(i));
+        return out;
+    }
 
     implicitWidth: row.implicitWidth
     implicitHeight: parent ? parent.height : 0

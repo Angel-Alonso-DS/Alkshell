@@ -58,10 +58,10 @@ check "the other lists are unchanged by the discarded id" \
     '.monitors[""].modules == {left:["good","syntax"],center:["badimport"],right:[]}' "$S"
 stop
 
-echo "real package: no modules, nothing failed"
+echo "real package offscreen: no bar can be created, so no module is"
 start real "$N1A/config-valid.json" - || exit 1
 S=$(status)
-check "the real shell loads no modules in N1b" '.modules == [] and .failedModules == []' "$S"
+check "the real shell loads no modules without a bar" '.modules == [] and .failedModules == []' "$S"
 stop
 
 echo "FR-CORE-08 / FR-CONF-10 / 11: monitor assignment (screens of the offscreen platform)"

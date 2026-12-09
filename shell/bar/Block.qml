@@ -25,6 +25,11 @@ Item {
     readonly property bool shown: loader.status === Loader.Ready && loader.item.available !== false
     readonly property bool first: root.prevTone === ""
 
+    // Opening divider (read by the tests): glyph, glyph colour and the colour behind it.
+    readonly property string openingGlyph: root.first ? "\uE0B6" : "\uE0B4"
+    readonly property color openingColor: Theme.tone(root.first ? root.tone : root.prevTone)
+    readonly property color openingBackground: root.first ? "transparent" : Theme.tone(root.tone)
+
     visible: root.shown
     implicitWidth: opening.width + body.width
     implicitHeight: parent ? parent.height : 0
@@ -36,15 +41,15 @@ Item {
 
         width: glyph.implicitWidth
         height: root.height
-        color: root.first ? "transparent" : Theme.tone(root.tone)
+        color: root.openingBackground
 
         Text {
             id: glyph
 
             anchors.verticalCenter: parent.verticalCenter
-            text: root.first ? "\uE0B6" : "\uE0B4"
+            text: root.openingGlyph
             textFormat: Text.PlainText
-            color: Theme.tone(root.first ? root.tone : root.prevTone)
+            color: root.openingColor
             font.family: Theme.fontFamily
             font.pixelSize: Theme.dividerSize
             font.bold: Theme.fontBold

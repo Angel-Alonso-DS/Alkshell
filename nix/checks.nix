@@ -312,6 +312,17 @@ in
       status=1
     fi
 
+    # FR-SEC-03: text coming from the system is plain. Text defaults to AutoText, which reads
+    # HTML, so every Text item must set textFormat: Text.PlainText.
+    for f in $(find . -name '*.qml'); do
+      texts=$(grep -cE '(^|[^A-Za-z])Text[[:space:]]*\{' "$f" || true)
+      plain=$(grep -cE 'textFormat:[[:space:]]*Text\.PlainText' "$f" || true)
+      if [ "$texts" -ne "$plain" ]; then
+        echo "FR-SEC-03: $f has $texts Text items and $plain with textFormat: Text.PlainText" >&2
+        status=1
+      fi
+    done
+
     [ $status -eq 0 ] && touch $out
     exit $status
   '';
