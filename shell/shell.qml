@@ -1,10 +1,19 @@
 //@ pragma ShellId alkshell
 //@ pragma AppId alkshell
+//@ pragma StateDir $BASE/alkshell
 import QtQuick
 import Quickshell
+import "core"
 
-// N0 skeleton: proves that the package, the Home Manager module and the
-// unit start the shell. The renderer is logged from the first window (N2).
+// Startup order (etapa 3): Log -> Config -> ShellState. ToplevelManager, Monitors, Theme and
+// the bars join in later milestones.
 ShellRoot {
-    Component.onCompleted: console.info("alkshell: started (N0 skeleton)")
+    Ipc {}
+
+    Component.onCompleted: {
+        Log.info("shell", "starting");
+        Config.load();
+        ShellState.init();
+        Log.info("shell", "started (N1a core)");
+    }
 }
