@@ -69,6 +69,13 @@ tests/, docs/
 - Un `Loader` de QtQuick contiene el fallo al crear un `PanelWindow` (estado Error; el motivo sale de `Qt.createComponent(source).errorString()`); un `LazyLoader` no: toda la configuración falla al cargar (verificado el 2026-12-09, Quickshell 0.3.0). Las barras se crean con `Loader`.
 - Quickshell 0.3.0 necesita un `qmldir` para resolver tipos del mismo directorio (`Block is not a type` sin él); `import "."` no basta. `shell/bar/qmldir` los declara. Los singletons de `shell/services/` tampoco se resolvían desde `modules/` sin un `qmldir` explícito (`singleton Battery 1.0 Battery.qml`); `core/` y `theme/` sí, al importarse desde la raíz.
 - Pruebas con la shell real: sway headless (`WLR_BACKENDS=headless`, `WLR_RENDERER=pixman`) en el sandbox de nix, con `sway-unwrapped` (`pkgs.sway` envuelve `dbus-run-session` y necesita `dbus-daemon`) y `grim`, solo en `nix/checks.nix`. Sin compositor (offscreen) no hay backend de `PanelWindow`.
+- qmllint: `nix flake check` no falla por avisos, pero quedan 11 conocidos (líneas de `8a05707`; main tenía 51). Todos son limitaciones de qmllint, no accesos a algo inexistente:
+  - `bar/Bar.qml:10` `uncreatable-type` (`PanelWindow`), `bar/Bar.qml:24` `unqualified` y `unresolved-type` (`margins`): qmllint no resuelve el tipo de Quickshell; la sintaxis con punto da lo mismo.
+  - `core/Exec.qml:150` `signal-handler-parameters` (`QProcess::ExitStatus` de `exited`): tipo de Quickshell no resuelto; ya estaba en main.
+  - `bar/Block.qml:22` (`defaultTone`), `:25` (`available`), `:63` (`implicitWidth`), `:73` (`monitorName`) `missing-property` sobre `QObject`: `Loader.item` es `QObject`; el contrato de módulo los hace opcionales y el código lo tiene en cuenta.
+  - `bar/Zone.qml:36` (`shown`) y `:39` (`tone`) `missing-property` sobre `QQuickItem`: `Repeater.itemAt()` devuelve `QQuickItem` y el delegado es siempre `Block`.
+  - `core/IconTheme.qml:47` `missing-property` (`text`) sobre `QObject`: `Instantiator.objectAt()` devuelve `QObject`; la sonda es un `FileView`.
+  - Regla: cualquier aviso de qmllint fuera de esta lista se investiga (causa y, si es un acceso real erróneo, corrección) antes de cerrar el hito. Si cambian las líneas, se actualiza la lista en el mismo commit.
 
 ## Supuestos sin verificar (no depender de ellos sin plan B)
 
