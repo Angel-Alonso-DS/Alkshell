@@ -4,11 +4,12 @@
 import QtQuick
 import Quickshell
 import "core"
+import "popouts"
 import "services"
 import "theme"
 
-// Startup order: Log -> Config -> ShellState -> Exec -> PowerProfiles -> Modules -> Monitors -> Theme -> bars.
-// ToplevelManager joins in M0.
+// Startup order: Log -> Config -> ShellState -> Exec -> PowerProfiles -> ToplevelManager (Focus)
+// -> Modules -> Monitors -> Theme -> bars. The popout window only exists while a popout is open.
 ShellRoot {
     id: root
 
@@ -17,6 +18,7 @@ ShellRoot {
 
     Ipc {}
     PowerIpc {}
+    PopoutHost {}
 
     Variants {
         model: root.coreReady ? Monitors.screens : []
@@ -44,6 +46,7 @@ ShellRoot {
         ShellState.init();
         Exec.init();
         PowerProfiles.init();
+        Focus.init();
         Modules.start();
         Monitors.init();
         Theme.checkFont();

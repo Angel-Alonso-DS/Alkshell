@@ -1,0 +1,3 @@
+# Declares the singleton and types of popouts/ (Quickshell 0.3.0 needs it to resolve them).
+singleton PopoutController 1.0 PopoutController.qml
+PopoutHost 1.0 PopoutHost.qml
