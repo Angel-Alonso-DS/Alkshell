@@ -69,6 +69,9 @@ tests/, docs/
 - Un `Loader` de QtQuick contiene el fallo al crear un `PanelWindow` (estado Error; el motivo sale de `Qt.createComponent(source).errorString()`); un `LazyLoader` no: toda la configuración falla al cargar (verificado el 2026-12-09, Quickshell 0.3.0). Las barras se crean con `Loader`.
 - Quickshell 0.3.0 necesita un `qmldir` para resolver tipos del mismo directorio (`Block is not a type` sin él); `import "."` no basta. `shell/bar/qmldir` los declara. Los singletons de `shell/services/` tampoco se resolvían desde `modules/` sin un `qmldir` explícito (`singleton Battery 1.0 Battery.qml`). `core/` y `theme/` sí se resolvían en ejecución al importarse desde la raíz, pero qmllint no los veía como singletons (`not declared as singleton in qmldir` y más de 100 `missing-property`); desde `8a05707` también tienen `qmldir` (`core/`: 8 singletons y `Ipc`; `theme/`: `Theme`), igual que `services/` y `bar/`.
 - Pruebas con la shell real: sway headless (`WLR_BACKENDS=headless`, `WLR_RENDERER=pixman`) en el sandbox de nix, con `sway-unwrapped` (`pkgs.sway` envuelve `dbus-run-session` y necesita `dbus-daemon`) y `grim`, solo en `nix/checks.nix`. Sin compositor (offscreen) no hay backend de `PanelWindow`.
+- `PowerProfiles` (Quickshell 0.3.0): usa el bus de sistema con el nombre `org.freedesktop.UPower.PowerProfiles`. A QML solo le expone `profile`, `hasPerformanceProfile`, `degradationReason` y `holds`: no da la lista de perfiles ni `ready`. Si el servicio falta al arrancar, intenta activarlo una sola vez y, si falla, se queda con los valores provisionales (`Balanced`, sin performance) sin avisar a QML.
+- D-Bus en el sandbox (S6, verificado): funciona con `dbus-daemon --nofork --print-address`, una configuración propia con el socket en `$TMPDIR` y `DBUS_SYSTEM_BUS_ADDRESS` exportada. La plantilla de dbusmock es `upower_power_profiles_daemon` (`power_profiles_daemon` usa `net.hadess` y no sirve). Al limpiar, espera solo a los PID propios (un `wait` sin argumentos espera al `dbus-daemon`).
+- ppd se activa por D-Bus en los dos equipos (ppd 0.30).
 - qmllint: `nix flake check` no falla por avisos, pero quedan 11 conocidos (líneas de `8a05707`; main tenía 51). Todos son limitaciones de qmllint, no accesos a algo inexistente:
   - `bar/Bar.qml:10` `uncreatable-type` (`PanelWindow`), `bar/Bar.qml:24` `unqualified` y `unresolved-type` (`margins`): qmllint no resuelve el tipo de Quickshell; la sintaxis con punto da lo mismo.
   - `core/Exec.qml:150` `signal-handler-parameters` (`QProcess::ExitStatus` de `exited`): tipo de Quickshell no resuelto; ya estaba en main.
@@ -79,9 +82,9 @@ tests/, docs/
 
 ## Supuestos sin verificar (no depender de ellos sin plan B)
 
-Abiertos: S1 (solo el recurso a hicolor; el aviso de tema inexistente está verificado) · S2 escala 1,5 · S3 150 ms · S6 dbusmock en checks · S7 FR-MENU-17/06 y D5 en M0.
+Abiertos: S1 (solo el recurso a hicolor; el aviso de tema inexistente está verificado) · S2 escala 1,5 · S3 150 ms · S7 FR-MENU-17/06 y D5 en M0.
 
-Verificados: S4, S5, S8, S9 y S10.
+Verificados: S4, S5, S6, S8, S9 y S10.
 
 ## IPC (etapa 4, aprobada)
 
