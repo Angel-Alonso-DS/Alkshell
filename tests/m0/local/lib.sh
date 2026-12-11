@@ -84,11 +84,12 @@ enter_empty_ws() { WS0=$(hyprctl activeworkspace -j | jq -r .id); hyprctl dispat
 active_class() { hyprctl activewindow -j | jq -r '.class // "none"'; }
 kill_sentinels() { local p; for p in "${SENTINELS[@]:-}"; do [ -n "$p" ] && kill "$p" 2>/dev/null; done; SENTINELS=(); }
 
-# A point of monitor $1 (below the bar, above its bottom edge) that no window covers; empty if none.
+# A point of monitor $1 (below the bar, above its bottom edge) that no window covers on that monitor's
+# active workspace; empty if none.
 free_point() {
     local read_mon x0 y0 w h
     read -r _ x0 y0 w h _ _ <<<"$(monitors | awk -v n="$1" '$1 == n')"
-    local ws; ws=$(hyprctl activeworkspace -j | jq -r .id)
+    local ws; ws=$(hyprctl monitors -j | jq -r --arg n "$1" '.[] | select(.name == $n) | .activeWorkspace.id')
     hyprctl clients -j | jq -r --argjson ws "$ws" --argjson x0 "$x0" --argjson y0 "$y0" --argjson w "$w" --argjson h "$h" '
       [ .[] | select(.mapped and .workspace.id == $ws) | {x: .at[0], y: .at[1], w: .size[0], h: .size[1]} ] as $c
       | [ range(80; $h - 40; 60) as $dy | range(40; $w - 40; 60) as $dx

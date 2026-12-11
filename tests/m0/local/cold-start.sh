@@ -12,7 +12,9 @@ HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 . "$HERE/lib.sh"
 MON=${MON:-$(monitors | head -1 | cut -d' ' -f1)}
 preflight || { summary; exit 1; }
-sentinel A || { echo "sentinel did not start"; exit 1; }
+enter_empty_ws   # an empty workspace, so there is an empty desktop to click on; the exit goes back
+mkA() { local x0 y0; read -r _ x0 y0 _ _ _ _ <<<"$(monitors | awk -v n="$MON" '$1 == n')"; sentinel A && place A $((x0 + 60)) $((y0 + 120)) 400 300; }
+mkA || { echo "sentinel did not start"; exit 1; }
 
 for delay in 80 450; do
     echo "cold start, popout at ~${delay} ms"
@@ -37,6 +39,6 @@ for delay in 80 450; do
     probs=$(log_problems)
     [ -z "$probs" ] && ok "delay $delay ms: no warnings or errors since the restart" || bad "delay $delay ms: log has problems" "$(echo "$probs" | head -5)"
     ipc popout close >/dev/null 2>&1
-    kill_sentinels; sentinel A
+    kill_sentinels; mkA
 done
 summary

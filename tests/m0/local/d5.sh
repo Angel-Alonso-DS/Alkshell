@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # M0 stage 4, D5 / NFR-PERF-01 (M) — run it yourself, once per monitor setup.
 #
-#   d5.sh [runs]        (default 3)
+#   d5.sh [runs]                 (default 3) samples in ONE process lifetime, GAP s apart
+#   RESTART=1 d5.sh [runs]       RESTARTS THE SHELL (systemctl --user restart alkshell) before each run: restart, wait
+#                                WAIT s, measure once; `runs` independent runs (default 3). Waybar is not touched.
 #
 # Compares the RSS (threshold: shell <= 1.5 x Waybar) and, without threshold, the Pss of the alkshell unit's
 # process with those of Waybar in the same session. Condition: idle, no popout open, WAIT s (default 60)
@@ -13,7 +15,8 @@ HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 . "$HERE/lib.sh"
 RUNS=${1:-3}; WAIT=${WAIT:-60}; GAP=${GAP:-10}
 NMON=$(monitors | wc -l)
-F=$OUT/d5-${NMON}mon.txt
+RESTART=${RESTART:-0}
+if [ "$RESTART" = 1 ]; then F=$OUT/d5-restart-${NMON}mon.txt; else F=$OUT/d5-${NMON}mon.txt; fi
 SPID=$(systemctl --user show alkshell -p MainPID --value)
 # Waybar's PID without depending on the process name (on NixOS it is ".waybar-wrapped"). Sources, in order:
 #   1. MainPID of waybar.service, if the unit is active;
@@ -42,15 +45,23 @@ med() { sort -n | awk '{ v[NR] = $1 } END { print v[int((NR + 1) / 2)] }'; }
     echo "host $(hostname), monitors: $NMON ($(monitors | cut -d' ' -f1 | tr '\n' ' '))"
     echo "shell pid $SPID: $(tr '\0' ' ' </proc/"$SPID"/cmdline | cut -c1-120)"; echo "waybar pid $WPID, chosen as: $WWHY; exe $(readlink /proc/$WPID/exe); candidates: $WCAND"
     echo "shell.status: $(ipc shell status | jq -c '{profile, config, modules, failedModules, bars}')"
-    echo "waiting $WAIT s before measuring"
+    [ "$RESTART" = 1 ] && echo "RESTART=1: $RUNS independent runs (restart, wait $WAIT s, measure)" || echo "waiting $WAIT s before measuring"
 } | tee "$F"
-sleep "$WAIT"
 SR=() SP=() WR=() WP=()
-for i in $(seq 1 "$RUNS"); do
-    SR+=("$(rss "$SPID")"); SP+=("$(pss "$SPID")"); WR+=("$(rss "$WPID")"); WP+=("$(pss "$WPID")")
-    echo "run $i: shell RSS ${SR[-1]} kB, Pss ${SP[-1]} kB | waybar RSS ${WR[-1]} kB, Pss ${WP[-1]} kB" | tee -a "$F"
-    [ "$i" -lt "$RUNS" ] && sleep "$GAP"
-done
+sample() { SR+=("$(rss "$SPID")"); SP+=("$(pss "$SPID")"); WR+=("$(rss "$WPID")"); WP+=("$(pss "$WPID")")
+    echo "run $1: shell pid $SPID RSS ${SR[-1]} kB, Pss ${SP[-1]} kB | waybar RSS ${WR[-1]} kB, Pss ${WP[-1]} kB | bars: $(ipc shell status | jq -c '[.bars[] | "\(.screen) \(.width)x\(.height)"]')" | tee -a "$F"; }
+if [ "$RESTART" = 1 ]; then
+    for i in $(seq 1 "$RUNS"); do
+        systemctl --user restart alkshell
+        for _ in $(seq 1 100); do ipc shell status 2>/dev/null | jq -e '.ok == true' >/dev/null 2>&1 && break; sleep 0.2; done
+        SPID=$(systemctl --user show alkshell -p MainPID --value)
+        echo "run $i: restarted, shell pid $SPID, waiting $WAIT s" | tee -a "$F"
+        sleep "$WAIT"; sample "$i"
+    done
+else
+    sleep "$WAIT"
+    for i in $(seq 1 "$RUNS"); do sample "$i"; [ "$i" -lt "$RUNS" ] && sleep "$GAP"; done
+fi
 msr=$(printf '%s\n' "${SR[@]}" | med); msp=$(printf '%s\n' "${SP[@]}" | med)
 mwr=$(printf '%s\n' "${WR[@]}" | med); mwp=$(printf '%s\n' "${WP[@]}" | med)
 ratio=$(python3 -I -c "print(f'{$msr/$mwr:.2f}')"); pratio=$(python3 -I -c "print(f'{$msp/$mwp:.2f}')")
