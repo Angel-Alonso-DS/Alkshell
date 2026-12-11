@@ -72,15 +72,15 @@ tests/, docs/
 - `PowerProfiles` (Quickshell 0.3.0): usa el bus de sistema con el nombre `org.freedesktop.UPower.PowerProfiles`. A QML solo le expone `profile`, `hasPerformanceProfile`, `degradationReason` y `holds`: no da la lista de perfiles ni `ready`. Si el servicio falta al arrancar, intenta activarlo una sola vez y, si falla, se queda con los valores provisionales (`Balanced`, sin performance) sin avisar a QML.
 - D-Bus en el sandbox (S6, verificado): funciona con `dbus-daemon --nofork --print-address`, una configuración propia con el socket en `$TMPDIR` y `DBUS_SYSTEM_BUS_ADDRESS` exportada. La plantilla de dbusmock es `upower_power_profiles_daemon` (`power_profiles_daemon` usa `net.hadess` y no sirve). Al limpiar, espera solo a los PID propios (un `wait` sin argumentos espera al `dbus-daemon`).
 - `ToplevelManager` (FR-MENU-06): Quickshell 0.3.0 solo expone `toplevels` y `activeToplevel`, y el protocolo wlr v3 no tiene un evento de estado inicial completo; no hay mecanismo de «poblado». Si al abrir un popout `activeToplevel` es null, no se restaura el foco y se registra `info`.
+- Hechos de M0, etapa 2 (verificados): `IpcHandler` no admite argumentos opcionales (con menos argumentos, el CLI responde «Too few arguments»). Sin `hyprland_focus_grab_v1`, `HyprlandFocusGrab` no se activa (`active` sigue en falso y Quickshell avisa). Sway headless no tiene puntero persistente (`wlrctl` crea un dispositivo de un solo uso y la capacidad de puntero desaparece) y `wtype` solo llega a las ventanas de nivel superior, no a un popup sin grab. Un `Loader` dentro de un `Scope` sirve para ventanas (`PopupWindow`). El error de creación que notifica el `Loader` hay que diferirlo (`Qt.callLater`): cambiar el estado que gobierna su `active` desde dentro da un bucle de bindings y deja la ventana viva.
 - ppd se activa por D-Bus en los dos equipos (ppd 0.30).
-- qmllint: `nix flake check` no falla por avisos, pero quedan 19 conocidos (líneas de M0, etapa 2; N2 tenía 11, main 51). Todos son limitaciones de qmllint, no accesos a algo inexistente:
+- qmllint: `nix flake check` no falla por avisos, pero quedan 17 conocidos (M0, etapa 3; N2 tenía 11, main 51). Todos son limitaciones de qmllint, no accesos a algo inexistente:
   - `bar/Bar.qml:10` `uncreatable-type` (`PanelWindow`), `bar/Bar.qml:34` `unqualified` y `unresolved-type` (`margins`): qmllint no resuelve el tipo de Quickshell; la sintaxis con punto da lo mismo.
   - `core/Exec.qml:159` `signal-handler-parameters` (`QProcess::ExitStatus` de `exited`): tipo de Quickshell no resuelto; ya estaba en main.
-  - `bar/Block.qml:25` (`defaultTone`), `:46` (`defaultAction`, dos avisos), `:60` (`available`), `:98` (`textColor`), `:105` (`implicitWidth`), `:121` (`monitorName`) `missing-property` sobre `QObject`: `Loader.item` es `QObject`; el contrato de módulo los hace opcionales y el código lo tiene en cuenta.
+  - `bar/Block.qml:25:47` (`defaultTone`), `:46:95` y `:46:123` (`defaultAction`), `:60:81` (`available`), `:98:51` (`textColor`), `:105:42` (`implicitWidth`) y `:121:26` (`monitorName`) `missing-property` sobre `QObject`: `Loader.item` es `QObject` y el módulo se carga por ruta, así que qmllint no conoce su tipo. El contrato de módulo (cabecera de `Block.qml`) hace opcionales estas propiedades y el código lo tiene en cuenta (`!== undefined`, `&&`). No se corrige porque exigiría un tipo base común de módulo, que el contrato evita a propósito.
   - `bar/Zone.qml:36` (`shown`) y `:39` (`tone`) `missing-property` sobre `QQuickItem`: `Repeater.itemAt()` devuelve `QQuickItem` y el delegado es siempre `Block`.
   - `core/IconTheme.qml:47` `missing-property` (`text`) sobre `QObject`: `Instantiator.objectAt()` devuelve `QObject`; la sonda es un `FileView`.
-  - `popouts/PopoutHost.qml:14` (`show`) y `popouts/PopoutWindow.qml:161` (`implicitHeight`) `missing-property` sobre `QObject`: `Loader.item`; el contenido de un popout cumple el contrato (`title`, `implicitHeight`, `move`, `activateSelected`, `describe`) y la ventana siempre tiene `show`.
-  - `popouts/PopoutWindow.qml:61-63` `missing-type` (`edges`, `gravity`, `adjustment` de `anchor`): qmllint no resuelve `PopupAnchor` de Quickshell; funcionan en ejecución (la geometría se mide en `m0-popouts`).
+  - `popouts/PopoutWindow.qml:61`, `:62` y `:63` `missing-type` (`anchor.edges`, `anchor.gravity`, `anchor.adjustment`): qmllint no tiene el tipo `Qt::Edges` ni el de `PopupAnchor` de Quickshell. Funcionan en ejecución (la geometría se mide en `m0-popouts`). Los avisos de `PopoutHost.qml` (`show`) y `PopoutWindow.qml` (`implicitHeight`) se corrigieron en el código.
   - Regla: cualquier aviso de qmllint fuera de esta lista se investiga (causa y, si es un acceso real erróneo, corrección) antes de cerrar el hito. Si cambian las líneas, se actualiza la lista en el mismo commit.
 
 ## Supuestos sin verificar (no depender de ellos sin plan B)
@@ -91,10 +91,10 @@ Verificados: S4, S5, S6, S8, S9 y S10.
 
 ## IPC (etapa 4, aprobada)
 
-`alkshell ipc call <target> <función>`; respuestas JSON; error `{"ok":false,"error":"…"}` sin cambiar estado; sin monitor → el enfocado. Ninguna función recibe comandos ni código.
-shell.status/errors/capabilities/config · bar.toggle/show/hide(monitor?) · launcher.toggle(mode?)/open(mode)/close/clearHistory · profile.list/get/set(id) · power.list/get/set(policy) · popout.toggle/open(id, monitor?)/close · state.persist/discard (solo con FR-CONF-05).
+`alkshell ipc call <target> <función>`; respuestas JSON; error `{"ok":false,"error":"…"}` sin cambiar estado; `monitor` vacío (`""`) → el monitor activo. IPC no admite argumentos opcionales, así que todo argumento es obligatorio. Ninguna función recibe comandos ni código.
+shell.status/errors/capabilities/config · bar.toggle/show/hide(monitor) · launcher.toggle(mode)/open(mode)/close/clearHistory (`mode` obligatorio, `""` = modo por defecto) · profile.list/get/set(id) · power.list/get/set(policy) · popout.toggle/open(id, monitor)/close · state.persist/discard (solo con FR-CONF-05).
 
-Patrón de IPC de servicios: cada servicio tiene su target en `services/<X>Ipc.qml`, que instancia `shell.qml`, y registra su proveedor en `core/Capabilities.qml`.
+Patrón de IPC: el target vive en la capa que posee lo que maneja (`PowerIpc` en `services/`, `PopoutIpc` en `popouts/`) y lo instancia `shell.qml`. Solo los servicios registran capacidades en `core/Capabilities.qml`.
 
 `shell.status` devuelve `ok`, `modules` (ids cargados), `failedModules`, `profile`, `config`, `monitors` (asignación por conector) y `bars`: una entrada `{screen, width, height}` por barra existente, con el tamaño en píxeles que dio el compositor (lista vacía si no se pudo crear ninguna). Las pruebas la sondean para saber que la barra existe.
 
@@ -131,6 +131,9 @@ Patrón de IPC de servicios: cada servicio tiene su target en `services/<X>Ipc.q
 ## Decisiones de M0 (aprobadas el 2026-12-10)
 
 - Popouts: sin animación en M0 (`popouts.<id>.animation` se acepta en el esquema y se ignora). `animations` y `shadows` de los perfiles siguen provisionales.
+- El popout de energía se queda abierto tras elegir una política (decisión del usuario).
+- Glifo del módulo `power`: U+E843, el mismo que `custom/distro` en `waybar.nix` (config-of-nixos c14eed5, desktop y laptop). (La etapa 2 usó U+F313 por error.)
+- FR-MENU-09 (rev 204): tras 90 aperturas y cierres, la Pss crece menos de 512 kB entre los ciclos 30 y 90 y no hay avisos en el registro de la shell.
 
 ## Hitos (etapa 5, aprobada)
 

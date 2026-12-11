@@ -1,7 +1,7 @@
 import QtQuick
 import "../theme"
 
-// Power (FR-BAR-02, FR-MENU-13): the NixOS logo (U+F313, as custom/distro). Its popout lists the
+// Power (FR-BAR-02, FR-MENU-13): the NixOS logo (U+E843, as custom/distro in waybar.nix). Its popout lists the
 // power policies. Needs the "power" capability (registry.js): the bar does not load it without
 // power-profiles-daemon.
 Item {
@@ -18,7 +18,7 @@ Item {
         id: label
 
         anchors.centerIn: parent
-        text: ""
+        text: "\uE843"
         textFormat: Text.PlainText
         color: root.textColor
         font.family: Theme.fontFamily

@@ -378,28 +378,19 @@ check "...no issues" '[.errors[] | select(.code == "invalid")] | length == 0' "$
 stop
 
 # =========================================================================
-echo "FR-MENU-09 (M): 90 open/close cycles; Pss of cycle 90 within the range of cycle 10, no warnings"
+echo "FR-MENU-09 (M): 90 open/close cycles; the Pss grows by less than 512 kB between cycles 30 and 90, no warnings"
 pss() { awk '/^Pss:/ { print $2 }' "/proc/$PID/smaps_rollup"; }
 start cycles - - harness || exit 1
 ready
-SAMPLES=()
 for n in $(seq 1 90); do
     ipc popout open power "" >/dev/null
     ipc popout close >/dev/null
-    if [ "$n" -ge 10 ] && [ "$n" -le 14 ]; then sleep 0.3; SAMPLES+=("$(pss)"); fi
-    if [ "$n" -eq 60 ]; then sleep 0.3; P60=$(pss); fi
+    if [ "$n" -eq 30 ]; then sleep 1; P30=$(pss); fi
 done
-sleep 0.5
+sleep 1
 P90=$(pss)
-LO=$(printf '%s\n' "${SAMPLES[@]}" | sort -n | head -1)
-HI=$(printf '%s\n' "${SAMPLES[@]}" | sort -n | tail -1)
-echo "       Pss kB: cycles 10-14 [$LO, $HI], cycle 60: $P60, cycle 90: $P90"
-# The range of cycle 10 is what the Pss does over cycles 10-14. The first cycles still warm up
-# caches (fonts, glyphs: about 1 MB measured between cycle 10 and 90, then a plateau: 300 cycles
-# gave +0.4 MB after cycle 90), so the range gets 2 MB of margin and the plateau is checked on
-# its own: from cycle 60 to 90 the Pss grows by less than 512 kB.
-if [ "$P90" -le $((HI + 2048)) ]; then ok "Pss of cycle 90 ($P90 kB) is within the range of cycle 10 ([$LO, $HI] kB + 2 MB)"; else bad "Pss grew: cycle 90 $P90 kB, range of cycle 10 [$LO, $HI] kB"; fi
-if [ $((P90 - P60)) -lt 512 ]; then ok "plateau: from cycle 60 to 90 the Pss grew by $((P90 - P60)) kB (< 512 kB)"; else bad "sustained growth: $((P90 - P60)) kB between cycle 60 and 90"; fi
+echo "       Pss kB: cycle 30: $P30, cycle 90: $P90"
+if [ $((P90 - P30)) -lt 512 ]; then ok "the Pss grew by $((P90 - P30)) kB between cycles 30 and 90 (< 512 kB)"; else bad "the Pss grew by $((P90 - P30)) kB between cycles 30 and 90 (limit 512 kB)"; fi
 check "no warnings or errors in the shell log" '.log | length == 0' "$(errors_raw)"
 expect "90 opens and 90 closes were logged" test "$(events | grep -c '^open')" -eq 90 -a "$(events | grep -c '^close')" -eq 90
 expect "never more than one open" test "$(max_open)" -eq 1
