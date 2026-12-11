@@ -495,23 +495,28 @@ check "never more than one open" '. == 1' "$(max_open)"
 stop
 
 # =========================================================================
-echo "FR-MENU-09 (M): 90 open/close cycles per popout; the Pss grows by less than 512 kB between cycles 30 and 90, no warnings"
+echo "FR-MENU-09 (M): 300 open/close cycles per popout; the median Pss of cycles 291-300 exceeds the median of cycles 141-150 by less than 512 kB, no warnings (proposed criterion)"
 pss() { awk '/^Pss:/ { print $2 }' "/proc/$PID/smaps_rollup"; }
+# Median of the numbers on stdin (for an even count, the mean of the two middle ones, rounded down).
+median() { sort -n | awk '{ v[NR] = $1 } END { print int((v[int((NR + 1) / 2)] + v[int(NR / 2) + 1]) / 2) }'; }
 cycles() { # <popout id>
-    local id=$1 n P30 P90
+    local id=$1 n early=() late=() series=() E L
     start "cycles-$id" - - harness || exit 1
     ready
-    for n in $(seq 1 90); do
+    for n in $(seq 1 300); do
         ipc popout open "$id" "" >/dev/null
         ipc popout close >/dev/null
-        if [ "$n" -eq 30 ]; then sleep 1; P30=$(pss); fi
+        if [ "$n" -ge 141 ]; then series+=("$(pss)"); fi
+        if [ "$n" -ge 141 ] && [ "$n" -le 150 ]; then early+=("${series[-1]}"); fi
+        if [ "$n" -ge 291 ]; then late+=("${series[-1]}"); fi
     done
-    sleep 1
-    P90=$(pss)
-    echo "       $id: Pss kB at cycle 30: $P30, at cycle 90: $P90"
-    if [ $((P90 - P30)) -lt 512 ]; then ok "$id: the Pss grew by $((P90 - P30)) kB between cycles 30 and 90 (< 512 kB)"; else bad "$id: the Pss grew by $((P90 - P30)) kB between cycles 30 and 90 (limit 512 kB)"; fi
+    E=$(printf '%s\n' "${early[@]}" | median)
+    L=$(printf '%s\n' "${late[@]}" | median)
+    echo "       $id: median Pss kB, cycles 141-150: $E, cycles 291-300: $L, difference: $((L - E))"
+    echo "       $id: Pss per cycle 141-300: ${series[*]}"
+    if [ $((L - E)) -lt 512 ]; then ok "$id: the median Pss grew by $((L - E)) kB between cycles 141-150 and 291-300 (< 512 kB)"; else bad "$id: the median Pss grew by $((L - E)) kB between cycles 141-150 and 291-300 (limit 512 kB)"; fi
     check "$id: no warnings or errors in the shell log" '.log | length == 0' "$(errors_raw)"
-    expect "$id: 90 opens and 90 closes were logged" test "$(events | grep -c '^open')" -eq 90 -a "$(events | grep -c '^close')" -eq 90
+    expect "$id: 300 opens and 300 closes were logged" test "$(events | grep -c '^open')" -eq 300 -a "$(events | grep -c '^close')" -eq 300
     expect "$id: never more than one open" test "$(max_open)" -eq 1
     check "$id: closed at the end, no popout exists" '. == null' "$(popout)"
     stop
