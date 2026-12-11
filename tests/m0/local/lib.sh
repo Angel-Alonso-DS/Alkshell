@@ -169,7 +169,8 @@ PY
 
 # ---- power ------------------------------------------------------------------------------------------------
 power_get() { ipc power get | jq -r '.policy // "unavailable"'; }
-save_policy() { START_POLICY=$(power_get); }
+# Only the first call counts: the policy the session had before any test touched it.
+save_policy() { [ -z "$START_POLICY" ] && START_POLICY=$(power_get); }
 restore_policy() { [ -n "$START_POLICY" ] && [ "$START_POLICY" != unavailable ] && ipc power set "$START_POLICY" >/dev/null 2>&1; }
 
 # The unit must run the code of this checkout: its ExecStart package has the same shell/ as the repository
