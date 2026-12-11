@@ -41,6 +41,15 @@
             return JSON.stringify({ ok: true });
         }
 
+        // Sets the fake clock (services/Clock.qml of the overlay) to a local date-time, ISO format.
+        function setNow(iso: string): string {
+            const d = new Date(iso);
+            if (isNaN(d.getTime()))
+                return JSON.stringify({ ok: false, error: "bad date " + iso });
+            Clock.now = d;
+            return JSON.stringify({ ok: true });
+        }
+
         function grabCleared(): string {
             PopoutController.grabCleared();
             return JSON.stringify({ ok: true });

@@ -63,9 +63,21 @@ assert "TestPopout" in r
 open(out + "/popouts/registry.js", "w").write(r)
 PY
     cp "$HERE/popouts-fixtures/TestPopout.qml" "$HERE/popouts-fixtures/Broken.qml" "$d/popouts/"
+    # The fake clock replaces services/Clock.qml; "no" keeps the real one (one test uses it).
+    if [ "${FAKE_CLOCK:-yes}" = yes ]; then
+        mkdir -p "$d/services"
+        cp "$HERE/popouts-fixtures/Clock.qml" "$d/services/"
+    fi
     HARNESS_DIR=$d
 }
 mkharness
+setnow() { ipc harness setNow "$1" >/dev/null; }
+# Expected weeks (Monday first, 0 outside the month) and the English month name, from Python's calendar.
+cal_weeks() { python3 -I -c 'import calendar,json,sys; print(json.dumps(calendar.monthcalendar(int(sys.argv[1]), int(sys.argv[2]))))' "$1" "$2"; }
+cal_name() { python3 -I -c 'import calendar,sys; print(calendar.month_name[int(sys.argv[1])])' "$1"; }
+# The calendar popout, as shown: the content description.
+cal() { ipc harness popout | jq -c .rows; }
+close_wait() { poll 5 bash -c "XDG_RUNTIME_DIR=$RUNTIME $QUICKSHELL ipc --pid $PID call harness popout | jq -e '. == null'"; }
 
 # A configuration file in $WORK: cfg <name> <json>
 cfg() { printf '%s\n' "$2" >"$WORK/$1.json"; echo "$WORK/$1.json"; }
@@ -378,24 +390,134 @@ check "...no issues" '[.errors[] | select(.code == "invalid")] | length == 0' "$
 stop
 
 # =========================================================================
-echo "FR-MENU-09 (M): 90 open/close cycles; the Pss grows by less than 512 kB between cycles 30 and 90, no warnings"
-pss() { awk '/^Pss:/ { print $2 }' "/proc/$PID/smaps_rollup"; }
-start cycles - - harness || exit 1
+echo "Calendar popout (date module): grid, names, navigation, today"
+up main full
+start cal - - harness || exit 1
 ready
-for n in $(seq 1 90); do
-    ipc popout open power "" >/dev/null
+# Month grids: a month that starts on Sunday, one that starts on Monday, February of a leap year,
+# and December (for the year change). The oracle is Python's calendar (Monday first).
+for c in "2026-11-15 2026 11 starts on Sunday" "2026-06-10 2026 6 starts on Monday" "2028-02-10 2028 2 leap February (29 days)" "2026-12-10 2026 12 December"; do
+    set -- $c
+    setnow "${1}T12:00:00"
+    ipc popout open date "" >/dev/null
+    open_wait
+    check "$2-$3 ($4 ${5:-} ${6:-} ${7:-}): every day sits where the Monday-first calendar puts it" ".weeks == $(cal_weeks "$2" "$3")" "$(cal)"
+    check "...the shown month is $(cal_name "$3") $2 (frame title)" ".title == \"$(cal_name "$3") $2\"" "$(popout)"
+    check "...weekday names are Mo Tu We Th Fr Sa Su" '.weekdays == ["Mo","Tu","We","Th","Fr","Sa","Su"]' "$(cal)"
     ipc popout close >/dev/null
-    if [ "$n" -eq 30 ]; then sleep 1; P30=$(pss); fi
+    close_wait
 done
-sleep 1
-P90=$(pss)
-echo "       Pss kB: cycle 30: $P30, cycle 90: $P90"
-if [ $((P90 - P30)) -lt 512 ]; then ok "the Pss grew by $((P90 - P30)) kB between cycles 30 and 90 (< 512 kB)"; else bad "the Pss grew by $((P90 - P30)) kB between cycles 30 and 90 (limit 512 kB)"; fi
-check "no warnings or errors in the shell log" '.log | length == 0' "$(errors_raw)"
-expect "90 opens and 90 closes were logged" test "$(events | grep -c '^open')" -eq 90 -a "$(events | grep -c '^close')" -eq 90
-expect "never more than one open" test "$(max_open)" -eq 1
-check "closed at the end: no popout exists" '. == null' "$(popout)"
+setnow "2026-12-10T12:00:00"
+ipc popout open date "" >/dev/null
+open_wait
+check "opens on the current month and marks today (10 December 2026)" '.year == 2026 and .month == 11 and .today == {year:2026,month:11,day:10} and .todayShown == true' "$(cal)"
+ipc harness key Right >/dev/null
+check "Right: next month across the year change (January 2027)" ".year == 2027 and .month == 0 and .weeks == $(cal_weeks 2027 1) and .todayShown == false" "$(cal)"
+check "...frame title follows" '.title == "January 2027"' "$(popout)"
+ipc harness key Left >/dev/null
+ipc harness key Left >/dev/null
+check "Left twice: November 2026" ".year == 2026 and .month == 10 and .weeks == $(cal_weeks 2026 11)" "$(cal)"
+ipc harness key Return >/dev/null
+check "Enter returns to the current month" '.year == 2026 and .month == 11 and .todayShown == true' "$(cal)"
+for i in $(seq 1 12); do ipc harness key Left >/dev/null; done
+check "twelve Lefts: December 2025" ".year == 2025 and .month == 11 and .weeks == $(cal_weeks 2025 12)" "$(cal)"
+ipc harness key Return >/dev/null
+ALL=true
+for m in $(seq 1 12); do
+    ipc harness key Right >/dev/null
+    want=$(cal_name $(( ((11 + m) % 12) + 1 )))
+    [ "$(popout | jq -r .title | sed 's/ [0-9]*$//')" = "$want" ] || { ALL=false; echo "       month $m: got $(popout | jq -r .title), want $want"; }
+done
+check "the twelve month names are in English, one after the other" '. == true' "$ALL"
+ipc harness key Escape >/dev/null
+expect "Escape closes, with its event" log_has "[popout] close id=date monitor=HEADLESS-1 reason=escape"
+ipc popout open date "" >/dev/null
+open_wait
+check "reopened: it shows the current month again" '.year == 2026 and .month == 11' "$(cal)"
+ipc popout close >/dev/null
+
+echo "Calendar: today changes at midnight while the popout is open"
+setnow "2026-12-31T23:59:00"
+ipc popout open date "" >/dev/null
+open_wait
+check "before midnight: today is 31 December 2026 and is in the grid" '.today == {year:2026,month:11,day:31} and .todayShown == true' "$(cal)"
+setnow "2027-01-01T00:00:00"
+sleep 0.3
+check "after midnight: today is 1 January 2027; the open month (December) no longer shows it" '.today == {year:2027,month:0,day:1} and .todayShown == false and .month == 11' "$(cal)"
+ipc harness key Right >/dev/null
+check "January 2027 now shows the new today" '.todayShown == true and .month == 0' "$(cal)"
+ipc popout close >/dev/null
 stop
+
+echo "Calendar: names do not depend on the locale of the unit"
+EXTRA_ENV+=(LANG=es_ES.UTF-8 LC_ALL=es_ES.UTF-8)
+start cal-es - - harness || exit 1
+ready
+setnow "2026-03-05T12:00:00"
+ipc popout open date "" >/dev/null
+open_wait
+check "with LANG/LC_ALL es_ES: English names and Monday first" '.title == "March 2026" and .weekdays == ["Mo","Tu","We","Th","Fr","Sa","Su"]' "$(popout | jq -c '{title} + .rows')"
+stop
+EXTRA_ENV=(DBUS_SYSTEM_BUS_ADDRESS="$ADDR")
+
+echo "Calendar: the real clock (no fake) gives the system date"
+FAKE_CLOCK=no mkharness
+start cal-real - - harness || exit 1
+ready
+ipc popout open date "" >/dev/null
+open_wait
+Y=$(date +%Y) M=$(date +%-m) D=$(date +%-d)
+check "today is the system date ($Y-$M-$D)" ".today == {year:$Y,month:$((M - 1)),day:$D} and .todayShown == true" "$(cal)"
+stop
+mkharness
+
+echo "Calendar: FR-MENU-01 (events), click path, FR-MENU-17 (IPC), FR-MENU-08 (geometry)"
+start calev - - harness || exit 1
+ready
+tap date >/dev/null
+open_wait
+expect "a click on the date module opens its popout (default action), with the event" log_has "[popout] open id=date monitor=HEADLESS-1"
+sleep 0.5
+BTN=$(ipc harness button date "")
+B=$(popout_box HEADLESS-1)
+WANT=$(jq -n --argjson b "$BTN" '4 + $b.x + $b.width / 2 - 140 | floor')
+check "centred under the date button (left at $WANT), 280 px wide, hanging from the bar" ".x0 >= $WANT - 1 and .x0 <= $WANT + 1 and (.x1 - .x0 + 1) >= 279 and (.x1 - .x0 + 1) <= 281 and .y0 >= 41 and .y0 <= 43" "$B"
+grab /tmp/claude-1000/s/940732597454/scratchpad/calendar.ppm 2>/dev/null || true
+tap date >/dev/null
+expect "the second click closes it (toggle)" log_has "[popout] close id=date monitor=HEADLESS-1 reason=toggle"
+close_wait
+ipc popout close >/dev/null
+ipc popout open power "" >/dev/null
+ipc popout open date "" >/dev/null
+ipc popout open power "" >/dev/null
+check "power, calendar, power: each opening closes the one before" '. == "open power HEADLESS-1\nclose power HEADLESS-1 replaced\nopen date HEADLESS-1\nclose date HEADLESS-1 replaced\nopen power HEADLESS-1"' "$(events | tail -n 5 | jq -Rs 'rtrimstr("\n")')"
+check "never more than one open" '. == 1' "$(max_open)"
+stop
+
+# =========================================================================
+echo "FR-MENU-09 (M): 90 open/close cycles per popout; the Pss grows by less than 512 kB between cycles 30 and 90, no warnings"
+pss() { awk '/^Pss:/ { print $2 }' "/proc/$PID/smaps_rollup"; }
+cycles() { # <popout id>
+    local id=$1 n P30 P90
+    start "cycles-$id" - - harness || exit 1
+    ready
+    for n in $(seq 1 90); do
+        ipc popout open "$id" "" >/dev/null
+        ipc popout close >/dev/null
+        if [ "$n" -eq 30 ]; then sleep 1; P30=$(pss); fi
+    done
+    sleep 1
+    P90=$(pss)
+    echo "       $id: Pss kB at cycle 30: $P30, at cycle 90: $P90"
+    if [ $((P90 - P30)) -lt 512 ]; then ok "$id: the Pss grew by $((P90 - P30)) kB between cycles 30 and 90 (< 512 kB)"; else bad "$id: the Pss grew by $((P90 - P30)) kB between cycles 30 and 90 (limit 512 kB)"; fi
+    check "$id: no warnings or errors in the shell log" '.log | length == 0' "$(errors_raw)"
+    expect "$id: 90 opens and 90 closes were logged" test "$(events | grep -c '^open')" -eq 90 -a "$(events | grep -c '^close')" -eq 90
+    expect "$id: never more than one open" test "$(max_open)" -eq 1
+    check "$id: closed at the end, no popout exists" '. == null' "$(popout)"
+    stop
+}
+cycles power
+cycles date
 
 echo "  summary"
 echo
