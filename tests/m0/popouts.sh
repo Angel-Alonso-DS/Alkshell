@@ -495,7 +495,7 @@ check "never more than one open" '. == 1' "$(max_open)"
 stop
 
 # =========================================================================
-echo "FR-MENU-09 (M): 300 open/close cycles per popout; the median Pss of cycles 291-300 exceeds the median of cycles 141-150 by less than 512 kB, no warnings (proposed criterion)"
+echo "FR-MENU-09: 300 open/close cycles per popout; no warnings. The Pss series and the (b2) medians are informational (the memory criterion is measured on the real shell, tests/m0/local/memory.sh)"
 pss() { awk '/^Pss:/ { print $2 }' "/proc/$PID/smaps_rollup"; }
 # Median of the numbers on stdin (for an even count, the mean of the two middle ones, rounded down).
 median() { sort -n | awk '{ v[NR] = $1 } END { print int((v[int((NR + 1) / 2)] + v[int(NR / 2) + 1]) / 2) }'; }
@@ -514,7 +514,7 @@ cycles() { # <popout id>
     L=$(printf '%s\n' "${late[@]}" | median)
     echo "       $id: median Pss kB, cycles 141-150: $E, cycles 291-300: $L, difference: $((L - E))"
     echo "       $id: Pss per cycle 141-300: ${series[*]}"
-    if [ $((L - E)) -lt 512 ]; then ok "$id: the median Pss grew by $((L - E)) kB between cycles 141-150 and 291-300 (< 512 kB)"; else bad "$id: the median Pss grew by $((L - E)) kB between cycles 141-150 and 291-300 (limit 512 kB)"; fi
+    echo "       $id: (b2) difference of medians $((L - E)) kB (informational here; limit 512 kB on the real shell)"
     check "$id: no warnings or errors in the shell log" '.log | length == 0' "$(errors_raw)"
     expect "$id: 300 opens and 300 closes were logged" test "$(events | grep -c '^open')" -eq 300 -a "$(events | grep -c '^close')" -eq 300
     expect "$id: never more than one open" test "$(max_open)" -eq 1
