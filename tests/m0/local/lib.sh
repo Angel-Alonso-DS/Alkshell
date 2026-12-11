@@ -57,7 +57,7 @@ mon_field() { monitors | awk -v n="$1" -v f="$2" '$1 == n { print $f }'; }
 
 # ---- sentinel windows -------------------------------------------------------------------------------------
 sentinel() { # name -> starts a kitty with class alkshell-sentinel-<name>, waits for it, keeps its PID
-    kitty --class "alkshell-sentinel-$1" -e sleep 3600 >/dev/null 2>&1 &
+    kitty --class "alkshell-sentinel-$1" -o cursor_blink_interval=0 -e sleep 3600 >/dev/null 2>&1 &
     SENTINELS+=("$!")
     local i
     for i in $(seq 1 60); do
@@ -91,23 +91,42 @@ open_state() { logs | awk '/\[popout\] open id=/ { s = 1 } /\[popout\] close id=
 wait_closed() { local i; for i in $(seq 1 40); do [ "$(open_state)" = closed ] && return 0; sleepms 50; done; return 1; }
 wait_open() { local i; for i in $(seq 1 40); do [ "$(open_state)" = open ] && { sleepms 250; return 0; }; sleepms 50; done; return 1; }
 shot() { grim -o "$1" -t ppm "$2"; }   # monitor, file
-# Bounding box (x0 x1 y0 y1, in pixels of the screenshot) of what differs between two screenshots below row $3.
+# Bounding box (x0 x1 y0 y1, screenshot pixels) of the largest block of pixels that differ between two
+# screenshots below row $3. Small changes elsewhere (Waybar's clock, a terminal's text) are ignored.
 diffbox() { python3 -I - "$1" "$2" "$3" <<'PY'
 import sys
 def rd(p):
     d = open(p, "rb").read(); f = d.split(None, 4); w, h = int(f[1]), int(f[2])
     return w, h, d[len(d) - w * h * 3:]
 w, h, a = rd(sys.argv[1]); _, _, b = rd(sys.argv[2]); y0 = int(sys.argv[3])
-xs, ys = [], []
+C = 8  # cell size
+cells = set()
 for y in range(y0, h):
     ra, rb = a[y*w*3:(y+1)*w*3], b[y*w*3:(y+1)*w*3]
     if ra != rb:
         for x in range(w):
             if ra[x*3:x*3+3] != rb[x*3:x*3+3]:
-                xs.append(x); ys.append(y)
-print(min(xs), max(xs), min(ys), max(ys)) if xs else print("none")
+                cells.add((x // C, y // C))
+seen, best = set(), None
+for c in cells:
+    if c in seen: continue
+    stack, comp = [c], []
+    seen.add(c)
+    while stack:
+        cx, cy = stack.pop(); comp.append((cx, cy))
+        for dx in (-1, 0, 1):
+            for dy in (-1, 0, 1):
+                n = (cx + dx, cy + dy)
+                if n in cells and n not in seen:
+                    seen.add(n); stack.append(n)
+    if best is None or len(comp) > len(best): best = comp
+if not best or len(best) < 100: print("none")
+else:
+    xs = [c[0] for c in best]; ys = [c[1] for c in best]
+    print(min(xs)*C, (max(xs)+1)*C - 1, min(ys)*C, (max(ys)+1)*C - 1)
 PY
 }
+
 # ---- power ------------------------------------------------------------------------------------------------
 power_get() { ipc power get | jq -r '.policy // "unavailable"'; }
 save_policy() { START_POLICY=$(power_get); }

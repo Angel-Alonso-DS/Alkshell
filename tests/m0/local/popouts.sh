@@ -45,8 +45,8 @@ part_preflight() { echo "preflight"; preflight || { echo "STOP: the unit does no
 
 part_keys() {
     echo "FR-MENU-02 / FR-MENU-03: grab and keyboard, no prior click (monitor $MON)"
-    grep -n "windows:" "$HERE/../../../shell/popouts/FocusGrab.qml" | sed 's/^/       code: /'
-    grep -q "windows: \[root.surface\]\|windows: \[.*surface.*\]" "$HERE/../../../shell/popouts/FocusGrab.qml" && ok "code: the grab's windows are the popup only" || bad "code: the grab's windows are not just the popup" "$(grep -n windows "$HERE/../../../shell/popouts/FocusGrab.qml")"
+    grep -n "windows:" "$HERE/../../../shell/popouts/PopoutWindow.qml" | sed 's/^/       code: /'
+    grep -q "windows: \[root\]" "$HERE/../../../shell/popouts/PopoutWindow.qml" && ok "code: the grab's windows are the popup only ([root] in PopoutWindow.qml)" || bad "code: the grab's windows are not just the popup"
     sentinel A || { bad "sentinel A did not start"; return; }
     focus_sentinel A; save_policy
     mark; popout_open power "$MON" >/dev/null; wait_open
