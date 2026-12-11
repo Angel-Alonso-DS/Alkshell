@@ -1,4 +1,5 @@
 # Declares the singletons and types of core/ (Quickshell 0.3.0 resolves them reliably with it).
+singleton Capabilities 1.0 Capabilities.qml
 singleton Config 1.0 Config.qml
 singleton Exec 1.0 Exec.qml
 singleton IconTheme 1.0 IconTheme.qml
