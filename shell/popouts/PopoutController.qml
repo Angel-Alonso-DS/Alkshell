@@ -16,10 +16,15 @@ Singleton {
     readonly property int edgeMargin: 4
 
     // The open popout, or null: { id, monitor, window (the bar), left (px, in window coordinates),
-    // width }. Replaced as a whole, never edited.
+    // width, originX/originY (the bar window's origin, global), module ([x, y, w, h] global, or null) }.
+    // Replaced as a whole, never edited.
     property var current: null
     readonly property string openId: root.current ? root.current.id : ""
     readonly property string openMonitor: root.current ? root.current.monitor : ""
+
+    // What `shell status` reports about the open popout (null when none): the grab as asked for and
+    // as granted by the compositor.
+    readonly property var status: root.current ? { id: root.current.id, monitor: root.current.monitor, grab: { requested: Focus.grabRequested, active: Focus.grabbed } } : null
 
     // The live popout window (set by PopoutWindow), for keys and for the tests.
     property var surface: null
@@ -84,12 +89,23 @@ Singleton {
         const center = item ? bar.contentItem.mapFromItem(item, item.width / 2, 0).x : bar.width / 2;
         const left = Math.max(0, Math.min(center - width / 2, bar.width - width));
 
+        // Global coordinates (FR-MENU-08): the bar window's origin on the layout, the module's
+        // rectangle (null without a button) and, from `left`, the popout's.
+        const originX = bar.screen.x + bar.margins.left;
+        const originY = bar.screen.y + bar.margins.top;
+        let module = null;
+        if (item) {
+            const p = bar.contentItem.mapFromItem(item, 0, 0);
+            module = [Math.round(originX + p.x), Math.round(originY + p.y), Math.round(item.width), Math.round(item.height)];
+        }
+
         const first = root.current === null;
         if (!first)
             root._close("replaced");
         Focus.opened(first);
-        root.current = { id: id, monitor: chosen.monitor, window: bar, left: left, width: width };
+        root.current = { id: id, monitor: chosen.monitor, window: bar, left: left, width: width, originX: originX, originY: originY, module: module };
         Log.info("popout", "open id=" + id + " monitor=" + chosen.monitor);
+        grabCheck.restart();
         return { ok: true, id: id, monitor: chosen.monitor };
     }
 
@@ -115,6 +131,20 @@ Singleton {
         root.current = null;
         Log.info("popout", "close id=" + cur.id + " monitor=" + cur.monitor + " reason=" + reason);
         Focus.closed(reason);
+    }
+
+    // At every opening: 300 ms later the grab must be active, otherwise the popout gets no keyboard
+    // and no click-outside close. The reason is the same whatever the compositor is, so there is no
+    // compositor-specific branch (FR-COMP-10); where the protocol is missing, this is what it says.
+    Timer {
+        id: grabCheck
+
+        interval: 300
+        onTriggered: {
+            const cur = root.current;
+            if (cur !== null && !Focus.grabbed)
+                Log.warn("popout", "the focus grab is not active 300 ms after opening id=" + cur.id + " monitor=" + cur.monitor + ": the popout gets no keyboard focus and no click-outside close");
+        }
     }
 
     // The compositor cleared the focus grab (a click outside).

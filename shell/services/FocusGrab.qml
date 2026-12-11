@@ -3,8 +3,10 @@ import Quickshell
 import Quickshell.Hyprland
 
 // Keyboard and click-outside grab for a popout window (FR-MENU-02): a HyprlandFocusGrab whose
-// `windows` holds only that window. Where the compositor lacks hyprland_focus_grab_v1 the grab
-// never becomes active and nothing else changes (Focus.closed logs it once).
+// `windows` holds only that window. `active` is what is asked for; Focus.grabbed says whether the
+// compositor really granted it. The caller must ask for it only once the window has drawn its first
+// frame: asked in the same turn in which the window is created and shown, Quickshell 0.3.0 never
+// activates the grab (verified on Hyprland 0.55.4; see PopoutWindow.firstFrame).
 Scope {
     id: root
 
@@ -13,6 +15,8 @@ Scope {
     // The compositor cleared the grab (click outside, another window took the focus).
     signal cleared
 
+    onActiveChanged: Focus.grabRequested = root.active
+
     HyprlandFocusGrab {
         windows: root.windows
         active: root.active
@@ -20,11 +24,6 @@ Scope {
             Focus.grabbed = false;
             root.cleared();
         }
-        onActiveChanged: {
-            if (active) {
-                Focus.grabbed = true;
-                Focus.grabSeen = true;
-            }
-        }
+        onActiveChanged: Focus.grabbed = active
     }
 }

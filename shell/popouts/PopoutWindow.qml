@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell
+import "../core"
 import "../services"
 import "../theme"
 import "registry.js" as Registry
@@ -70,9 +71,30 @@ PopupWindow {
             PopoutController.surface = null;
     }
 
+    // The window has presented its first frame. The focus grab is asked for only from then on:
+    // asked in the turn in which the window is created and shown, Quickshell 0.3.0 never activates
+    // it (verified on Hyprland 0.55.4: with this gate the grab is active 1-2 ms after the first
+    // frame; without it, never). The signal is the QQuickWindow's own frameSwapped.
+    property bool firstFrame: false
+
+    Connections {
+        target: frame.Window.window
+
+        function onFrameSwapped(): void {
+            if (root.firstFrame)
+                return;
+            root.firstFrame = true;
+            if (root.request) {
+                const r = root.request;
+                const m = r.module ? r.module.join(",") : "none";
+                Log.info("popout", "geometry id=" + r.id + " monitor=" + r.monitor + " module=" + m + " popout=" + [r.originX + r.left, r.originY + r.window.height, root.width, root.height].join(","));
+            }
+        }
+    }
+
     FocusGrab {
         windows: [root]
-        active: root.visible
+        active: root.visible && root.firstFrame
         onCleared: PopoutController.grabCleared()
     }
 
