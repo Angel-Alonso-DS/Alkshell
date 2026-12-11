@@ -11,7 +11,6 @@ Scope {
 
         active: PopoutController.current !== null
         source: "PopoutWindow.qml"
-        onLoaded: item.show()
         onStatusChanged: {
             if (status === Loader.Error)
                 PopoutController.windowFailed(Qt.createComponent(source).errorString());

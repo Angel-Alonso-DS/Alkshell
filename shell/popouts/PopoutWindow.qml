@@ -66,7 +66,10 @@ PopupWindow {
     visible: false
     color: "transparent"
 
-    Component.onCompleted: PopoutController.surface = root
+    Component.onCompleted: {
+        PopoutController.surface = root;
+        root.show();
+    }
     Component.onDestruction: {
         if (PopoutController.surface === root)
             PopoutController.surface = null;
@@ -158,7 +161,7 @@ PopupWindow {
             x: frame.padding
             y: frame.padding + header.height
             width: parent.width - 2 * frame.padding
-            height: item ? item.implicitHeight : 0
+            height: contentLoader.implicitHeight
             source: root.request ? Qt.resolvedUrl(Registry.POPOUTS[root.request.id].file) : ""
             onStatusChanged: {
                 if (status === Loader.Error)
