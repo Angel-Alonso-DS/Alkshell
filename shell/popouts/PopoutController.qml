@@ -1,0 +1,145 @@
+pragma Singleton
+
+import QtQuick
+import Quickshell
+import "../core"
+import "../services"
+import "registry.js" as Registry
+
+// Opens and closes popouts (FR-MENU-01..13). One popout at a time in the whole shell (FR-MENU-17):
+// opening another closes the current one, on any monitor. The popout window itself is created
+// by PopoutHost only while `current` is set (FR-MENU-09).
+Singleton {
+    id: root
+
+    // Distance kept to the screen edges when a popout is near one (FR-MENU-08).
+    readonly property int edgeMargin: 4
+
+    // The open popout, or null: { id, monitor, window (the bar), left (px, in window coordinates),
+    // width }. Replaced as a whole, never edited.
+    property var current: null
+    readonly property string openId: root.current ? root.current.id : ""
+    readonly property string openMonitor: root.current ? root.current.monitor : ""
+
+    // The live popout window (set by PopoutWindow), for keys and for the tests.
+    property var surface: null
+
+    function error(message: string): var {
+        return { ok: false, error: message };
+    }
+
+    function known(id: string): bool {
+        return Object.prototype.hasOwnProperty.call(Registry.POPOUTS, id);
+    }
+
+    // The bar of a monitor, or null.
+    function barOf(monitor: string): var {
+        for (const bar of Monitors.bars) {
+            if (bar !== null && bar !== undefined && bar.screen.name === monitor)
+                return bar;
+        }
+        return null;
+    }
+
+    // Monitor to open on: the one asked for, else the active one, else the first bar's.
+    // Returns { ok, monitor } or an error.
+    function chooseMonitor(monitor: string): var {
+        if (monitor !== "") {
+            return root.barOf(monitor) === null ? root.error("no bar on monitor \"" + monitor + "\"") : { ok: true, monitor: monitor };
+        }
+        const active = Focus.activeMonitor;
+        if (active !== "" && root.barOf(active) !== null)
+            return { ok: true, monitor: active };
+        const first = Monitors.bars.find(b => b !== null && b !== undefined);
+        if (!first)
+            return root.error("there is no bar to anchor the popout to");
+        Log.info("popout", active === "" ? "the compositor does not report an active monitor; using " + first.screen.name : "the active monitor " + active + " has no bar; using " + first.screen.name);
+        return { ok: true, monitor: first.screen.name };
+    }
+
+    // Width of a popout: `popouts.<id>.width`, else its default.
+    function widthOf(id: string): int {
+        const configured = Config.effective.popouts[id];
+        return configured && configured.width ? configured.width : Registry.POPOUTS[id].width;
+    }
+
+    // Opens popout `id` on `monitor` ("" = the active one). `item` is the module's button, or
+    // null when there is none (IPC): without a button the popout is centred on the bar.
+    // FR-MENU-08: it hangs from the bottom edge of the bar, centred under the button (or the bar)
+    // and moved inwards to keep `edgeMargin` from the screen edges. Returns { ok, id, monitor }.
+    function open(id: string, monitor: string, item: var): var {
+        if (!root.known(id))
+            return root.error("unknown popout \"" + id + "\"");
+        const state = Modules.capabilityState(id);
+        if (state !== "available")
+            return root.error("popout \"" + id + "\" is not available (" + (state === "pending" ? "its service has not answered yet" : "its capability is missing") + ")");
+        const chosen = root.chooseMonitor(monitor);
+        if (!chosen.ok)
+            return chosen;
+        if (root.current && root.current.id === id && root.current.monitor === chosen.monitor)
+            return { ok: true, id: id, monitor: chosen.monitor };
+
+        const bar = root.barOf(chosen.monitor);
+        const width = root.widthOf(id);
+        const center = item ? bar.contentItem.mapFromItem(item, item.width / 2, 0).x : bar.width / 2;
+        const left = Math.max(0, Math.min(center - width / 2, bar.width - width));
+
+        const first = root.current === null;
+        if (!first)
+            root._close("replaced");
+        Focus.opened(first);
+        root.current = { id: id, monitor: chosen.monitor, window: bar, left: left, width: width };
+        Log.info("popout", "open id=" + id + " monitor=" + chosen.monitor);
+        return { ok: true, id: id, monitor: chosen.monitor };
+    }
+
+    // Closes the popout when `id` is the open one (on `monitor`, if given), otherwise opens it.
+    function toggle(id: string, monitor: string, item: var): var {
+        const cur = root.current;
+        if (cur && cur.id === id && (monitor === "" || cur.monitor === monitor))
+            return root.close("toggle");
+        return root.open(id, monitor, item);
+    }
+
+    // Reasons: escape, button, toggle, ipc, grab-cleared, error.
+    function close(reason: string): var {
+        const cur = root.current;
+        root._close(reason);
+        return { ok: true, closed: cur !== null, id: cur ? cur.id : "", monitor: cur ? cur.monitor : "" };
+    }
+
+    function _close(reason: string): void {
+        const cur = root.current;
+        if (cur === null)
+            return;
+        root.current = null;
+        Log.info("popout", "close id=" + cur.id + " monitor=" + cur.monitor + " reason=" + reason);
+        Focus.closed(reason);
+    }
+
+    // The compositor cleared the focus grab (a click outside).
+    function grabCleared(): void {
+        root._close("grab-cleared");
+    }
+
+    // The window could not be created: the shell goes on with the popout closed (FR-MENU-09).
+    function windowFailed(reason: string): void {
+        Log.error("popout", "cannot create the popout window: " + reason);
+        // Closed on the next turn: the failure is reported from inside the Loader's own load,
+        // and changing `current` there would loop on the Loader's `active` binding.
+        const failed = root.current;
+        Qt.callLater(() => {
+            if (root.current === failed)
+                root._close("error");
+        });
+    }
+
+    // A key reached the popout: Escape closes, the rest goes to the popout's content.
+    // `name` is Escape, Up, Down, Left, Right, Return or Enter.
+    function key(name: string): void {
+        if (name === "Escape")
+            root._close("escape");
+        else if (root.surface)
+            root.surface.handleKey(name);
+    }
+}

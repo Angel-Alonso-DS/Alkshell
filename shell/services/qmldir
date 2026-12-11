@@ -3,3 +3,5 @@ singleton Battery 1.0 Battery.qml
 singleton PowerProfiles 1.0 PowerProfiles.qml
 singleton Workspaces 1.0 Workspaces.qml
 PowerIpc 1.0 PowerIpc.qml
+singleton Focus 1.0 Focus.qml
+FocusGrab 1.0 FocusGrab.qml

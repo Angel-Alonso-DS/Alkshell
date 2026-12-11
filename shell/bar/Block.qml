@@ -1,5 +1,6 @@
 import QtQuick
 import "../core"
+import "../popouts"
 import "../theme"
 
 // One module block: its opening divider plus the coloured body that hosts the module.
@@ -7,6 +8,7 @@ import "../theme"
 //   readonly property string defaultTone   tone when `modules.<id>.tone` is unset ("a" if absent)
 //   property bool available                false hides the block (default true)
 //   property string monitorName            set by the bar to its connector
+//   readonly property string defaultAction "popout" when a click on the module opens its popout
 //   property color textColor               set by the bar: text colour that reads on the block's tone
 Item {
     id: root
@@ -35,6 +37,24 @@ Item {
     Component.onCompleted: {
         if (root.missing)
             Modules.reportUnavailable(root.moduleId);
+    }
+
+    // The coloured body (the module's button), for anchoring a popout under it and for the tests.
+    readonly property Item button: body
+
+    // What a click does (FR-MENU-01): the configured action, else the module's own default.
+    readonly property var action: Modules.actionFor(root.moduleId, loader.item && loader.item.defaultAction ? loader.item.defaultAction : "")
+
+    // A click: an `exec` action runs through Modules (and Exec); a `popout` action opens or
+    // closes the module's popout under this block's body (FR-MENU-01, FR-MENU-04).
+    function activate(): void {
+        const action = root.action;
+        if (action === null)
+            return;
+        if (action.type === "exec")
+            Modules.runAction(root.moduleId, action);
+        else
+            PopoutController.toggle(root.moduleId, root.screenName, root.button);
     }
 
     readonly property bool shown: loader.status === Loader.Ready && loader.item.available !== false
@@ -85,6 +105,11 @@ Item {
         width: loader.item ? loader.item.implicitWidth : 0
         height: root.height
         color: Theme.tone(root.tone)
+
+        TapHandler {
+            enabled: root.action !== null
+            onTapped: root.activate()
+        }
 
         Loader {
             id: loader

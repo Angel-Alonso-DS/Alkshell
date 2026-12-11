@@ -13,6 +13,16 @@ PanelWindow {
     // Problems indicator state, read by the tests through shell status.
     readonly property var indicatorState: indicator.severity
 
+    // The block of module `id`, or null; for the tests.
+    function block(id: string): var {
+        for (const zone of [zoneLeft, zoneCenter, zoneRight]) {
+            const found = zone.blocks().find(b => b.moduleId === id);
+            if (found)
+                return found;
+        }
+        return null;
+    }
+
     // Settings of this connector merged over monitors.default (FR-CONF-10).
     readonly property var settings: Monitors.settingsFor(root.screen.name)
 
@@ -89,12 +99,16 @@ PanelWindow {
         height: parent.height - Theme.paddingTop - Theme.paddingBottom - Theme.borderWidth
 
         Zone {
+            id: zoneLeft
+
             anchors.left: parent.left
             ids: root.settings.modules.left
             screenName: root.screen.name
         }
 
         Zone {
+            id: zoneCenter
+
             anchors.horizontalCenter: parent.horizontalCenter
             ids: root.settings.modules.center
             screenName: root.screen.name
@@ -107,6 +121,8 @@ PanelWindow {
         }
 
         Zone {
+            id: zoneRight
+
             anchors.right: indicator.left
             ids: root.settings.modules.right
             screenName: root.screen.name
