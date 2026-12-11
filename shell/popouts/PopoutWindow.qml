@@ -1,6 +1,5 @@
 import QtQuick
 import Quickshell
-import "../core"
 import "../services"
 import "../theme"
 import "registry.js" as Registry
