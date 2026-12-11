@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # M0 stage 4: popout tests on the RUNNING shell (the alkshell unit) in a Hyprland session.
 #
-#   popouts.sh [preflight|grab|keys|close|restore|geometry|power|other|all]     (default: all)
+#   popouts.sh [preflight|grab|keys|close|restore|geometry|power|other|cross|all]     (default: all)
 #   MON=<connector> selects the monitor of every part but geometry (default: the first one listed).
 #
 # preflight  the unit runs this checkout's shell/ (ExecStart + journal start line). Nothing counts without it.
@@ -15,6 +15,8 @@
 # geometry   FR-MENU-08: popup box per monitor, by button and by IPC, both popouts; screenshots in $OUT.
 # power      FR-MENU-13 / FR-POL-04: choose by real click; an external change (powerprofilesctl set) moves the mark.
 # other      FR-MENU-17, click case: with A open, a click on module B. Documents what happens; never fails.
+# cross      two monitors: FR-MENU-17 by IPC across monitors; FR-MENU-02 (g) keys do not reach a window on the other
+#            monitor; FR-MENU-05 with the saved window on the other monitor (Escape and click on the empty desktop).
 #
 # Sentinels are kitty windows of class alkshell-sentinel-*; only those are closed. Nothing of Hyprland's
 # configuration changes. The power policy, the cursor and the active window are restored on exit.
@@ -25,7 +27,7 @@ WHAT=${1:-all}
 MON=${MON:-$(monitors | head -1 | cut -d' ' -f1)}
 BAR=42   # monitors.default.height
 
-# Opens popout $1 on monitor $2 by IPC and measures its box (logical px, global): sets BX0 BX1 BY0 BY1.
+# Opens popout $1 on monitor $2 by IPC and measures its box (logical px, global): sets BX0 BX1 BY0 BY1; LX0 LX1 LY0 LY1 are the same box in the monitor's own pixels (for the screenshots).
 measure() {
     local id=$1 mon=$2 x0 y0 sc f
     read -r _ x0 y0 _ _ sc _ <<<"$(monitors | awk -v n="$mon" '$1 == n')"
@@ -37,6 +39,7 @@ measure() {
     local box; box=$(diffbox "$OUT/m-closed.ppm" "$OUT/m-open.ppm" "$(python3 -I -c "print(int($BAR*$sc)+2)")")
     [ "$box" = none ] && return 1
     read -r bx0 bx1 by0 by1 <<<"$box"
+    LX0=$bx0; LX1=$bx1; LY0=$by0; LY1=$by1
     BX0=$(python3 -I -c "print(round($x0 + $bx0/$sc))"); BX1=$(python3 -I -c "print(round($x0 + $bx1/$sc))")
     BY0=$(python3 -I -c "print(round($y0 + $by0/$sc))"); BY1=$(python3 -I -c "print(round($y0 + $by1/$sc))")
     CX=$(( (BX0 + BX1) / 2 )); BARY=$((y0 + BAR / 2)); MX=$(module_x "$id" "$mon") || MX=""
@@ -89,7 +92,7 @@ part_keys() {
     local sc; sc=$(mon_field "$MON" 6)
     local crop="$OUT/cal"
     shot "$MON" "$crop-0.ppm"; key Right; sleepms 300; shot "$MON" "$crop-1.ppm"; key Return; sleepms 300; shot "$MON" "$crop-2.ppm"
-    local R="$BX0 $BX1 $((BY0 + 40)) $BY1"
+    local R="$LX0 $LX1 $((LY0 + 40)) $LY1"
     [ "$(region_diff "$crop-0.ppm" "$crop-1.ppm" $R)" -gt 50 ] && ok "calendar: Right (no click) changed what is drawn in the popup (month)" || bad "calendar: Right changed nothing in the popup"
     [ "$(region_diff "$crop-0.ppm" "$crop-2.ppm" $R)" -lt 50 ] && ok "calendar: Enter returned to the original month" || bad "calendar: Enter did not restore the first picture"
     key Escape; sleepms 300
@@ -203,7 +206,7 @@ part_power() {
     other=$(powerprofilesctl list | sed -n 's/^[* ] *\([a-z-]*\):$/\1/p' | grep -vx "$cur" | head -1)
     powerprofilesctl set "$other"; sleepms 800
     shot "$MON" "$OUT/p-b.ppm"
-    [ "$(region_diff "$OUT/p-a.ppm" "$OUT/p-b.ppm" $BX0 $BX1 $BY0 $BY1)" -gt 20 ] && ok "external powerprofilesctl set $other ($cur before): what is drawn changed (the mark moved); power get: $(power_get)" || bad "external change did not change the picture" "power get: $(power_get)"
+    [ "$(region_diff "$OUT/p-a.ppm" "$OUT/p-b.ppm" $LX0 $LX1 $LY0 $LY1)" -gt 20 ] && ok "external powerprofilesctl set $other ($cur before): what is drawn changed (the mark moved); power get: $(power_get)" || bad "external change did not change the picture" "power get: $(power_get)"
     grim -o "$MON" "$OUT/power-mark.png"
     ipc popout close >/dev/null
     powerprofilesctl set "$cur"
@@ -221,6 +224,76 @@ part_other() {
     ipc popout close >/dev/null
 }
 
+# ---- cross: popout on one monitor, windows on the other (desktop, two monitors) -----------------------------
+focus_mon() { hyprctl dispatch "hl.dsp.focus({ monitor = \"$1\" })" >/dev/null; sleepms 300; }
+focused_mon() { hyprctl monitors -j | jq -r '.[] | select(.focused) | .name'; }
+# Floating kitty (class alkshell-sentinel-K) on monitor $1 whose raw keystrokes are appended to file $2.
+sentinel_keys() {
+    local x0 y0 i; read -r _ x0 y0 _ _ _ _ <<<"$(monitors | awk -v n="$1" '$1 == n')"
+    focus_mon "$1"; : >"$2"
+    kitty --class alkshell-sentinel-K -o cursor_blink_interval=0 -e sh -c "stty raw -echo; exec dd bs=1 of='$2' 2>/dev/null" >/dev/null 2>&1 &
+    SENTINELS+=("$!")
+    for i in $(seq 1 60); do sentinel_addr K | grep -q . && break; sleepms 100; done
+    sentinel_addr K | grep -q . || return 1
+    place K $((x0 + 60)) $((y0 + 120)) 400 300; focus_sentinel K
+}
+# $1 = monitor of the popout, $2 = monitor of the saved window.
+cross_keys() {
+    local pm=$1 wm=$2 f="$OUT/keys-K-$2.bin" before after
+    echo "  -- popout on $pm, active window on $wm"
+    sentinel_keys "$wm" "$f" || { bad "keys sentinel did not start on $wm"; return; }
+    [ "$(active_class)" = alkshell-sentinel-K ] && [ "$(focused_mon)" = "$wm" ] || info "setup: active $(active_class) on $(focused_mon)"
+    save_policy; before=$(power_get); mark
+    popout_open power "$pm" >/dev/null; wait_open
+    info "popout open on $pm: active window $(active_class), focused monitor $(focused_mon)"
+    key Down; key Return; sleepms 800; after=$(power_get)
+    if [ "$after" = "$before" ]; then key Up; key Return; sleepms 800; after=$(power_get); fi
+    [ "$after" != "$before" ] && ok "keys reached the popup on $pm ($before -> $after)" || bad "keys did not change the policy ($before)"
+    [ ! -s "$f" ] && ok "the window on $wm received no key while the popout was open (g)" || bad "the window on $wm received $(wc -c <"$f") bytes: $(od -An -c "$f" | head -2)"
+    key Escape; sleepms 300; wait_closed; sleepms 500
+    [ "$(active_class)" = alkshell-sentinel-K ] && ok "after Escape the focus is back on the window on $wm (monitor $(focused_mon))" || bad "after Escape the active window is $(active_class) on $(focused_mon)"
+    key x; sleepms 300
+    [ -s "$f" ] && ok "control: a key after closing reaches the window on $wm" || bad "control: no key reached the window on $wm after closing"
+    [ -z "$(log_problems)" ] && ok "no warnings or errors in the log" || bad "log has problems" "$(log_problems | head -5)"
+    kill_sentinels; sleepms 300
+}
+cross_click() {
+    local pm=$1 wm=$2 f="$OUT/keys-K-click.bin" p c0 c1 t0 t1 i
+    echo "  -- click on the empty desktop of $pm, saved window on $wm"
+    sentinel_keys "$wm" "$f" || { bad "keys sentinel did not start on $wm"; return; }
+    local x0 y0; read -r _ x0 y0 _ _ _ _ <<<"$(monitors | awk -v n="$pm" '$1 == n')"
+    p="$((x0 + 40)) $((y0 + 120))"
+    mark; popout_open date "$pm" >/dev/null; wait_open
+    c0=$(hyprctl cursorpos | tr -d ' ')
+    t0=$(nowms); click_at $p; t1=""
+    for i in $(seq 1 60); do [ "$(active_class)" = alkshell-sentinel-K ] && { t1=$(nowms); break; }; sleepms 25; done
+    sleepms 400; c1=$(hyprctl cursorpos | tr -d ' ')
+    if [ -n "$t1" ]; then ok "the saved window on $wm was restored after a click on $pm: $((t1 - t0)) ms (focused monitor $(focused_mon))"
+    else bad "the saved window on $wm was not restored (active: $(active_class), focused monitor $(focused_mon))"; fi
+    info "cursor before the click $c0, after the restore $c1 (click point ${p// /,}); monitor under it: $(hyprctl cursorpos -j | jq -r .x)"
+    info "log: $(logs | grep -E '\[(focus|popout)\]' | sed 's/^ *//' | tr '\n' '|')"
+    key y; sleepms 300; [ -s "$f" ] && ok "control: a key reaches the restored window" || bad "control: key did not reach the window"
+    ipc popout close >/dev/null; kill_sentinels; sleepms 300
+}
+part_cross() {
+    echo "Two monitors: FR-MENU-02 (g), FR-MENU-05 across monitors, FR-MENU-17 across monitors"
+    local a=HDMI-A-1 b=DP-1 n
+    # FR-MENU-17 by IPC: opening on the other monitor replaces the open one; never two open.
+    for pair in "$a $b" "$b $a"; do
+        set -- $pair
+        ipc popout close >/dev/null; sleepms 300; mark
+        ipc popout open power "$1" >/dev/null; sleepms 500; ipc popout open date "$2" >/dev/null; sleepms 500
+        ipc popout open power "$1" >/dev/null; sleepms 500; ipc popout close >/dev/null; sleepms 300
+        ev=$(logs | grep -oE '\[popout\] (open|close) id=[a-z]+ monitor=[^ ]+( reason=[a-z-]+)?' | sed 's/\[popout\] //' | tr '\n' '|')
+        n=$(logs | grep -oE '\[popout\] (open|close) id=' | awk '/open/{c++; if(c>m)m=c} /close/{c--} END{print m+0}')
+        info "events $1 then $2 then $1: $ev"
+        [ "$n" = 1 ] && ok "open on $1, then $2, then $1: never more than one open" || bad "up to $n popouts open at once"
+        logs | grep -q "close id=power monitor=$1 reason=replaced" && ok "opening on $2 closed the one on $1 (replaced)" || bad "no 'replaced' close for $1"
+    done
+    cross_keys "$a" "$b"; cross_keys "$b" "$a"
+    cross_click "$a" "$b"; cross_click "$b" "$a"
+}
+
 case "$WHAT" in
     preflight) part_preflight ;;
     grab) part_preflight; part_grab ;;
@@ -230,7 +303,8 @@ case "$WHAT" in
     geometry) part_preflight; part_geometry ;;
     power) part_preflight; part_power ;;
     other) part_preflight; part_other ;;
-    all) part_preflight; part_grab; part_keys; part_close; part_restore; part_geometry; part_power; part_other ;;
+    cross) part_preflight; part_cross ;;
+    all) part_preflight; part_grab; part_keys; part_close; part_restore; part_geometry; part_power; part_other; part_cross ;;
     *) echo "unknown part $WHAT" >&2; exit 2 ;;
 esac
 summary
