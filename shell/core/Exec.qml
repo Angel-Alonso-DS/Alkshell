@@ -51,6 +51,15 @@ Singleton {
         process.running = true;
     }
 
+    // A module's `exec` action (FR-MENU-01, FR-MENU-10): a plain run, except that `hyprctl dispatch`
+    // is interpreted by its stdout (see hyprDispatch).
+    function runAction(argv: var, owner: string): void {
+        if (argv.length >= 2 && argv[0] === "hyprctl" && argv[1] === "dispatch")
+            root.hyprDispatch(argv.slice(2), null);
+        else
+            root.run(argv, null, owner);
+    }
+
     // `hyprctl dispatch <args>`. The result is read from stdout, not from the exit code
     // (hyprctl exits 0 even when the dispatch fails; 4 means no connection to Hyprland):
     // callback({ ok, kind, message, exitCode }), kind in ok | error | warning | no-connection | failed | unknown.
