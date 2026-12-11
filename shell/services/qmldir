@@ -5,3 +5,4 @@ singleton Workspaces 1.0 Workspaces.qml
 PowerIpc 1.0 PowerIpc.qml
 singleton Focus 1.0 Focus.qml
 FocusGrab 1.0 FocusGrab.qml
+singleton Clock 1.0 Clock.qml

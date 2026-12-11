@@ -6,8 +6,7 @@ Item {
 
     implicitHeight: 40
 
-    function move(delta: int): void {}
-    function activateSelected(): void {}
+    function handleKey(name: string): void {}
     function describe(): var {
         return [];
     }

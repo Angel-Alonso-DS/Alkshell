@@ -29,6 +29,16 @@ Item {
 
     implicitHeight: root.policies.length > 0 ? column.implicitHeight : emptyText.implicitHeight + 8
 
+    // Keys (FR-MENU-03): up/left and down/right move the cursor, Enter applies it.
+    function handleKey(name: string): void {
+        if (name === "Up" || name === "Left")
+            root.move(-1);
+        else if (name === "Down" || name === "Right")
+            root.move(1);
+        else if (name === "Return" || name === "Enter")
+            root.activateSelected();
+    }
+
     // Moves the keyboard cursor, without wrapping.
     function move(delta: int): void {
         if (root.policies.length === 0)

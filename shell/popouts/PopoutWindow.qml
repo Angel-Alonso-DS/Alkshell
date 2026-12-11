@@ -19,16 +19,11 @@ PopupWindow {
         root.visible = true;
     }
 
-    // Keys the controller forwards (FR-MENU-03): move the selection and activate it.
+    // Keys the controller forwards (FR-MENU-03): the content decides what each one does.
     function handleKey(name: string): void {
         if (!root.content)
             return;
-        if (name === "Up" || name === "Left")
-            root.content.move(-1);
-        else if (name === "Down" || name === "Right")
-            root.content.move(1);
-        else if (name === "Return" || name === "Enter")
-            root.content.activateSelected();
+        root.content.handleKey(name);
     }
 
     // What the popout shows, for the tests.
