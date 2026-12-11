@@ -79,7 +79,9 @@ tests/, docs/
 
 ## Supuestos sin verificar (no depender de ellos sin plan B)
 
-S1 tema inexistente → hicolor · S2 escala 1,5 · S3 150 ms · S4 monitores headless en Hyprland 0.55 · S5 `X-Restart-Triggers` · S6 dbusmock en checks · S7 FR-MENU-17/06 y D5 en M0 · S8 aislamiento de errores con `Loader` · S9 `FileView` con escritura atómica · S10 `IpcHandler` devuelve string.
+Abiertos: S1 (solo el recurso a hicolor; el aviso de tema inexistente está verificado) · S2 escala 1,5 · S3 150 ms · S6 dbusmock en checks · S7 FR-MENU-17/06 y D5 en M0.
+
+Verificados: S4, S5, S8, S9 y S10.
 
 ## IPC (etapa 4, aprobada)
 
