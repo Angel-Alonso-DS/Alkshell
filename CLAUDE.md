@@ -71,6 +71,7 @@ tests/, docs/
 - Pruebas con la shell real: sway headless (`WLR_BACKENDS=headless`, `WLR_RENDERER=pixman`) en el sandbox de nix, con `sway-unwrapped` (`pkgs.sway` envuelve `dbus-run-session` y necesita `dbus-daemon`) y `grim`, solo en `nix/checks.nix`. Sin compositor (offscreen) no hay backend de `PanelWindow`.
 - `PowerProfiles` (Quickshell 0.3.0): usa el bus de sistema con el nombre `org.freedesktop.UPower.PowerProfiles`. A QML solo le expone `profile`, `hasPerformanceProfile`, `degradationReason` y `holds`: no da la lista de perfiles ni `ready`. Si el servicio falta al arrancar, intenta activarlo una sola vez y, si falla, se queda con los valores provisionales (`Balanced`, sin performance) sin avisar a QML.
 - D-Bus en el sandbox (S6, verificado): funciona con `dbus-daemon --nofork --print-address`, una configuración propia con el socket en `$TMPDIR` y `DBUS_SYSTEM_BUS_ADDRESS` exportada. La plantilla de dbusmock es `upower_power_profiles_daemon` (`power_profiles_daemon` usa `net.hadess` y no sirve). Al limpiar, espera solo a los PID propios (un `wait` sin argumentos espera al `dbus-daemon`).
+- `ToplevelManager` (FR-MENU-06): Quickshell 0.3.0 solo expone `toplevels` y `activeToplevel`, y el protocolo wlr v3 no tiene un evento de estado inicial completo; no hay mecanismo de «poblado». Si al abrir un popout `activeToplevel` es null, no se restaura el foco y se registra `info`.
 - ppd se activa por D-Bus en los dos equipos (ppd 0.30).
 - qmllint: `nix flake check` no falla por avisos, pero quedan 11 conocidos (líneas de `8a05707`; main tenía 51). Todos son limitaciones de qmllint, no accesos a algo inexistente:
   - `bar/Bar.qml:10` `uncreatable-type` (`PanelWindow`), `bar/Bar.qml:24` `unqualified` y `unresolved-type` (`margins`): qmllint no resuelve el tipo de Quickshell; la sintaxis con punto da lo mismo.
@@ -90,6 +91,8 @@ Verificados: S4, S5, S6, S8, S9 y S10.
 
 `alkshell ipc call <target> <función>`; respuestas JSON; error `{"ok":false,"error":"…"}` sin cambiar estado; sin monitor → el enfocado. Ninguna función recibe comandos ni código.
 shell.status/errors/capabilities/config · bar.toggle/show/hide(monitor?) · launcher.toggle(mode?)/open(mode)/close/clearHistory · profile.list/get/set(id) · power.list/get/set(policy) · popout.toggle/open(id, monitor?)/close · state.persist/discard (solo con FR-CONF-05).
+
+Patrón de IPC de servicios: cada servicio tiene su target en `services/<X>Ipc.qml`, que instancia `shell.qml`, y registra su proveedor en `core/Capabilities.qml`.
 
 `shell.status` devuelve `ok`, `modules` (ids cargados), `failedModules`, `profile`, `config`, `monitors` (asignación por conector) y `bars`: una entrada `{screen, width, height}` por barra existente, con el tamaño en píxeles que dio el compositor (lista vacía si no se pudo crear ninguna). Las pruebas la sondean para saber que la barra existe.
 
@@ -122,6 +125,10 @@ shell.status/errors/capabilities/config · bar.toggle/show/hide(monitor?) · lau
 - Fuente: `theme.font.family` (`JetBrainsMono Nerd Font`) y `theme.font.size` (16), en negrita; la shell no la instala (FR-CONF-19: aviso si no se resuelve).
 - Opacidad del fondo de la barra: α = 1 − `transparency` efectiva (perfil y `overrides`); balanced y expressive 0,20, minimal 0.
 - Workspaces: clic con `Exec.hyprDispatch(["hl.dsp.focus({ workspace = <id> })"])` (id entero validado); sin número fijo, solo los que existen en Hyprland (desviación conocida de FR-BAR-02 en la laptop, a resolver en config-of-nixos fuera de N2). Excepción de FR-BAR-09: cambiar de workspace no lleva IPC propia, porque ya tiene atajo en Hyprland.
+
+## Decisiones de M0 (aprobadas el 2026-12-10)
+
+- Popouts: sin animación en M0 (`popouts.<id>.animation` se acepta en el esquema y se ignora). `animations` y `shadows` de los perfiles siguen provisionales.
 
 ## Hitos (etapa 5, aprobada)
 
