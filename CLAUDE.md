@@ -133,7 +133,8 @@ Patrón de IPC: el target vive en la capa que posee lo que maneja (`PowerIpc` en
 - Popouts: sin animación en M0 (`popouts.<id>.animation` se acepta en el esquema y se ignora). `animations` y `shadows` de los perfiles siguen provisionales.
 - El popout de energía se queda abierto tras elegir una política (decisión del usuario).
 - Glifo del módulo `power`: U+E843, el mismo que `custom/distro` en `waybar.nix` (config-of-nixos c14eed5, desktop y laptop). (La etapa 2 usó U+F313 por error.)
-- FR-MENU-09 (rev 204): tras 90 aperturas y cierres, la Pss crece menos de 512 kB entre los ciclos 30 y 90 y no hay avisos en el registro de la shell.
+- FR-MENU-09 (criterio final): tras 300 ciclos de apertura y cierre, la mediana de la Pss de los ciclos 291–300 supera en menos de 512 kB a la de los ciclos 141–150, y el registro de la shell no tiene avisos. (El calendario sigue calentando hasta cerca del ciclo 150; por eso la ventana de referencia es 141–150.)
+- Calendario (popout `date`): solo vista de mes (sin vista de año); semana desde el lunes; nombres de meses y días en inglés, fijos (no dependen del locale); la página se fija al abrir el popout (un cambio de día mueve «hoy», no la página); izquierda y derecha cambian de mes, Enter vuelve al mes actual, Escape cierra.
 
 ## Hitos (etapa 5, aprobada)
 
