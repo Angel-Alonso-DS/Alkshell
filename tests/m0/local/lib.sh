@@ -69,6 +69,18 @@ sentinel() { # name -> starts a kitty with class alkshell-sentinel-<name>, waits
 sentinel_addr() { hyprctl clients -j | jq -r --arg c "alkshell-sentinel-$1" '.[] | select(.class == $c) | .address' | head -1; }
 sentinel_rect() { hyprctl clients -j | jq -r --arg c "alkshell-sentinel-$1" '.[] | select(.class == $c) | "\(.at[0]) \(.at[1]) \(.size[0]) \(.size[1])"' | head -1; }
 focus_sentinel() { hyprctl dispatch "hl.dsp.focus({ window = \"address:$(sentinel_addr "$1")\" })" >/dev/null; sleepms 200; }
+# Floats a sentinel and puts it at x y with size w h (global logical coordinates).
+place() { local a; a=$(sentinel_addr "$1")
+    hyprctl dispatch "hl.dsp.window.float({ action = \"enable\", window = \"address:$a\" })" >/dev/null
+    hyprctl dispatch "hl.dsp.window.resize({ x = $4, y = $5, window = \"address:$a\" })" >/dev/null
+    hyprctl dispatch "hl.dsp.window.move({ x = $2, y = $3, window = \"address:$a\" })" >/dev/null
+    sleepms 200; }
+# Sentinels A and B, floating at the left of monitor $1, on the current workspace.
+sentinels_ab() { local x0 y0; read -r _ x0 y0 _ _ _ _ <<<"$(monitors | awk -v n="$1" '$1 == n')"
+    sentinel A && place A $((x0 + 60)) $((y0 + 120)) 400 300 && sentinel B && place B $((x0 + 60)) $((y0 + 520)) 400 300; }
+# The tests run on an empty workspace (97), so there is an empty desktop to click on; the cleanup goes back.
+WS0=""
+enter_empty_ws() { WS0=$(hyprctl activeworkspace -j | jq -r .id); hyprctl dispatch 'hl.dsp.focus({ workspace = 97 })' >/dev/null; sleepms 400; }
 active_class() { hyprctl activewindow -j | jq -r '.class // "none"'; }
 kill_sentinels() { local p; for p in "${SENTINELS[@]:-}"; do [ -n "$p" ] && kill "$p" 2>/dev/null; done; SENTINELS=(); }
 
@@ -76,8 +88,9 @@ kill_sentinels() { local p; for p in "${SENTINELS[@]:-}"; do [ -n "$p" ] && kill
 free_point() {
     local read_mon x0 y0 w h
     read -r _ x0 y0 w h _ _ <<<"$(monitors | awk -v n="$1" '$1 == n')"
-    hyprctl clients -j | jq -r --argjson x0 "$x0" --argjson y0 "$y0" --argjson w "$w" --argjson h "$h" '
-      [ .[] | select(.mapped) | {x: .at[0], y: .at[1], w: .size[0], h: .size[1]} ] as $c
+    local ws; ws=$(hyprctl activeworkspace -j | jq -r .id)
+    hyprctl clients -j | jq -r --argjson ws "$ws" --argjson x0 "$x0" --argjson y0 "$y0" --argjson w "$w" --argjson h "$h" '
+      [ .[] | select(.mapped and .workspace.id == $ws) | {x: .at[0], y: .at[1], w: .size[0], h: .size[1]} ] as $c
       | [ range(80; $h - 40; 60) as $dy | range(40; $w - 40; 60) as $dx
           | {x: ($x0 + $dx), y: ($y0 + $dy)} as $p
           | select(all($c[]; ($p.x < .x or $p.x > .x + .w or $p.y < .y or $p.y > .y + .h)))
@@ -127,6 +140,33 @@ else:
 PY
 }
 
+# Centre x (logical, global) of the module's block in the bar: the longest run of the module's tone colour
+# on a row near the top of the bar (accent for power, toneC for time, toneB for date).
+module_x() { # id monitor
+    local id=$1 mon=$2 hex x0 sc
+    case $id in power) hex=68DDDD ;; time) hex=1C2D3E ;; date) hex=122131 ;; *) return 1 ;; esac
+    read -r _ x0 _ _ _ sc _ <<<"$(monitors | awk -v n="$mon" '$1 == n')"
+    grim -o "$mon" -t ppm "$OUT/bar.ppm"
+    python3 -I "$SHOTPY" runs "$OUT/bar.ppm" "$(python3 -I -c "print(int(10*$sc))")" "$hex" 3 | python3 -I -c "
+import json,sys
+r=[x for x in json.load(sys.stdin) if x[1]-x[0]>=30]
+print(round($x0 + (max(r,key=lambda a:a[1]-a[0])[0]+max(r,key=lambda a:a[1]-a[0])[1])/2/$sc)) if r else sys.exit(1)"
+}
+# Number of pixels that differ between two screenshots inside x0..x1, y0..y1 (screenshot pixels).
+region_diff() { python3 -I - "$@" <<'PY'
+import sys
+def rd(p):
+    d = open(p, "rb").read(); f = d.split(None, 4); w, h = int(f[1]), int(f[2])
+    return w, h, d[len(d) - w * h * 3:]
+w, h, a = rd(sys.argv[1]); _, _, b = rd(sys.argv[2])
+x0, x1, y0, y1 = map(int, sys.argv[3:7]); n = 0
+for y in range(y0, min(y1, h - 1) + 1):
+    ra, rb = a[(y*w+x0)*3:(y*w+x1+1)*3], b[(y*w+x0)*3:(y*w+x1+1)*3]
+    if ra != rb: n += sum(1 for i in range(0, len(ra), 3) if ra[i:i+3] != rb[i:i+3])
+print(n)
+PY
+}
+
 # ---- power ------------------------------------------------------------------------------------------------
 power_get() { ipc power get | jq -r '.policy // "unavailable"'; }
 save_policy() { START_POLICY=$(power_get); }
@@ -152,6 +192,7 @@ cleanup() {
     ipc popout close >/dev/null 2>&1
     kill_sentinels
     restore_policy
+    [ -n "$WS0" ] && hyprctl dispatch "hl.dsp.focus({ workspace = $WS0 })" >/dev/null 2>&1
     [ -n "$START_WIN" ] && hyprctl dispatch "hl.dsp.focus({ window = \"address:$START_WIN\" })" >/dev/null 2>&1
     [ -n "$START_POS" ] && hyprctl dispatch "hl.dsp.cursor.move({ x = ${START_POS%,*}, y = ${START_POS#*,} })" >/dev/null 2>&1
 }
