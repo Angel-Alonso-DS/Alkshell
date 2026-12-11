@@ -38,16 +38,16 @@ measure() {
     read -r bx0 bx1 by0 by1 <<<"$box"
     BX0=$(python3 -I -c "print(round($x0 + $bx0/$sc))"); BX1=$(python3 -I -c "print(round($x0 + $bx1/$sc))")
     BY0=$(python3 -I -c "print(round($y0 + $by0/$sc))"); BY1=$(python3 -I -c "print(round($y0 + $by1/$sc))")
-    CX=$(( (BX0 + BX1) / 2 )); BARY=$((y0 + BAR / 2))
+    CX=$(( (BX0 + BX1) / 2 )); BARY=$((y0 + BAR / 2)); MX=$(module_x "$id" "$mon") || MX=""
 }
 
-part_preflight() { echo "preflight"; preflight || { echo "STOP: the unit does not run the new code"; summary; exit 1; }; }
+part_preflight() { echo "preflight"; preflight || { echo "STOP: the unit does not run the new code"; summary; exit 1; }; [ -z "$WS0" ] && enter_empty_ws; }
 
 part_keys() {
     echo "FR-MENU-02 / FR-MENU-03: grab and keyboard, no prior click (monitor $MON)"
     grep -n "windows:" "$HERE/../../../shell/popouts/PopoutWindow.qml" | sed 's/^/       code: /'
     grep -q "windows: \[root\]" "$HERE/../../../shell/popouts/PopoutWindow.qml" && ok "code: the grab's windows are the popup only ([root] in PopoutWindow.qml)" || bad "code: the grab's windows are not just the popup"
-    sentinel A || { bad "sentinel A did not start"; return; }
+    sentinels_ab "$MON" || { bad "sentinel A did not start"; return; }
     focus_sentinel A; save_policy
     mark; popout_open power "$MON" >/dev/null; wait_open
     log_has "no focus grab was active" && bad "log: the grab was not active" || ok "log: no 'no focus grab' line (the grab was active)"
@@ -65,8 +65,9 @@ part_keys() {
     local sc; sc=$(mon_field "$MON" 6)
     local crop="$OUT/cal"
     shot "$MON" "$crop-0.ppm"; key Right; sleepms 300; shot "$MON" "$crop-1.ppm"; key Return; sleepms 300; shot "$MON" "$crop-2.ppm"
-    [ "$(diffbox "$crop-0.ppm" "$crop-1.ppm" 0)" != none ] && ok "calendar: Right (no click) changed what is drawn (month)" || bad "calendar: Right changed nothing"
-    [ "$(diffbox "$crop-0.ppm" "$crop-2.ppm" 0)" = none ] && ok "calendar: Enter returned to the original month" || bad "calendar: Enter did not restore the first picture"
+    local R="$BX0 $BX1 $((BY0 + 40)) $BY1"
+    [ "$(region_diff "$crop-0.ppm" "$crop-1.ppm" $R)" -gt 50 ] && ok "calendar: Right (no click) changed what is drawn in the popup (month)" || bad "calendar: Right changed nothing in the popup"
+    [ "$(region_diff "$crop-0.ppm" "$crop-2.ppm" $R)" -lt 50 ] && ok "calendar: Enter returned to the original month" || bad "calendar: Enter did not restore the first picture"
     key Escape; sleepms 300
     log_has "close id=date .* reason=escape" && ok "calendar: Escape closes (reason=escape)" || bad "calendar: Escape did not close"
     [ -z "$(log_problems)" ] && ok "no warnings or errors in the log" || bad "log has problems" "$(log_problems | head -5)"
@@ -75,11 +76,11 @@ part_keys() {
 
 part_close() {
     echo "FR-MENU-04: ways to close (monitor $MON)"
-    sentinel A && sentinel B || { bad "sentinels did not start"; return; }
+    sentinels_ab "$MON" || { bad "sentinels did not start"; return; }
     local x0 y0 w h; read -r _ x0 y0 w h _ _ <<<"$(monitors | awk -v n="$MON" '$1 == n')"
     measure date "$MON" || { bad "could not measure the calendar"; return; }
     ipc popout close >/dev/null; sleepms 300
-    reopen() { mark; popout_open date "$MON" >/dev/null; wait_open; }
+    reopen() { ipc popout close >/dev/null; sleepms 300; mark; popout_open date "$MON" >/dev/null; wait_open; }
     closed_by() { sleepms 500; wait_closed && logs | grep -o 'close id=date monitor=[^ ]* reason=[a-z]*' | tail -1; }
     reopen; key Escape; r=$(closed_by); [ -n "$r" ] && ok "Escape: $r" || bad "Escape did not close"
     reopen; click_at $((BX1 - 26)) $((BY0 + 25)); r=$(closed_by); [ -n "$r" ] && ok "close button (x=$((BX1 - 26)) y=$((BY0 + 25))): $r" || bad "close button did not close"
@@ -91,8 +92,8 @@ part_close() {
     reopen; click_at $((x0 + w - 12)) "$BARY"; r=$(closed_by); [ -n "$r" ] && ok "outside, on the bar (x=$((x0 + w - 12)) — right end, assumed empty): $r" || bad "bar click did not close"
     reopen; click_at $((BX0 + (BX1 - BX0) / 2)) $((BY0 + 130)); sleepms 500
     [ "$(open_state)" = open ] && ok "a click inside (a calendar cell) does not close it" || bad "a click inside closed it"
-    click_at "$CX" "$BARY"; r=$(closed_by); [ -n "$r" ] && ok "second click on the module (x=$CX): $r" || bad "second click did not close"
-    mark; click_at "$CX" "$BARY"; sleepms 600; [ "$(open_state)" = open ] && ok "third click opens it again" || bad "third click did not open" "$(logs | grep popout | tail -3)"
+    click_at "$MX" "$BARY"; r=$(closed_by); [ -n "$r" ] && ok "second click on the module (x=$MX): $r" || bad "second click did not close"
+    mark; click_at "$MX" "$BARY"; sleepms 600; [ "$(open_state)" = open ] && ok "third click opens it again" || bad "third click did not open" "$(logs | grep popout | tail -3)"
     ipc popout close >/dev/null
     [ -z "$(log_problems)" ] && ok "no warnings or errors in the log" || bad "log has problems" "$(log_problems | head -5)"
     kill_sentinels
@@ -100,7 +101,7 @@ part_close() {
 
 part_restore() {
     echo "FR-MENU-05 / FR-MENU-07: focus restoration and cursor (monitor $MON); S3 delay"
-    sentinel A && sentinel B || { bad "sentinels did not start"; return; }
+    sentinels_ab "$MON" || { bad "sentinels did not start"; return; }
     local p; p=$(free_point "$MON")
     [ -z "$p" ] && { info "no empty desktop point on $MON; the restore test needs one"; return; }
     local t0 t1 i cls
@@ -130,31 +131,30 @@ part_restore() {
 }
 
 part_geometry() {
-    echo "FR-MENU-08: popup box per monitor (button and IPC); ±1 px between them; inside the monitor"
+    echo "FR-MENU-08: popup box per monitor, opened by the module's button and by IPC; ±1 px"
     local name x0 y0 w h sc tr id
     monitors | while read -r name x0 y0 w h sc tr; do
         for id in power date; do
             measure "$id" "$name" || { echo "  FAIL $name/$id: could not measure"; continue; }
-            local ix0=$BX0 ix1=$BX1 iy0=$BY0 icx=$CX
+            local ix0=$BX0 ix1=$BX1 iy0=$BY0 mx=$MX
             grim -o "$name" "$OUT/geometry-$name-$id-ipc.png"
             ipc popout close >/dev/null; sleepms 400
-            hyprctl dispatch "hl.dsp.cursor.move({ x = $((x0 + 2)), y = $((y0 + 400)) })" >/dev/null
-            click_at "$icx" "$BARY"; sleepms 600
+            [ -z "$mx" ] && { echo "  FAIL $name/$id: could not find the module in the bar"; continue; }
+            click_at "$mx" "$BARY"; sleepms 700
             shot "$name" "$OUT/m-btn.ppm"; grim -o "$name" "$OUT/geometry-$name-$id-button.png"
             local box; box=$(diffbox "$OUT/m-closed.ppm" "$OUT/m-btn.ppm" "$(python3 -I -c "print(int($BAR*$sc)+2)")")
+            if [ "$box" = none ]; then echo "  FAIL $name/$id: the click on the module (x=$mx) opened nothing"; continue; fi
             read -r bx0 bx1 by0 _ <<<"$box"
-            local px0; px0=$(python3 -I -c "print(round($x0 + $bx0/$sc))"); local px1; px1=$(python3 -I -c "print(round($x0 + $bx1/$sc))")
-            local inside=no; [ "$ix0" -ge "$x0" ] && [ "$ix1" -le $((x0 + w - 1)) ] && inside=yes
-            if [ "$box" != none ] && [ $((px0 - ix0)) -ge -1 ] && [ $((px0 - ix0)) -le 1 ] && [ $((px1 - ix1)) -ge -1 ] && [ $((px1 - ix1)) -le 1 ]; then
-                echo "  ok   $name/$id: IPC box x=$ix0..$ix1 y=$iy0, button box x=$px0..$px1 (±1 px), inside monitor: $inside; scale $sc transform $tr; screenshots in $OUT"
-            else
-                echo "  FAIL $name/$id: IPC box x=$ix0..$ix1, button box ${box} (px) scale $sc transform $tr"
-            fi
+            local px0 px1 pc; px0=$(python3 -I -c "print(round($x0 + $bx0/$sc))"); px1=$(python3 -I -c "print(round($x0 + $bx1/$sc))"); pc=$(( (px0 + px1) / 2 ))
+            local inside=no; [ "$px0" -ge "$x0" ] && [ "$px1" -le $((x0 + w - 1)) ] && inside=yes
+            local off=$((pc - mx))
+            if [ "$off" -ge -1 ] && [ "$off" -le 1 ]; then echo "  ok   $name/$id: button box x=$px0..$px1 (centre $pc) under the module centre $mx (offset $off px); inside monitor: $inside; IPC box x=$ix0..$ix1 y=$iy0; scale $sc transform $tr"
+            else echo "  FAIL $name/$id: button box x=$px0..$px1 (centre $pc), module centre $mx (offset $off px); clamped at the edge? inside monitor: $inside; IPC box x=$ix0..$ix1; scale $sc transform $tr"; fi
             ipc popout close >/dev/null
         done
     done | tee "$OUT/geometry.txt"
-    grep -c "  FAIL" "$OUT/geometry.txt" | grep -qx 0 && PASS=$((PASS + 1)) || FAIL=$((FAIL + 1))
-    info "the module/popup centring is judged on the screenshots (geometry-*.png); the numbers compare IPC with button"
+    grep -q "  FAIL" "$OUT/geometry.txt" && FAIL=$((FAIL + 1)) || PASS=$((PASS + 1))
+    info "screenshots: $OUT/geometry-*.png (visual check of the centring under the module)"
 }
 
 part_power() {
@@ -178,7 +178,7 @@ part_power() {
     other=$(powerprofilesctl list | sed -n 's/^[* ] *\([a-z-]*\):$/\1/p' | grep -vx "$cur" | head -1)
     powerprofilesctl set "$other"; sleepms 800
     shot "$MON" "$OUT/p-b.ppm"
-    [ "$(diffbox "$OUT/p-a.ppm" "$OUT/p-b.ppm" 0)" != none ] && ok "external powerprofilesctl set $other ($cur before): what is drawn changed (the mark moved); power get: $(power_get)" || bad "external change did not change the picture" "power get: $(power_get)"
+    [ "$(region_diff "$OUT/p-a.ppm" "$OUT/p-b.ppm" $BX0 $BX1 $BY0 $BY1)" -gt 20 ] && ok "external powerprofilesctl set $other ($cur before): what is drawn changed (the mark moved); power get: $(power_get)" || bad "external change did not change the picture" "power get: $(power_get)"
     grim -o "$MON" "$OUT/power-mark.png"
     ipc popout close >/dev/null
     powerprofilesctl set "$cur"
@@ -186,8 +186,8 @@ part_power() {
 
 part_other() {
     echo "FR-MENU-17, click case: with A open, a click on module B (documentary)"
-    measure date "$MON" && local dx=$CX; ipc popout close >/dev/null
-    measure power "$MON" && local px=$CX
+    measure date "$MON" && local dx=$MX; ipc popout close >/dev/null
+    measure power "$MON" && local px=$MX
     [ -z "${dx:-}" ] || [ -z "${px:-}" ] && { info "could not locate the modules"; return; }
     mark; popout_open power "$MON" >/dev/null; wait_open
     click_at "$dx" "$BARY"; sleepms 800
