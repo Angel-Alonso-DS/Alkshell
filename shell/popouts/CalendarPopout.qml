@@ -17,9 +17,12 @@ Item {
     readonly property int cell: 36
     readonly property int rows: 6
 
-    // The month shown. Initialised from the clock and then only moved by the keys.
-    property int year: Clock.now.getFullYear()
-    property int month: Clock.now.getMonth()
+    // The month shown: taken from the clock once, when the popout is created, and then only
+    // moved by the keys (so the clock changing the day does not turn the page).
+    property int year: 0
+    property int month: 0
+
+    Component.onCompleted: root._showCurrent()
 
     readonly property string title: Cal.title(root.year, root.month)
     readonly property var today: ({
@@ -30,6 +33,11 @@ Item {
     readonly property var weeks: Cal.weeks(root.year, root.month)
 
     implicitHeight: (root.rows + 1) * root.cell + 8
+
+    function _showCurrent(): void {
+        root.year = Clock.now.getFullYear();
+        root.month = Clock.now.getMonth();
+    }
 
     function _shift(delta: int): void {
         const next = Cal.shift(root.year, root.month, delta);
@@ -43,10 +51,8 @@ Item {
             root._shift(-1);
         else if (name === "Right")
             root._shift(1);
-        else if (name === "Return" || name === "Enter") {
-            root.year = Clock.now.getFullYear();
-            root.month = Clock.now.getMonth();
-        }
+        else if (name === "Return" || name === "Enter")
+            root._showCurrent();
     }
 
     // What is shown, for the tests.
