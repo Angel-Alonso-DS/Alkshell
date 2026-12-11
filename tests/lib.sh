@@ -155,8 +155,11 @@ status() { ipc shell status; }
 # `shell errors` without the warning the `power` module leaves when the environment has no
 # power-profiles-daemon (FR-MENU-11), which is every instance here unless a test starts a mock
 # one. The tests that cover that warning use `errors_raw`.
-errors_raw() { ipc shell errors; }
-errors() { ipc shell errors | jq -c '.errors |= map(select(.code != "capability-missing" or .module != "power"))'; }
+# The per-opening warning "the focus grab is not active 300 ms after opening" is expected under sway
+# (no hyprland_focus_grab_v1): the harness leaves it out of "no warnings"; the product has no code for it.
+NO_GRAB_WARN='.log |= map(select((.module == "popout" and (.message | test("focus grab is not active"))) | not))'
+errors_raw() { ipc shell errors | jq -c "$NO_GRAB_WARN"; }
+errors() { ipc shell errors | jq -c "$NO_GRAB_WARN | .errors |= map(select(.code != \"capability-missing\" or .module != \"power\"))"; }
 sha() { sha256sum "$1" | cut -d' ' -f1; }
 # Waits until `jq -e <filter>` holds for the content of file $1 (up to 5 s).
 wait_file() {

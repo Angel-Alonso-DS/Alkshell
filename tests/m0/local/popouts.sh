@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # M0 stage 4: popout tests on the RUNNING shell (the alkshell unit) in a Hyprland session.
 #
-#   popouts.sh [preflight|keys|close|restore|geometry|power|other|all]     (default: all)
+#   popouts.sh [preflight|grab|keys|close|restore|geometry|power|other|all]     (default: all)
 #   MON=<connector> selects the monitor of every part but geometry (default: the first one listed).
 #
 # preflight  the unit runs this checkout's shell/ (ExecStart + journal start line). Nothing counts without it.
+# grab       30 openings of each popout: `shell status` reports popout.grab.active == true in 30/30.
 # keys       FR-MENU-02 (grab holds only the popup: log + code) and FR-MENU-03 (no prior click: Down/Return in
 #            `power` changes the policy; Right/Enter/Escape in the calendar act on it).
 # close      FR-MENU-04: Escape, close button, click outside (empty desktop, another window, the bar), second
@@ -43,6 +44,28 @@ measure() {
 
 part_preflight() { echo "preflight"; preflight || { echo "STOP: the unit does not run the new code"; summary; exit 1; }; [ -z "$WS0" ] && enter_empty_ws; }
 
+part_grab() {
+    echo "Focus grab: 30 openings of each popout, grab active=true in 30/30 (monitor $MON)"
+    local id n act req t
+    for id in power date; do
+        act=0; req=0
+        mark
+        for n in $(seq 1 30); do
+            ipc popout close >/dev/null; sleepms 150
+            ipc popout open "$id" "$MON" >/dev/null
+            for t in $(seq 1 20); do   # up to 1 s
+                [ "$(ipc shell status | jq -r '.popout.grab.active')" = true ] && break
+                sleepms 50
+            done
+            [ "$(ipc shell status | jq -r '.popout.grab.requested')" = true ] && req=$((req + 1))
+            [ "$(ipc shell status | jq -r '.popout.grab.active')" = true ] && act=$((act + 1))
+        done
+        ipc popout close >/dev/null
+        [ "$act" -eq 30 ] && ok "$id: grab active in $act/30 openings (requested in $req/30)" || bad "$id: grab active in only $act/30 openings (requested in $req/30)"
+        [ -z "$(logs | grep 'the focus grab is not active')" ] && ok "$id: no 'grab not active' warning in the log" || bad "$id: $(logs | grep -c 'the focus grab is not active') 'grab not active' warnings in the log"
+    done
+}
+
 part_keys() {
     echo "FR-MENU-02 / FR-MENU-03: grab and keyboard, no prior click (monitor $MON)"
     grep -n "windows:" "$HERE/../../../shell/popouts/PopoutWindow.qml" | sed 's/^/       code: /'
@@ -50,7 +73,8 @@ part_keys() {
     sentinels_ab "$MON" || { bad "sentinel A did not start"; return; }
     focus_sentinel A; save_policy
     mark; popout_open power "$MON" >/dev/null; wait_open
-    log_has "no focus grab was active" && bad "log: the grab was not active" || ok "log: no 'no focus grab' line (the grab was active)"
+    [ "$(ipc shell status | jq -c '.popout.grab')" = '{"requested":true,"active":true}' ] && ok "shell status: popout.grab is requested and active" || bad "shell status: popout.grab is $(ipc shell status | jq -c '.popout.grab')"
+    log_has "the focus grab is not active" && bad "log: warning that the grab is not active" || ok "log: no 'grab not active' warning"
     local before after; before=$(power_get)
     key Down; key Return; sleepms 800; after=$(power_get)
     if [ "$after" = "$before" ]; then key Up; key Return; sleepms 800; after=$(power_get); fi
@@ -131,30 +155,31 @@ part_restore() {
 }
 
 part_geometry() {
-    echo "FR-MENU-08: popup box per monitor, opened by the module's button and by IPC; ±1 px"
+    echo "FR-MENU-08: by the shell's geometry line (global coordinates): popout centre minus module centre, +-1 px; inside the monitor"
     local name x0 y0 w h sc tr id
     monitors | while read -r name x0 y0 w h sc tr; do
         for id in power date; do
             measure "$id" "$name" || { echo "  FAIL $name/$id: could not measure"; continue; }
-            local ix0=$BX0 ix1=$BX1 iy0=$BY0 mx=$MX
+            local mx=$MX
             grim -o "$name" "$OUT/geometry-$name-$id-ipc.png"
+            local ipcgeo; ipcgeo=$(logs | sed -n 's/.*\[popout\] geometry id='"$id"' monitor=[^ ]* module=\([^ ]*\) popout=\(.*\)$/\1 \2/p' | tail -1)
             ipc popout close >/dev/null; sleepms 400
             [ -z "$mx" ] && { echo "  FAIL $name/$id: could not find the module in the bar"; continue; }
-            click_at "$mx" "$BARY"; sleepms 700
-            shot "$name" "$OUT/m-btn.ppm"; grim -o "$name" "$OUT/geometry-$name-$id-button.png"
-            local box; box=$(diffbox "$OUT/m-closed.ppm" "$OUT/m-btn.ppm" "$(python3 -I -c "print(int($BAR*$sc)+2)")")
-            if [ "$box" = none ]; then echo "  FAIL $name/$id: the click on the module (x=$mx) opened nothing"; continue; fi
-            read -r bx0 bx1 by0 _ <<<"$box"
-            local px0 px1 pc; px0=$(python3 -I -c "print(round($x0 + $bx0/$sc))"); px1=$(python3 -I -c "print(round($x0 + $bx1/$sc))"); pc=$(( (px0 + px1) / 2 ))
-            local inside=no; [ "$px0" -ge "$x0" ] && [ "$px1" -le $((x0 + w - 1)) ] && inside=yes
-            local off=$((pc - mx))
-            if [ "$off" -ge -1 ] && [ "$off" -le 1 ]; then echo "  ok   $name/$id: button box x=$px0..$px1 (centre $pc) under the module centre $mx (offset $off px); inside monitor: $inside; IPC box x=$ix0..$ix1 y=$iy0; scale $sc transform $tr"
-            else echo "  FAIL $name/$id: button box x=$px0..$px1 (centre $pc), module centre $mx (offset $off px); clamped at the edge? inside monitor: $inside; IPC box x=$ix0..$ix1; scale $sc transform $tr"; fi
+            mark; click_at "$mx" "$BARY"; sleepms 900
+            grim -o "$name" "$OUT/geometry-$name-$id-button.png"
+            local g; g=$(logs | sed -n 's/.*\[popout\] geometry id='"$id"' monitor=[^ ]* module=\([^ ]*\) popout=\(.*\)$/\1 \2/p' | tail -1)
+            if [ -z "$g" ]; then echo "  FAIL $name/$id: the click on the module (x=$mx) produced no geometry line"; continue; fi
+            echo "       $name/$id: button  geometry line: module=${g% *} popout=${g#* }; IPC: module/popout=$ipcgeo"
+            echo "$g" | awk -F'[ ,]' -v n="$name/$id" -v ox="$x0" -v oy="$y0" -v w="$w" -v h="$h" '{
+                mc = $1 + $3 / 2; pc = $5 + $7 / 2; d = pc - mc
+                inside = ($5 >= ox && $5 + $7 <= ox + w && $6 + $8 <= oy + h) ? "yes" : "no"
+                if (d >= -1 && d <= 1 && inside == "yes") printf "  ok   %s: popout centre %.1f, module centre %.1f (offset %.2f px); inside the monitor\n", n, pc, mc, d
+                else printf "  FAIL %s: popout centre %.1f, module centre %.1f (offset %.2f px); inside the monitor: %s\n", n, pc, mc, d, inside }'
             ipc popout close >/dev/null
         done
     done | tee "$OUT/geometry.txt"
     grep -q "  FAIL" "$OUT/geometry.txt" && FAIL=$((FAIL + 1)) || PASS=$((PASS + 1))
-    info "screenshots: $OUT/geometry-*.png (visual check of the centring under the module)"
+    info "the screenshots geometry-*.png are visual support only; the verdict is the geometry line"
 }
 
 part_power() {
@@ -198,13 +223,14 @@ part_other() {
 
 case "$WHAT" in
     preflight) part_preflight ;;
+    grab) part_preflight; part_grab ;;
     keys) part_preflight; part_keys ;;
     close) part_preflight; part_close ;;
     restore) part_preflight; part_restore ;;
     geometry) part_preflight; part_geometry ;;
     power) part_preflight; part_power ;;
     other) part_preflight; part_other ;;
-    all) part_preflight; part_keys; part_close; part_restore; part_geometry; part_power; part_other ;;
+    all) part_preflight; part_grab; part_keys; part_close; part_restore; part_geometry; part_power; part_other ;;
     *) echo "unknown part $WHAT" >&2; exit 2 ;;
 esac
 summary

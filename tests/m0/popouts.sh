@@ -317,8 +317,8 @@ expect "grab-cleared closes with its reason" log_has "[popout] close id=power mo
 expect "after 150 ms the restore step finds nothing saved and says so (info)" log_has "[focus] grab cleared; no saved window, nothing restored"
 check "no warning and no error in the shell log" '.log | length == 0' "$(errors_raw)"
 expect "the toplevel manager was initialised at startup" log_has "[focus] toplevel manager initialized"
-expect "FR-COMP-10: the missing focus grab is registered once (info)" test "$(log_count '[focus] no focus grab was active')" -eq 1
-check "the focus capability is published" '.capabilities.focus.available == true and .capabilities.focus.grab == false and .capabilities.focus.activeWindow == false' "$(ipc shell capabilities)"
+expect "...and the old once-per-boot note is gone" test "$(log_count '[focus] no focus grab was active')" -eq 0
+check "the focus capability is published, grab not active" '.capabilities.focus.available == true and .capabilities.focus.grabActive == false and .capabilities.focus.activeWindow == false' "$(ipc shell capabilities)"
 stop
 
 # =========================================================================
@@ -482,10 +482,18 @@ BTN=$(ipc harness button date "")
 B=$(popout_box HEADLESS-1)
 WANT=$(jq -n --argjson b "$BTN" '4 + $b.x + $b.width / 2 - 140 | floor')
 check "centred under the date button (left at $WANT), 280 px wide, hanging from the bar" ".x0 >= $WANT - 1 and .x0 <= $WANT + 1 and (.x1 - .x0 + 1) >= 279 and (.x1 - .x0 + 1) <= 281 and .y0 >= 41 and .y0 <= 43" "$B"
-grab /tmp/claude-1000/s/940732597454/scratchpad/calendar.ppm 2>/dev/null || true
+# FR-MENU-08 by the shell's own geometry line (global coordinates): the popout's centre minus the module's
+# centre, +-1 px; the popout inside the monitor.
+GEO=$(clean | sed -n 's/.*\[popout\] geometry id=date monitor=HEADLESS-1 module=\([0-9.,-]*\) popout=\([0-9.,-]*\)$/\1 \2/p' | tail -1)
+MONW=$(ipc shell status | jq '.bars[0].width + 8')
+echo "       geometry line: $GEO (monitor width $MONW)"
+check "geometry line: popout centre == module centre (+-1 px) and inside the monitor" '.dx >= -1 and .dx <= 1 and .inside == true' "$(echo "$GEO" | awk -F'[ ,]' -v w="$MONW" '{ mx=$1+$3/2; px=$5+$7/2; printf "{\"dx\": %s, \"inside\": %s}\n", px-mx, ($5 >= 0 && $5+$7 <= w) ? "true" : "false" }')"
+expect "FR-COMP-10: the popout was open 300 ms without the grab: a warning with id and monitor, no compositor branch" log_has "[popout] the focus grab is not active 300 ms after opening id=date monitor=HEADLESS-1"
+check "shell status reports the open popout with its grab (requested after the first frame; not active under sway)" '.popout == {id: "date", monitor: "HEADLESS-1", grab: {requested: true, active: false}}' "$(ipc shell status)"
 tap date >/dev/null
 expect "the second click closes it (toggle)" log_has "[popout] close id=date monitor=HEADLESS-1 reason=toggle"
 close_wait
+check "shell status: no popout once closed" '.popout == null' "$(ipc shell status)"
 ipc popout close >/dev/null
 ipc popout open power "" >/dev/null
 ipc popout open date "" >/dev/null
