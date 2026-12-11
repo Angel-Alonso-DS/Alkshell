@@ -4,9 +4,10 @@
 import QtQuick
 import Quickshell
 import "core"
+import "services"
 import "theme"
 
-// Startup order: Log -> Config -> ShellState -> Exec -> Modules -> Monitors -> Theme -> bars.
+// Startup order: Log -> Config -> ShellState -> Exec -> PowerProfiles -> Modules -> Monitors -> Theme -> bars.
 // ToplevelManager joins in M0.
 ShellRoot {
     id: root
@@ -15,6 +16,7 @@ ShellRoot {
     property bool coreReady: false
 
     Ipc {}
+    PowerIpc {}
 
     Variants {
         model: root.coreReady ? Monitors.screens : []
@@ -41,6 +43,7 @@ ShellRoot {
         Config.load();
         ShellState.init();
         Exec.init();
+        PowerProfiles.init();
         Modules.start();
         Monitors.init();
         Theme.checkFont();

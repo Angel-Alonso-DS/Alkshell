@@ -23,6 +23,15 @@ Scope {
             });
         }
 
+        // FR-CAP-01 (power only for now): what the system offers, as the adapters report it.
+        // Reading it changes nothing.
+        function capabilities(): string {
+            return JSON.stringify({
+                ok: true,
+                capabilities: Capabilities.collect()
+            });
+        }
+
         // Configuration and module problems, and the warnings and errors of the in-memory log.
         function errors(): string {
             return JSON.stringify({

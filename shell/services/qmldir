@@ -1,3 +1,5 @@
 # Explicit: Quickshell 0.3.0 did not resolve these singletons from modules/ without it.
 singleton Battery 1.0 Battery.qml
+singleton PowerProfiles 1.0 PowerProfiles.qml
 singleton Workspaces 1.0 Workspaces.qml
+PowerIpc 1.0 PowerIpc.qml
