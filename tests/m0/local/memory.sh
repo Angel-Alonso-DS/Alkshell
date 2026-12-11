@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# M0 stage 4d, FR-MENU-09 (M) on the RUNNING shell (the alkshell unit). Only IPC: it opens and closes the
-# popouts on the session's monitor (they flash on screen); no keys, no clicks.
+# M0 stage 4d, FR-MENU-09 (M) on the RUNNING shell (the alkshell unit). It uses only IPC (no synthetic keys
+# or clicks), but each opening activates the popout's focus grab, which takes the keyboard, and each closing
+# may restore the focus and move the cursor. DO NOT USE THE MACHINE while it runs (~15-20 min).
 #
 #   memory.sh [runs] [cycles]        (default 3 runs of 300 cycles, power and date)
 #
