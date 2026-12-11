@@ -73,12 +73,14 @@ tests/, docs/
 - D-Bus en el sandbox (S6, verificado): funciona con `dbus-daemon --nofork --print-address`, una configuración propia con el socket en `$TMPDIR` y `DBUS_SYSTEM_BUS_ADDRESS` exportada. La plantilla de dbusmock es `upower_power_profiles_daemon` (`power_profiles_daemon` usa `net.hadess` y no sirve). Al limpiar, espera solo a los PID propios (un `wait` sin argumentos espera al `dbus-daemon`).
 - `ToplevelManager` (FR-MENU-06): Quickshell 0.3.0 solo expone `toplevels` y `activeToplevel`, y el protocolo wlr v3 no tiene un evento de estado inicial completo; no hay mecanismo de «poblado». Si al abrir un popout `activeToplevel` es null, no se restaura el foco y se registra `info`.
 - ppd se activa por D-Bus en los dos equipos (ppd 0.30).
-- qmllint: `nix flake check` no falla por avisos, pero quedan 11 conocidos (líneas de `8a05707`; main tenía 51). Todos son limitaciones de qmllint, no accesos a algo inexistente:
-  - `bar/Bar.qml:10` `uncreatable-type` (`PanelWindow`), `bar/Bar.qml:24` `unqualified` y `unresolved-type` (`margins`): qmllint no resuelve el tipo de Quickshell; la sintaxis con punto da lo mismo.
-  - `core/Exec.qml:150` `signal-handler-parameters` (`QProcess::ExitStatus` de `exited`): tipo de Quickshell no resuelto; ya estaba en main.
-  - `bar/Block.qml:22` (`defaultTone`), `:25` (`available`), `:63` (`implicitWidth`), `:73` (`monitorName`) `missing-property` sobre `QObject`: `Loader.item` es `QObject`; el contrato de módulo los hace opcionales y el código lo tiene en cuenta.
+- qmllint: `nix flake check` no falla por avisos, pero quedan 19 conocidos (líneas de M0, etapa 2; N2 tenía 11, main 51). Todos son limitaciones de qmllint, no accesos a algo inexistente:
+  - `bar/Bar.qml:10` `uncreatable-type` (`PanelWindow`), `bar/Bar.qml:34` `unqualified` y `unresolved-type` (`margins`): qmllint no resuelve el tipo de Quickshell; la sintaxis con punto da lo mismo.
+  - `core/Exec.qml:159` `signal-handler-parameters` (`QProcess::ExitStatus` de `exited`): tipo de Quickshell no resuelto; ya estaba en main.
+  - `bar/Block.qml:25` (`defaultTone`), `:46` (`defaultAction`, dos avisos), `:60` (`available`), `:98` (`textColor`), `:105` (`implicitWidth`), `:121` (`monitorName`) `missing-property` sobre `QObject`: `Loader.item` es `QObject`; el contrato de módulo los hace opcionales y el código lo tiene en cuenta.
   - `bar/Zone.qml:36` (`shown`) y `:39` (`tone`) `missing-property` sobre `QQuickItem`: `Repeater.itemAt()` devuelve `QQuickItem` y el delegado es siempre `Block`.
   - `core/IconTheme.qml:47` `missing-property` (`text`) sobre `QObject`: `Instantiator.objectAt()` devuelve `QObject`; la sonda es un `FileView`.
+  - `popouts/PopoutHost.qml:14` (`show`) y `popouts/PopoutWindow.qml:161` (`implicitHeight`) `missing-property` sobre `QObject`: `Loader.item`; el contenido de un popout cumple el contrato (`title`, `implicitHeight`, `move`, `activateSelected`, `describe`) y la ventana siempre tiene `show`.
+  - `popouts/PopoutWindow.qml:61-63` `missing-type` (`edges`, `gravity`, `adjustment` de `anchor`): qmllint no resuelve `PopupAnchor` de Quickshell; funcionan en ejecución (la geometría se mide en `m0-popouts`).
   - Regla: cualquier aviso de qmllint fuera de esta lista se investiga (causa y, si es un acceso real erróneo, corrección) antes de cerrar el hito. Si cambian las líneas, se actualiza la lista en el mismo commit.
 
 ## Supuestos sin verificar (no depender de ellos sin plan B)

@@ -1,6 +1,5 @@
 import QtQuick
 import Quickshell
-import "../core"
 
 // Creates the popout window while a popout is open and destroys it when it closes (FR-MENU-09:
 // closed, the popout does not exist). A Loader (QtQuick) contains a failure to create the
