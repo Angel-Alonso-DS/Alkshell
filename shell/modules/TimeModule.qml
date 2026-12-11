@@ -8,6 +8,8 @@ Item {
     id: root
 
     readonly property string defaultTone: "c"
+    // Set by the bar: colour that reads on this block's tone.
+    property color textColor: Theme.foreground
 
     implicitWidth: label.implicitWidth + 6
 
@@ -23,7 +25,7 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         text: Format.timeText(clock.date)
         textFormat: Text.PlainText
-        color: Theme.foreground
+        color: root.textColor
         font.family: Theme.fontFamily
         font.pixelSize: Theme.fontSize
         font.bold: Theme.fontBold

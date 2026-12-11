@@ -16,7 +16,7 @@ start defaults - - || exit 1
 S=$(status)
 check "monitors.default.height defaults to 42" '.config.monitors.default.height == 42' "$S"
 check "default module lists (FR-BAR-02 subset)" \
-    '.config.monitors.default.modules == {left:["workspaces"],center:["time","date"],right:["battery"]}' "$S"
+    '.config.monitors.default.modules == {left:["workspaces"],center:["power","time","date"],right:["battery"]}' "$S"
 check "theme.font defaults" '.config.theme.font == {family:"JetBrainsMono Nerd Font",size:16}' "$S"
 check "modules.<id>.tone has no schema default" '.config.modules == {}' "$S"
 stop
@@ -43,7 +43,9 @@ stop
 # =========================================================================
 echo "FR-BAR-01 (geometry only; FR-BAR-05 is a manual P test)"
 if [ "$COMPOSITOR" = sway ]; then
-    start geometry - - || exit 1
+    # No ppd in the test environment: the default centre zone would leave the power warning, so
+    # this test (no problems, no indicator) uses a centre zone without `power`.
+    start geometry config-nopower.json - || exit 1
     S=$(status)
     check "FR-CONF-07: without problems the indicator is not shown" '.bars[0].indicator.visible == false and .bars[0].indicator.count == 0' "$S"
     check "one bar, as wide as the output minus the 4 px side margins, 42 px high" \
@@ -93,7 +95,7 @@ JSON
     start invalid "$WORK/config-invalid.json" - || exit 1
     check "invalid values and an unknown module still give a bar, with defaults" '(.bars | length) == 1 and .bars[0].height == 42' "$(status)"
     S=$(status)
-    E=$(errors)
+    E=$(errors_raw) # the indicator counts everything, the power warning included
     check "FR-CONF-07: the indicator exists, as a warning, and counts what shell errors lists" \
         '(.bars[0].indicator.visible == true) and (.bars[0].indicator.level == "warning")' "$S"
     N=$(jq '.errors | length' <<<"$E")

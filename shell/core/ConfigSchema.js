@@ -32,7 +32,7 @@ const monitor = {
             type: "object",
             props: {
                 left: { type: "list", items: { type: "string", minLength: 1 }, default: ["workspaces"] },
-                center: { type: "list", items: { type: "string", minLength: 1 }, default: ["time", "date"] },
+                center: { type: "list", items: { type: "string", minLength: 1 }, default: ["power", "time", "date"] },
                 right: { type: "list", items: { type: "string", minLength: 1 }, default: ["battery"] }
             }
         }
@@ -99,7 +99,7 @@ const SCHEMA = {
                         props: { type: { type: "string", enum: ["popout", "exec"] } }
                     },
                     // No default here: each module declares its own tone.
-                    tone: { type: "string", enum: ["a", "b", "c"] }
+                    tone: { type: "string", enum: ["a", "b", "c", "accent"] }
                 }
             }
         },

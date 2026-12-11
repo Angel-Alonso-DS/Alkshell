@@ -5,6 +5,8 @@ ROOT=$(cd "$HERE/../.." && pwd)
 FIX=$HERE/fixtures
 # Overlay copied over a throwaway copy of shell/ for `harness` instances.
 : "${HARNESS_DIR:=$HERE/harness}"
+# The instances never reach the real system bus: without DBUS_SYSTEM_BUS_ADDRESS they get a bus
+# address that does not exist (no power-profiles-daemon; a test cannot change the host's policy).
 # Directory with stub programs put first in the instances' PATH, and extra `VAR=value` pairs.
 : "${STUB_BIN:=}"
 EXTRA_ENV=()
@@ -119,7 +121,8 @@ start() {
     fi
     local -a envv=(env -i PATH="${STUB_BIN:+$STUB_BIN:}$PATH" HOME="$W/home" XDG_CONFIG_HOME="$W/config"
         XDG_STATE_HOME="$W/state" XDG_CACHE_HOME="$W/cache" XDG_RUNTIME_DIR="$W/run"
-        XDG_DATA_DIRS="$W/data" QT_QPA_PLATFORM="$platform" "${compositor[@]}" "${EXTRA_ENV[@]}")
+        XDG_DATA_DIRS="$W/data" QT_QPA_PLATFORM="$platform" "${compositor[@]}"
+        DBUS_SYSTEM_BUS_ADDRESS="${DBUS_SYSTEM_BUS_ADDRESS:-unix:path=$W/no-system-bus}" "${EXTRA_ENV[@]}")
     if [ "$mode" = harness ]; then
         mkdir -p "$W/shell"
         cp -r "$SHELL_DIR/." "$W/shell/"
@@ -149,7 +152,11 @@ ipc() { XDG_RUNTIME_DIR=$RUNTIME "$QUICKSHELL" ipc --pid "$PID" call "$@"; }
 stop() { kill "$PID" 2>/dev/null; wait "$PID" 2>/dev/null; }
 alive() { kill -0 "$PID" 2>/dev/null; }
 status() { ipc shell status; }
-errors() { ipc shell errors; }
+# `shell errors` without the warning the `power` module leaves when the environment has no
+# power-profiles-daemon (FR-MENU-11), which is every instance here unless a test starts a mock
+# one. The tests that cover that warning use `errors_raw`.
+errors_raw() { ipc shell errors; }
+errors() { ipc shell errors | jq -c '.errors |= map(select(.code != "capability-missing" or .module != "power"))'; }
 sha() { sha256sum "$1" | cut -d' ' -f1; }
 # Waits until `jq -e <filter>` holds for the content of file $1 (up to 5 s).
 wait_file() {
