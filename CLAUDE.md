@@ -54,7 +54,9 @@ tests/, docs/
 - `DesktopEntry.execute()` ignora `Terminal=true`: usar `exec.terminal`.
 - `hyprctl dispatch` se interpreta por stdout (`ok`, `error:`, `warning:`), no por el código de salida. Con la configuración Lua de Hyprland 0.55, toda acción sobre Hyprland es una expresión `hl.dsp.*` enviada con `Exec.hyprDispatch` (por ejemplo, `["hl.dsp.focus({ workspace = 7 })"]` como un único argumento). La sintaxis clásica falla: `hyprctl dispatch workspace 7` da un error de Lua (verificado el 2026-12-09). No se usa `Hyprland.dispatch` de Quickshell, porque no devuelve resultado. `execDetached` no sirve si hace falta el resultado.
 - `UPower.displayDevice` y `PowerProfiles` dan valores provisionales hasta `ready`; batería con `isPresent`; porcentaje de 0 a 1.
-- Popouts: solo el popup en el grab; `ToplevelManager` inicializado al arrancar; restauración de foco a ~150 ms (provisional).
+- Popouts: solo el popup en el grab; `ToplevelManager` inicializado al arrancar; restauración de foco a ~150 ms (S3, verificado).
+- `HyprlandFocusGrab` se activa tras el primer `frameSwapped` de la ventana del popup; pedido en la misma pila en que se crea y se muestra, no se activa (Hyprland 0.55.4, Quickshell 0.3.0).
+- Popouts: con un clic en otro módulo, el grab consume el clic; el segundo módulo necesita otro clic.
 - El reapuntado de un symlink no emite `fileChanged`.
 - `FileView.atomicWrites` existe y por defecto es `true` (escribe en un temporal y renombra). Cierra S9 (comprobado en el código de Quickshell 0.3.0).
 - `//@ pragma StateDir $BASE/alkshell` hace que `Quickshell.stateDir` sea `$XDG_STATE_HOME/alkshell` (FR-CONF-03).
@@ -85,9 +87,9 @@ tests/, docs/
 
 ## Supuestos sin verificar (no depender de ellos sin plan B)
 
-Abiertos: S1 (solo el recurso a hicolor; el aviso de tema inexistente está verificado) · S2 escala 1,5 · S3 150 ms · S7 FR-MENU-17/06 y D5 en M0.
+Abiertos: S1 (solo el recurso a hicolor; el aviso de tema inexistente está verificado) · S2 escala 1,5.
 
-Verificados: S4, S5, S6, S8, S9 y S10.
+Verificados: S3, S4, S5, S6, S7 (FR-MENU-17/06 y D5 en M0), S8, S9 y S10.
 
 ## IPC (etapa 4, aprobada)
 
@@ -133,6 +135,7 @@ Patrón de IPC: el target vive en la capa que posee lo que maneja (`PowerIpc` en
 - Popouts: sin animación en M0 (`popouts.<id>.animation` se acepta en el esquema y se ignora). `animations` y `shadows` de los perfiles siguen provisionales.
 - El popout de energía se queda abierto tras elegir una política (decisión del usuario).
 - Glifo del módulo `power`: U+E843, el mismo que `custom/distro` en `waybar.nix` (config-of-nixos c14eed5, desktop y laptop). (La etapa 2 usó U+F313 por error.)
+- Tooltips de la hora (12 h) y de la batería: aplazados a la barra completa (Quickshell 0.3.0 no tiene tipo de tooltip público).
 - FR-MENU-09 (criterio final): tras 300 ciclos de apertura y cierre, la mediana de la Pss de los ciclos 291–300 supera en menos de 512 kB a la de los ciclos 141–150, y el registro de la shell no tiene avisos. (El calendario sigue calentando hasta cerca del ciclo 150; por eso la ventana de referencia es 141–150.)
 - Calendario (popout `date`): solo vista de mes (sin vista de año); semana desde el lunes; nombres de meses y días en inglés, fijos (no dependen del locale); la página se fija al abrir el popout (un cambio de día mueve «hoy», no la página); izquierda y derecha cambian de mes, Enter vuelve al mes actual, Escape cierra.
 
