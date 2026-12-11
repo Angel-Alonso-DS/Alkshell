@@ -8,7 +8,8 @@
 //   bool
 //   string        { enum, minLength, pattern }
 //   list          { items, minItems }    (replaced as a unit, never merged)
-//   object        { props, additional }  (props: fixed keys; additional: schema of any other key)
+//   object        { props, additional, check }  (props: fixed keys; additional: schema of any other key;
+//                 check(cleaned): a problem text when keys that are valid one by one do not go together)
 // Common fields: default, nullable, noDefault (object without effective default),
 // layers (which files may carry the key; an object accepts any layer one of its keys accepts;
 // without it a node is config.json only).
@@ -32,7 +33,7 @@ const monitor = {
             type: "object",
             props: {
                 left: { type: "list", items: { type: "string", minLength: 1 }, default: ["workspaces"] },
-                center: { type: "list", items: { type: "string", minLength: 1 }, default: ["time", "date"] },
+                center: { type: "list", items: { type: "string", minLength: 1 }, default: ["power", "time", "date"] },
                 right: { type: "list", items: { type: "string", minLength: 1 }, default: ["battery"] }
             }
         }
@@ -94,12 +95,23 @@ const SCHEMA = {
             additional: {
                 type: "object",
                 props: {
+                    // `exec` runs argv through Exec; `popout` opens the module's popout.
                     action: {
                         type: "object",
-                        props: { type: { type: "string", enum: ["popout", "exec"] } }
+                        props: {
+                            type: { type: "string", enum: ["popout", "exec"] },
+                            argv: { type: "list", items: { type: "string", minLength: 1 }, minItems: 1 }
+                        },
+                        check: action => {
+                            if (action.type === undefined)
+                                return "type is required";
+                            if (action.type === "exec" && action.argv === undefined)
+                                return "type exec requires a non-empty argv";
+                            return null;
+                        }
                     },
                     // No default here: each module declares its own tone.
-                    tone: { type: "string", enum: ["a", "b", "c"] }
+                    tone: { type: "string", enum: ["a", "b", "c", "accent"] }
                 }
             }
         },
@@ -337,6 +349,11 @@ function clean(node, raw, path, ctx) {
             if (v !== undefined)
                 out[k] = v;
         }
+    }
+    const problem = node.check ? node.check(out) : null;
+    if (problem) {
+        reject(ctx, path, raw, problem);
+        return undefined;
     }
     return out;
 }

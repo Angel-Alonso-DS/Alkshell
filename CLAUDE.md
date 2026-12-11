@@ -54,7 +54,9 @@ tests/, docs/
 - `DesktopEntry.execute()` ignora `Terminal=true`: usar `exec.terminal`.
 - `hyprctl dispatch` se interpreta por stdout (`ok`, `error:`, `warning:`), no por el código de salida. Con la configuración Lua de Hyprland 0.55, toda acción sobre Hyprland es una expresión `hl.dsp.*` enviada con `Exec.hyprDispatch` (por ejemplo, `["hl.dsp.focus({ workspace = 7 })"]` como un único argumento). La sintaxis clásica falla: `hyprctl dispatch workspace 7` da un error de Lua (verificado el 2026-12-09). No se usa `Hyprland.dispatch` de Quickshell, porque no devuelve resultado. `execDetached` no sirve si hace falta el resultado.
 - `UPower.displayDevice` y `PowerProfiles` dan valores provisionales hasta `ready`; batería con `isPresent`; porcentaje de 0 a 1.
-- Popouts: solo el popup en el grab; `ToplevelManager` inicializado al arrancar; restauración de foco a ~150 ms (provisional).
+- Popouts: solo el popup en el grab; `ToplevelManager` inicializado al arrancar; restauración de foco a ~150 ms (S3, verificado).
+- `HyprlandFocusGrab` se activa tras el primer `frameSwapped` de la ventana del popup; pedido en la misma pila en que se crea y se muestra, no se activa (Hyprland 0.55.4, Quickshell 0.3.0).
+- Popouts: con un clic en otro módulo, el grab consume el clic; el segundo módulo necesita otro clic.
 - El reapuntado de un symlink no emite `fileChanged`.
 - `FileView.atomicWrites` existe y por defecto es `true` (escribe en un temporal y renombra). Cierra S9 (comprobado en el código de Quickshell 0.3.0).
 - `//@ pragma StateDir $BASE/alkshell` hace que `Quickshell.stateDir` sea `$XDG_STATE_HOME/alkshell` (FR-CONF-03).
@@ -69,22 +71,32 @@ tests/, docs/
 - Un `Loader` de QtQuick contiene el fallo al crear un `PanelWindow` (estado Error; el motivo sale de `Qt.createComponent(source).errorString()`); un `LazyLoader` no: toda la configuración falla al cargar (verificado el 2026-12-09, Quickshell 0.3.0). Las barras se crean con `Loader`.
 - Quickshell 0.3.0 necesita un `qmldir` para resolver tipos del mismo directorio (`Block is not a type` sin él); `import "."` no basta. `shell/bar/qmldir` los declara. Los singletons de `shell/services/` tampoco se resolvían desde `modules/` sin un `qmldir` explícito (`singleton Battery 1.0 Battery.qml`). `core/` y `theme/` sí se resolvían en ejecución al importarse desde la raíz, pero qmllint no los veía como singletons (`not declared as singleton in qmldir` y más de 100 `missing-property`); desde `8a05707` también tienen `qmldir` (`core/`: 8 singletons y `Ipc`; `theme/`: `Theme`), igual que `services/` y `bar/`.
 - Pruebas con la shell real: sway headless (`WLR_BACKENDS=headless`, `WLR_RENDERER=pixman`) en el sandbox de nix, con `sway-unwrapped` (`pkgs.sway` envuelve `dbus-run-session` y necesita `dbus-daemon`) y `grim`, solo en `nix/checks.nix`. Sin compositor (offscreen) no hay backend de `PanelWindow`.
-- qmllint: `nix flake check` no falla por avisos, pero quedan 11 conocidos (líneas de `8a05707`; main tenía 51). Todos son limitaciones de qmllint, no accesos a algo inexistente:
-  - `bar/Bar.qml:10` `uncreatable-type` (`PanelWindow`), `bar/Bar.qml:24` `unqualified` y `unresolved-type` (`margins`): qmllint no resuelve el tipo de Quickshell; la sintaxis con punto da lo mismo.
-  - `core/Exec.qml:150` `signal-handler-parameters` (`QProcess::ExitStatus` de `exited`): tipo de Quickshell no resuelto; ya estaba en main.
-  - `bar/Block.qml:22` (`defaultTone`), `:25` (`available`), `:63` (`implicitWidth`), `:73` (`monitorName`) `missing-property` sobre `QObject`: `Loader.item` es `QObject`; el contrato de módulo los hace opcionales y el código lo tiene en cuenta.
+- `PowerProfiles` (Quickshell 0.3.0): usa el bus de sistema con el nombre `org.freedesktop.UPower.PowerProfiles`. A QML solo le expone `profile`, `hasPerformanceProfile`, `degradationReason` y `holds`: no da la lista de perfiles ni `ready`. Si el servicio falta al arrancar, intenta activarlo una sola vez y, si falla, se queda con los valores provisionales (`Balanced`, sin performance) sin avisar a QML.
+- D-Bus en el sandbox (S6, verificado): funciona con `dbus-daemon --nofork --print-address`, una configuración propia con el socket en `$TMPDIR` y `DBUS_SYSTEM_BUS_ADDRESS` exportada. La plantilla de dbusmock es `upower_power_profiles_daemon` (`power_profiles_daemon` usa `net.hadess` y no sirve). Al limpiar, espera solo a los PID propios (un `wait` sin argumentos espera al `dbus-daemon`).
+- `ToplevelManager` (FR-MENU-06): Quickshell 0.3.0 solo expone `toplevels` y `activeToplevel`, y el protocolo wlr v3 no tiene un evento de estado inicial completo; no hay mecanismo de «poblado». Si al abrir un popout `activeToplevel` es null, no se restaura el foco y se registra `info`.
+- Hechos de M0, etapa 2 (verificados): `IpcHandler` no admite argumentos opcionales (con menos argumentos, el CLI responde «Too few arguments»). Sin `hyprland_focus_grab_v1`, `HyprlandFocusGrab` no se activa (`active` sigue en falso y Quickshell avisa). Sway headless no tiene puntero persistente (`wlrctl` crea un dispositivo de un solo uso y la capacidad de puntero desaparece) y `wtype` solo llega a las ventanas de nivel superior, no a un popup sin grab. Un `Loader` dentro de un `Scope` sirve para ventanas (`PopupWindow`). El error de creación que notifica el `Loader` hay que diferirlo (`Qt.callLater`): cambiar el estado que gobierna su `active` desde dentro da un bucle de bindings y deja la ventana viva.
+- ppd se activa por D-Bus en los dos equipos (ppd 0.30).
+- qmllint: `nix flake check` no falla por avisos, pero quedan 17 conocidos (M0, etapa 3; N2 tenía 11, main 51). Todos son limitaciones de qmllint, no accesos a algo inexistente:
+  - `bar/Bar.qml:10` `uncreatable-type` (`PanelWindow`), `bar/Bar.qml:34` `unqualified` y `unresolved-type` (`margins`): qmllint no resuelve el tipo de Quickshell; la sintaxis con punto da lo mismo.
+  - `core/Exec.qml:159` `signal-handler-parameters` (`QProcess::ExitStatus` de `exited`): tipo de Quickshell no resuelto; ya estaba en main.
+  - `bar/Block.qml:25:47` (`defaultTone`), `:46:95` y `:46:123` (`defaultAction`), `:60:81` (`available`), `:98:51` (`textColor`), `:105:42` (`implicitWidth`) y `:121:26` (`monitorName`) `missing-property` sobre `QObject`: `Loader.item` es `QObject` y el módulo se carga por ruta, así que qmllint no conoce su tipo. El contrato de módulo (cabecera de `Block.qml`) hace opcionales estas propiedades y el código lo tiene en cuenta (`!== undefined`, `&&`). No se corrige porque exigiría un tipo base común de módulo, que el contrato evita a propósito.
   - `bar/Zone.qml:36` (`shown`) y `:39` (`tone`) `missing-property` sobre `QQuickItem`: `Repeater.itemAt()` devuelve `QQuickItem` y el delegado es siempre `Block`.
   - `core/IconTheme.qml:47` `missing-property` (`text`) sobre `QObject`: `Instantiator.objectAt()` devuelve `QObject`; la sonda es un `FileView`.
+  - `popouts/PopoutWindow.qml:57`, `:58` y `:59` `missing-type` (`anchor.edges`, `anchor.gravity`, `anchor.adjustment`): qmllint no tiene el tipo `Qt::Edges` ni el de `PopupAnchor` de Quickshell. Funcionan en ejecución (la geometría se mide en `m0-popouts`). Los avisos de `PopoutHost.qml` (`show`) y `PopoutWindow.qml` (`implicitHeight`) se corrigieron en el código.
   - Regla: cualquier aviso de qmllint fuera de esta lista se investiga (causa y, si es un acceso real erróneo, corrección) antes de cerrar el hito. Si cambian las líneas, se actualiza la lista en el mismo commit.
 
 ## Supuestos sin verificar (no depender de ellos sin plan B)
 
-S1 tema inexistente → hicolor · S2 escala 1,5 · S3 150 ms · S4 monitores headless en Hyprland 0.55 · S5 `X-Restart-Triggers` · S6 dbusmock en checks · S7 FR-MENU-17/06 y D5 en M0 · S8 aislamiento de errores con `Loader` · S9 `FileView` con escritura atómica · S10 `IpcHandler` devuelve string.
+Abiertos: S1 (solo el recurso a hicolor; el aviso de tema inexistente está verificado) · S2 escala 1,5.
+
+Verificados: S3, S4, S5, S6, S7 (FR-MENU-17/06 y D5 en M0), S8, S9 y S10.
 
 ## IPC (etapa 4, aprobada)
 
-`alkshell ipc call <target> <función>`; respuestas JSON; error `{"ok":false,"error":"…"}` sin cambiar estado; sin monitor → el enfocado. Ninguna función recibe comandos ni código.
-shell.status/errors/capabilities/config · bar.toggle/show/hide(monitor?) · launcher.toggle(mode?)/open(mode)/close/clearHistory · profile.list/get/set(id) · power.list/get/set(policy) · popout.toggle/open(id, monitor?)/close · state.persist/discard (solo con FR-CONF-05).
+`alkshell ipc call <target> <función>`; respuestas JSON; error `{"ok":false,"error":"…"}` sin cambiar estado; `monitor` vacío (`""`) → el monitor activo. IPC no admite argumentos opcionales, así que todo argumento es obligatorio. Ninguna función recibe comandos ni código.
+shell.status/errors/capabilities/config · bar.toggle/show/hide(monitor) · launcher.toggle(mode)/open(mode)/close/clearHistory (`mode` obligatorio, `""` = modo por defecto) · profile.list/get/set(id) · power.list/get/set(policy) · popout.toggle/open(id, monitor)/close · state.persist/discard (solo con FR-CONF-05).
+
+Patrón de IPC: el target vive en la capa que posee lo que maneja (`PowerIpc` en `services/`, `PopoutIpc` en `popouts/`) y lo instancia `shell.qml`. Solo los servicios registran capacidades en `core/Capabilities.qml`.
 
 `shell.status` devuelve `ok`, `modules` (ids cargados), `failedModules`, `profile`, `config`, `monitors` (asignación por conector) y `bars`: una entrada `{screen, width, height}` por barra existente, con el tamaño en píxeles que dio el compositor (lista vacía si no se pudo crear ninguna). Las pruebas la sondean para saber que la barra existe.
 
@@ -117,6 +129,15 @@ shell.status/errors/capabilities/config · bar.toggle/show/hide(monitor?) · lau
 - Fuente: `theme.font.family` (`JetBrainsMono Nerd Font`) y `theme.font.size` (16), en negrita; la shell no la instala (FR-CONF-19: aviso si no se resuelve).
 - Opacidad del fondo de la barra: α = 1 − `transparency` efectiva (perfil y `overrides`); balanced y expressive 0,20, minimal 0.
 - Workspaces: clic con `Exec.hyprDispatch(["hl.dsp.focus({ workspace = <id> })"])` (id entero validado); sin número fijo, solo los que existen en Hyprland (desviación conocida de FR-BAR-02 en la laptop, a resolver en config-of-nixos fuera de N2). Excepción de FR-BAR-09: cambiar de workspace no lleva IPC propia, porque ya tiene atajo en Hyprland.
+
+## Decisiones de M0 (aprobadas el 2026-12-10)
+
+- Popouts: sin animación en M0 (`popouts.<id>.animation` se acepta en el esquema y se ignora). `animations` y `shadows` de los perfiles siguen provisionales.
+- El popout de energía se queda abierto tras elegir una política (decisión del usuario).
+- Glifo del módulo `power`: U+E843, el mismo que `custom/distro` en `waybar.nix` (config-of-nixos c14eed5, desktop y laptop). (La etapa 2 usó U+F313 por error.)
+- Tooltips de la hora (12 h) y de la batería: aplazados a la barra completa (Quickshell 0.3.0 no tiene tipo de tooltip público).
+- FR-MENU-09 (criterio final): tras 300 ciclos de apertura y cierre, la mediana de la Pss de los ciclos 291–300 supera en menos de 512 kB a la de los ciclos 141–150, y el registro de la shell no tiene avisos. (El calendario sigue calentando hasta cerca del ciclo 150; por eso la ventana de referencia es 141–150.)
+- Calendario (popout `date`): solo vista de mes (sin vista de año); semana desde el lunes; nombres de meses y días en inglés, fijos (no dependen del locale); la página se fija al abrir el popout (un cambio de día mueve «hoy», no la página); izquierda y derecha cambian de mes, Enter vuelve al mes actual, Escape cierra.
 
 ## Hitos (etapa 5, aprobada)
 

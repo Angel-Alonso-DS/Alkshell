@@ -3,6 +3,7 @@ pragma Singleton
 import QtQuick
 import Quickshell
 import "../modules/registry.js" as Registry
+import "../popouts/registry.js" as Popouts
 
 // Module registry (FR-CORE-05, 06, 09). A module is enabled when its id appears in any
 // `monitors.*.modules` list (default included); only enabled modules are created, each by a
@@ -21,9 +22,18 @@ Singleton {
     property var failed: []
     // Ids found in a list but missing from the registry (discarded): structured warnings.
     property var unknown: []
+    // Ids not loaded because the capability they need is missing: [{ id, capability }].
+    property var unavailable: []
+    // `popout` actions of modules without a popout (discarded): structured warnings.
+    property var discarded: []
 
     // Warnings and errors in the same shape as Config.issues.
-    readonly property var problems: root.unknown.concat(root.failed.map(f => ({
+    readonly property var problems: root.unknown.concat(root.discarded, root.unavailable.map(u => ({
+                level: "warn",
+                code: "capability-missing",
+                module: u.id,
+                message: "module " + u.id + " not loaded: the \"" + u.capability + "\" capability is not available"
+            })), root.failed.map(f => ({
                 level: "error",
                 code: "load-failed",
                 module: f.id,
@@ -63,9 +73,54 @@ Singleton {
                 }
             }
         }
+        // FR-MENU-01: a popout action on a module that has no popout is discarded with a warning.
+        const discarded = [];
+        for (const id of enabled) {
+            const action = Config.effective.modules[id] ? Config.effective.modules[id].action : undefined;
+            if (action && action.type === "popout" && !root.hasPopout(id)) {
+                const path = "modules." + id + ".action";
+                const message = path + ": module \"" + id + "\" has no popout; action discarded";
+                discarded.push({ level: "warn", code: "action-discarded", module: id, path: path, message: message });
+                Log.warn("modules", message);
+            }
+        }
         root.unknown = unknown;
+        root.discarded = discarded;
         root.enabled = enabled;
         Log.info("modules", "enabled: " + JSON.stringify(enabled));
+    }
+
+    function hasPopout(id: string): bool {
+        return Object.prototype.hasOwnProperty.call(Popouts.POPOUTS, id);
+    }
+
+    // What a click on the module does: `{ type: "exec", argv }`, `{ type: "popout" }` or null.
+    // The configured action wins unless it was discarded; otherwise the module's own default
+    // (`defaultAction`, "popout" or ""), which needs a popout to exist.
+    function actionFor(id: string, defaultAction: string): var {
+        const configured = Config.effective.modules[id] ? Config.effective.modules[id].action : undefined;
+        if (configured && !(configured.type === "popout" && !root.hasPopout(id)))
+            return configured;
+        return defaultAction === "popout" && root.hasPopout(id) ? { type: "popout" } : null;
+    }
+
+    // Runs an `exec` action (FR-MENU-01); the module only asks, Exec executes (NFR-MNT-02).
+    function runAction(id: string, action: var): void {
+        Log.info("module:" + id, "exec action " + JSON.stringify(action.argv));
+        Exec.runAction(action.argv, "module:" + id);
+    }
+
+    // Capability a module needs ("" when it needs none), from the registry.
+    function requirement(id: string): string {
+        const requires = Registry.REQUIRES;
+        return requires && Object.prototype.hasOwnProperty.call(requires, id) ? requires[id] : "";
+    }
+
+    // "available" when the module can load, "pending" while its adapter is still finding out,
+    // "unavailable" (or "unknown": no adapter registered it) when it cannot.
+    function capabilityState(id: string): string {
+        const capability = root.requirement(id);
+        return capability === "" ? "available" : Capabilities.state(capability);
     }
 
     // Source URL of a registered module.
@@ -80,6 +135,15 @@ Singleton {
             return;
         root.loaded = root.loaded.concat([id]);
         Log.info("module:" + id, "loaded");
+    }
+
+    // A module that needs a capability the system lacks is not loaded: one warning per id.
+    function reportUnavailable(id: string): void {
+        if (root.unavailable.some(u => u.id === id))
+            return;
+        const capability = root.requirement(id);
+        root.unavailable = root.unavailable.concat([{ id: id, capability: capability }]);
+        Log.warn("module:" + id, "not loaded: the \"" + capability + "\" capability is not available");
     }
 
     function reportFailed(id: string, error: string): void {

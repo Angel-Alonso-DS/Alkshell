@@ -1,5 +1,6 @@
 import QtQuick
 import "../core"
+import "../popouts"
 import "../theme"
 
 // One module block: its opening divider plus the coloured body that hosts the module.
@@ -7,6 +8,8 @@ import "../theme"
 //   readonly property string defaultTone   tone when `modules.<id>.tone` is unset ("a" if absent)
 //   property bool available                false hides the block (default true)
 //   property string monitorName            set by the bar to its connector
+//   readonly property string defaultAction "popout" when a click on the module opens its popout
+//   property color textColor               set by the bar: text colour that reads on the block's tone
 Item {
     id: root
 
@@ -22,6 +25,38 @@ Item {
         const own = loader.item ? loader.item.defaultTone : undefined;
         return own ? own : "a";
     }
+    // Colour that reads on this block's tone; the module takes it through `textColor` if it has one.
+    readonly property color textColor: Theme.toneText(root.tone)
+    // The module's capability: it only loads when "available" (FR-MENU-11).
+    readonly property string capability: Modules.capabilityState(root.moduleId)
+    readonly property bool missing: root.capability === "unavailable" || root.capability === "unknown"
+    onMissingChanged: {
+        if (root.missing)
+            Modules.reportUnavailable(root.moduleId);
+    }
+    Component.onCompleted: {
+        if (root.missing)
+            Modules.reportUnavailable(root.moduleId);
+    }
+
+    // The coloured body (the module's button), for anchoring a popout under it and for the tests.
+    readonly property Item button: body
+
+    // What a click does (FR-MENU-01): the configured action, else the module's own default.
+    readonly property var action: Modules.actionFor(root.moduleId, loader.item && loader.item.defaultAction ? loader.item.defaultAction : "")
+
+    // A click: an `exec` action runs through Modules (and Exec); a `popout` action opens or
+    // closes the module's popout under this block's body (FR-MENU-01, FR-MENU-04).
+    function activate(): void {
+        const action = root.action;
+        if (action === null)
+            return;
+        if (action.type === "exec")
+            Modules.runAction(root.moduleId, action);
+        else
+            PopoutController.toggle(root.moduleId, root.screenName, root.button);
+    }
+
     readonly property bool shown: loader.status === Loader.Ready && loader.item.available !== false
     readonly property bool first: root.prevTone === ""
 
@@ -56,6 +91,13 @@ Item {
         }
     }
 
+    Binding {
+        target: loader.item
+        property: "textColor"
+        value: root.textColor
+        when: loader.item !== null && loader.item.textColor !== undefined
+    }
+
     Rectangle {
         id: body
 
@@ -64,10 +106,16 @@ Item {
         height: root.height
         color: Theme.tone(root.tone)
 
+        TapHandler {
+            enabled: root.action !== null
+            onTapped: root.activate()
+        }
+
         Loader {
             id: loader
 
             anchors.fill: parent
+            active: root.capability === "available"
             source: Modules.sourceFor(root.moduleId)
             onLoaded: {
                 if (item.monitorName !== undefined)
