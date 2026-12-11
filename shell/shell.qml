@@ -18,6 +18,7 @@ ShellRoot {
 
     Ipc {}
     PowerIpc {}
+    PopoutIpc {}
     PopoutHost {}
 
     Variants {
