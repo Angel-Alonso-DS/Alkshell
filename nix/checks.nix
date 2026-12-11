@@ -251,6 +251,39 @@ let
         touch $out
       '';
 
+  # M0 stage 2: the real bars on a headless sway (as swayTests) and a private D-Bus with a
+  # dbusmock power-profiles-daemon (as dbusTests).
+  swayDbusTests =
+    name: script:
+    pkgs.runCommand "alkshell-${name}-tests"
+      {
+        nativeBuildInputs = with pkgs; [
+          bash
+          coreutils
+          findutils
+          gawk
+          gnugrep
+          gnused
+          jq
+          dbus
+          systemd # busctl
+          (python3.withPackages (ps: [
+            ps.python-dbusmock
+            ps.dbus-python
+          ]))
+        ];
+      }
+      ''
+        export QUICKSHELL=${pkgs.quickshell}/bin/quickshell
+        export SHELL_DIR=${shellSrc}/shell
+        export COMPOSITOR=sway
+        export SWAY=${pkgs.sway-unwrapped}/bin/sway
+        export GRIM=${pkgs.grim}/bin/grim
+        export FONTCONFIG_FILE=${testFonts}
+        bash ${testsSrc}/tests/${script}
+        touch $out
+      '';
+
   failed = builtins.filter (a: !(builtins.elemAt a 0)) moduleAssertions;
 in
 {
@@ -333,6 +366,10 @@ in
   # M0 stage 1: power adapter, `power` IPC target and the power part of `shell capabilities`
   # (private D-Bus with dbusmock, offscreen).
   m0-power = dbusTests "m0-power" "m0/run.sh";
+
+  # M0 stage 2: popouts, the power module and its popout, the `popout` IPC target and the
+  # per-module action (headless sway + private D-Bus with dbusmock).
+  m0-popouts = swayDbusTests "m0-popouts" "m0/popouts.sh";
 
   # Static checks over the QML tree.
   static = pkgs.runCommand "alkshell-static-check" { } ''
