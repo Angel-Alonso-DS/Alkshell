@@ -6,5 +6,12 @@ const MODULES = {
     workspaces: "WorkspacesModule.qml",
     time: "TimeModule.qml",
     date: "DateModule.qml",
-    battery: "BatteryModule.qml"
+    battery: "BatteryModule.qml",
+    power: "PowerModule.qml"
+};
+
+// Capability a module needs (id in core/Capabilities). A module whose capability is missing is
+// not loaded and leaves a warning (FR-MENU-11, FR-POL-03); the rest of the bar loads.
+const REQUIRES = {
+    power: "power"
 };

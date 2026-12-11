@@ -23,6 +23,8 @@ Singleton {
             toneA: "#0A131D",
             toneB: "#122131",
             toneC: "#1C2D3E",
+            toneAccent: "#68DDDD",
+            toneAccentText: "#0A131D",
             warning: "#E8B860",
             critical: "#E67373",
             charging: "#6EE7A8"
@@ -43,9 +45,14 @@ Singleton {
     readonly property real borderAlpha: 0.6
     readonly property real hoverForegroundAlpha: 0.75
 
-    // Block colour for a tone id ("a", "b", "c"); unknown ids fall back to "a".
+    // Block colour for a tone id ("a", "b", "c", "accent"); unknown ids fall back to "a".
     function tone(id: string): color {
-        return root.colors["tone" + id.toUpperCase()] || root.colors.toneA;
+        return root.colors["tone" + id.charAt(0).toUpperCase() + id.slice(1)] || root.colors.toneA;
+    }
+
+    // Text colour on a block of that tone: dark on the light accent, the usual foreground elsewhere.
+    function toneText(id: string): color {
+        return id === "accent" ? root.colors.toneAccentText : root.foreground;
     }
 
     // ---- Fixed geometry (px).
@@ -62,6 +69,7 @@ Singleton {
     readonly property bool fontBold: true
     // Larger sizes scale with the base size (design: 20 and 22 at 16).
     readonly property int activeWorkspaceSize: Math.round(root.fontSize * 20 / 16)
+    readonly property int logoSize: Math.round(root.fontSize * 20 / 16)
     readonly property int dividerSize: Math.round(root.fontSize * 22 / 16)
 
     // ---- Profile: bundled JSON (PROVISIONAL values pending user approval, except `transparency`), with the matching keys of `overrides` on top (FR-PROF-03).

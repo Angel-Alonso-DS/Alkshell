@@ -7,6 +7,7 @@ import "../theme"
 //   readonly property string defaultTone   tone when `modules.<id>.tone` is unset ("a" if absent)
 //   property bool available                false hides the block (default true)
 //   property string monitorName            set by the bar to its connector
+//   property color textColor               set by the bar: text colour that reads on the block's tone
 Item {
     id: root
 
@@ -22,6 +23,20 @@ Item {
         const own = loader.item ? loader.item.defaultTone : undefined;
         return own ? own : "a";
     }
+    // Colour that reads on this block's tone; the module takes it through `textColor` if it has one.
+    readonly property color textColor: Theme.toneText(root.tone)
+    // The module's capability: it only loads when "available" (FR-MENU-11).
+    readonly property string capability: Modules.capabilityState(root.moduleId)
+    readonly property bool missing: root.capability === "unavailable" || root.capability === "unknown"
+    onMissingChanged: {
+        if (root.missing)
+            Modules.reportUnavailable(root.moduleId);
+    }
+    Component.onCompleted: {
+        if (root.missing)
+            Modules.reportUnavailable(root.moduleId);
+    }
+
     readonly property bool shown: loader.status === Loader.Ready && loader.item.available !== false
     readonly property bool first: root.prevTone === ""
 
@@ -56,6 +71,13 @@ Item {
         }
     }
 
+    Binding {
+        target: loader.item
+        property: "textColor"
+        value: root.textColor
+        when: loader.item !== null && loader.item.textColor !== undefined
+    }
+
     Rectangle {
         id: body
 
@@ -68,6 +90,7 @@ Item {
             id: loader
 
             anchors.fill: parent
+            active: root.capability === "available"
             source: Modules.sourceFor(root.moduleId)
             onLoaded: {
                 if (item.monitorName !== undefined)

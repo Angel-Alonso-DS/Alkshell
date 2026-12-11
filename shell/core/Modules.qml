@@ -21,9 +21,16 @@ Singleton {
     property var failed: []
     // Ids found in a list but missing from the registry (discarded): structured warnings.
     property var unknown: []
+    // Ids not loaded because the capability they need is missing: [{ id, capability }].
+    property var unavailable: []
 
     // Warnings and errors in the same shape as Config.issues.
-    readonly property var problems: root.unknown.concat(root.failed.map(f => ({
+    readonly property var problems: root.unknown.concat(root.unavailable.map(u => ({
+                level: "warn",
+                code: "capability-missing",
+                module: u.id,
+                message: "module " + u.id + " not loaded: the \"" + u.capability + "\" capability is not available"
+            })), root.failed.map(f => ({
                 level: "error",
                 code: "load-failed",
                 module: f.id,
@@ -68,6 +75,19 @@ Singleton {
         Log.info("modules", "enabled: " + JSON.stringify(enabled));
     }
 
+    // Capability a module needs ("" when it needs none), from the registry.
+    function requirement(id: string): string {
+        const requires = Registry.REQUIRES;
+        return requires && Object.prototype.hasOwnProperty.call(requires, id) ? requires[id] : "";
+    }
+
+    // "available" when the module can load, "pending" while its adapter is still finding out,
+    // "unavailable" (or "unknown": no adapter registered it) when it cannot.
+    function capabilityState(id: string): string {
+        const capability = root.requirement(id);
+        return capability === "" ? "available" : Capabilities.state(capability);
+    }
+
     // Source URL of a registered module.
     function sourceFor(id: string): url {
         return Quickshell.shellPath("modules/" + Registry.MODULES[id]);
@@ -80,6 +100,15 @@ Singleton {
             return;
         root.loaded = root.loaded.concat([id]);
         Log.info("module:" + id, "loaded");
+    }
+
+    // A module that needs a capability the system lacks is not loaded: one warning per id.
+    function reportUnavailable(id: string): void {
+        if (root.unavailable.some(u => u.id === id))
+            return;
+        const capability = root.requirement(id);
+        root.unavailable = root.unavailable.concat([{ id: id, capability: capability }]);
+        Log.warn("module:" + id, "not loaded: the \"" + capability + "\" capability is not available");
     }
 
     function reportFailed(id: string, error: string): void {

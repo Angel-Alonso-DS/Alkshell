@@ -19,6 +19,8 @@ Singleton {
     // ppd answered the initial query. False until then and for good (until the shell restarts)
     // when it did not.
     property bool available: false
+    // The initial query finished (whether or not ppd answered): `available` is final.
+    property bool settled: false
     // The values below are final: Quickshell's values agree with the query or with the first
     // change after it.
     property bool ready: false
@@ -41,7 +43,7 @@ Singleton {
                     available: root.available,
                     ready: root.ready,
                     policies: root.policies
-                }));
+                }), () => root.settled);
         Exec.run(["busctl", "--system", "--json=short", "get-property", root._dest, root._path, root._dest, "ActiveProfile", "Profiles"], root._onQuery);
     }
 
@@ -71,15 +73,19 @@ Singleton {
     }
 
     function _onQuery(result: var): void {
+        // `settled` goes last, once `available` has its final value, so that nobody sees the
+        // intermediate state (settled but not yet available).
         const parsed = result.started && result.exitCode === 0 ? List.parseQuery(result.stdout) : null;
         if (parsed === null || !parsed.ok) {
             const reason = !result.started ? "busctl could not be started" : result.exitCode !== 0 ? "busctl exited with code " + result.exitCode + (result.stderr.trim() ? ": " + result.stderr.trim() : "") : parsed.error;
             Log.warn("adapter:power", "power-profiles-daemon is not available (" + reason + "); the power policy stays off until the shell restarts: systemctl --user restart alkshell");
+            root.settled = true;
             return;
         }
         const policy = List.profileToPolicy(parsed.active);
         if (policy === null) {
             Log.warn("adapter:power", "power-profiles-daemon reports the unknown profile \"" + parsed.active + "\"; the power policy stays off");
+            root.settled = true;
             return;
         }
         root._queriedProfile = policy;
@@ -87,6 +93,7 @@ Singleton {
         // Quickshell's PowerProfiles is first touched here, once ppd is known to run, so its own
         // connection attempt finds the service.
         root.available = true;
+        root.settled = true;
         Log.info("adapter:power", "power-profiles-daemon answered: " + policy + ", performance " + (root._queriedPerformance ? "available" : "absent"));
         root._evaluate();
         if (!root.ready)
