@@ -8,6 +8,7 @@ Item {
     id: root
 
     readonly property string defaultTone: "b"
+    readonly property string defaultAction: "popout"
     // Set by the bar: colour that reads on this block's tone.
     property color textColor: Theme.foreground
 
