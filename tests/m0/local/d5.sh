@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# M0 stage 4, D5 / NFR-PERF-01 (M) — run it yourself, once per monitor setup.
+#
+#   d5.sh [runs]        (default 3)
+#
+# Compares the RSS (threshold: shell <= 1.5 x Waybar) and, without threshold, the Pss of the alkshell unit's
+# process with those of Waybar in the same session. Condition: idle, no popout open, WAIT s (default 60)
+# after the script starts (so run it a while after the shell and Waybar started), runs spaced GAP s (10).
+# Both must be running. The shell's configuration is the one in use: say whether it is the default
+# (equivalent to FR-BAR-02); the script prints `shell.status` so it can be checked. Output: $OUT/d5-<n>mon.txt
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+# shellcheck source=lib.sh
+. "$HERE/lib.sh"
+RUNS=${1:-3}; WAIT=${WAIT:-60}; GAP=${GAP:-10}
+NMON=$(monitors | wc -l)
+F=$OUT/d5-${NMON}mon.txt
+SPID=$(systemctl --user show alkshell -p MainPID --value)
+WPID=$(pgrep -xo waybar)
+[ "$SPID" != 0 ] && [ -n "$WPID" ] || { echo "the alkshell unit and waybar must both be running (shell $SPID, waybar ${WPID:-none})" >&2; exit 2; }
+ipc popout close >/dev/null 2>&1
+rss() { awk '/^VmRSS:/ { print $2 }' "/proc/$1/status"; }
+pss() { awk '/^Pss:/ { print $2 }' "/proc/$1/smaps_rollup"; }
+med() { sort -n | awk '{ v[NR] = $1 } END { print v[int((NR + 1) / 2)] }'; }
+{
+    echo "host $(hostname), monitors: $NMON ($(monitors | cut -d' ' -f1 | tr '\n' ' '))"
+    echo "shell pid $SPID: $(tr '\0' ' ' </proc/"$SPID"/cmdline | cut -c1-120)"; echo "waybar pid $WPID"
+    echo "shell.status: $(ipc shell status | jq -c '{profile, config, modules, failedModules, bars}')"
+    echo "waiting $WAIT s before measuring"
+} | tee "$F"
+sleep "$WAIT"
+SR=() SP=() WR=() WP=()
+for i in $(seq 1 "$RUNS"); do
+    SR+=("$(rss "$SPID")"); SP+=("$(pss "$SPID")"); WR+=("$(rss "$WPID")"); WP+=("$(pss "$WPID")")
+    echo "run $i: shell RSS ${SR[-1]} kB, Pss ${SP[-1]} kB | waybar RSS ${WR[-1]} kB, Pss ${WP[-1]} kB" | tee -a "$F"
+    [ "$i" -lt "$RUNS" ] && sleep "$GAP"
+done
+msr=$(printf '%s\n' "${SR[@]}" | med); msp=$(printf '%s\n' "${SP[@]}" | med)
+mwr=$(printf '%s\n' "${WR[@]}" | med); mwp=$(printf '%s\n' "${WP[@]}" | med)
+ratio=$(python3 -I -c "print(f'{$msr/$mwr:.2f}')"); pratio=$(python3 -I -c "print(f'{$msp/$mwp:.2f}')")
+{
+    echo "median of $RUNS: shell RSS $msr kB, Pss $msp kB | waybar RSS $mwr kB, Pss $mwp kB"
+    echo "RSS ratio shell/waybar: $ratio (threshold 1.50) -> $(python3 -I -c "print('PASS' if $msr <= 1.5*$mwr else 'FAIL')")"
+    echo "Pss ratio shell/waybar: $pratio (no threshold)"
+} | tee -a "$F"
