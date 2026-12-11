@@ -9,7 +9,8 @@ import "../core"
 // Window focus around popouts, normalized (NFR-MNT-02: the UI never touches Quickshell.Hyprland
 // or runs commands). Two optional compositor capabilities, both detected by use and never by the
 // compositor's name (FR-COMP-10): the Hyprland focus grab (FocusGrab.qml) and the toplevel list
-// (ToplevelManager). Without either, a popout still opens (FR-MENU-02, FR-MENU-05, FR-MENU-06).
+// (ToplevelManager). Without either, a popout still opens (FR-MENU-02, FR-MENU-05, FR-MENU-06);
+// PopoutController warns, at every opening, when the grab is not active 300 ms later.
 Singleton {
     id: root
 
@@ -24,11 +25,10 @@ Singleton {
     // Connector of the focused monitor, or "" when the compositor does not say.
     readonly property string activeMonitor: root.hyprland && Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : ""
 
-    // A focus grab became active at least once (set by FocusGrab).
-    property bool grabSeen: false
-    // The grab of the popout that is open right now is active.
+    // The grab of the popout that is open right now: asked for (once its window drew a frame) and
+    // actually active (set by FocusGrab). Never inferred from an earlier popout.
+    property bool grabRequested: false
     property bool grabbed: false
-    property bool _grabNoted: false
 
     // The window that was active when the popout opened (a Toplevel, or null).
     property var _saved: null
@@ -41,7 +41,7 @@ Singleton {
         Log.info("focus", "toplevel manager initialized (" + count + " windows known so far)");
         Capabilities.register("focus", () => ({
                     available: true,
-                    grab: root.grabSeen,
+                    grabActive: root.grabbed,
                     toplevels: ToplevelManager.toplevels.values.length,
                     activeWindow: ToplevelManager.activeToplevel !== null
                 }));
@@ -51,6 +51,7 @@ Singleton {
     function opened(first: bool): void {
         restoreTimer.stop();
         root.grabbed = false;
+        root.grabRequested = false;
         if (!first)
             return;
         root._saved = ToplevelManager.activeToplevel;
@@ -63,11 +64,8 @@ Singleton {
     // A popout closed. `reason` "grab-cleared" restores the saved window if the focus ended up
     // on nothing (FR-MENU-05); every other reason leaves the focus alone.
     function closed(reason: string): void {
-        if (!root.grabSeen && !root._grabNoted) {
-            root._grabNoted = true;
-            Log.info("focus", "no focus grab was active while the popout was open: the compositor lacks it (hyprland_focus_grab_v1); the popout got no keyboard focus and no click-outside close");
-        }
         root.grabbed = false;
+        root.grabRequested = false;
         if (reason === "grab-cleared")
             restoreTimer.restart();
         else if (reason !== "replaced")

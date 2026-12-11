@@ -16,7 +16,9 @@ ShellRoot {
     // Set once the core is up, so the bars start last.
     property bool coreReady: false
 
-    Ipc {}
+    Ipc {
+        popout: PopoutController.status
+    }
     PowerIpc {}
     PopoutIpc {}
     PopoutHost {}
