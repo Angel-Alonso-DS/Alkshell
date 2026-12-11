@@ -142,8 +142,8 @@ stop
 echo "FR-SEC-07: the IPC exposes only named, read-only actions"
 start sec config-valid.json - || exit 1
 SHOW=$(XDG_RUNTIME_DIR=$RUNTIME "$QUICKSHELL" ipc --pid "$PID" show)
-expect "ipc show lists only the named catalogue: targets power, profile and shell" \
-    test "$(sort <<<"$SHOW")" = "$(printf '  function capabilities(): string\n  function errors(): string\n  function get(): string\n  function get(): string\n  function list(): string\n  function list(): string\n  function set(id: string): string\n  function set(policy: string): string\n  function status(): string\ntarget power\ntarget profile\ntarget shell')"
+expect "ipc show lists only the named catalogue: targets popout, power, profile and shell" \
+    test "$(sort <<<"$SHOW")" = "$(printf '  function capabilities(): string\n  function close(): string\n  function errors(): string\n  function get(): string\n  function get(): string\n  function list(): string\n  function list(): string\n  function open(id: string, monitor: string): string\n  function set(id: string): string\n  function set(policy: string): string\n  function status(): string\n  function toggle(id: string, monitor: string): string\ntarget popout\ntarget power\ntarget profile\ntarget shell')"
 out=$(ipc shell status "x; touch $W/pwned" 2>&1)
 expect "an argument is data: extra argument rejected, nothing executed" test ! -e "$W/pwned"
 out=$(ipc shell exec "touch $W/pwned2" 2>&1)
