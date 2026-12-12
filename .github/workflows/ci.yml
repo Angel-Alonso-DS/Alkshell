@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: flake check (${{ matrix.host }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Revisions are config-of-nixos 2de2864 (desktop and laptop). Update by hand.
+          - host: flake
+            override: ""
+          - host: desktop
+            override: ee48b147c18c7de1e6ec97dc74792be42724bed1
+          - host: laptop
+            override: f3a73bcf5d1c5b75a66cf35a48957e30d41d647a
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+      - name: nix flake check
+        env:
+          NIXPKGS_REV: ${{ matrix.override }}
+        run: |
+          if [ -n "$NIXPKGS_REV" ]; then
+            nix flake check -L --override-input nixpkgs "github:NixOS/nixpkgs/$NIXPKGS_REV"
+          else
+            nix flake check -L
+          fi
