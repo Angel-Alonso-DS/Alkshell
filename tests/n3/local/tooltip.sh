@@ -2,6 +2,8 @@
 # N3 stage 0, FR-BAR-11 pre-verification — run it yourself in the Hyprland session, once per machine.
 #
 #   tooltip.sh [cycles]        (default 300 cycles for the memory part)
+#   MEM_ONLY=1 tooltip.sh 1000   only part d) (memory), e.g. to see whether the series levels off
+#   MEM_ONLY=1 MEM_BLOCK=date tooltip.sh 1000   the same cursor movement over `date` (no tooltip): the control
 #
 # DO NOT USE THE MACHINE while it runs (~6 min with 300 cycles): it moves the cursor and activates a
 # popout. It restores the cursor, the workspace and the active window at the end. No sudo, no config change;
@@ -89,16 +91,32 @@ focus_sentinel A
 A0=$(active_addr)
 away; sleepms 600; shot "$MON" "$OUT/base.ppm"; mark
 
+if [ -z "${MEM_ONLY:-}" ]; then
 echo "a) hover"
-hover "$TX" "$HY" "hover time"; t0=$(nowms)
-sleepms 250; d250=$(diff_now)
-[ "$d250" -lt "$THRESH" ] && ok "250 ms after entering: no tooltip on the screen (diff $d250 px)" || bad "tooltip already on the screen at 250 ms (diff $d250 px)"
+# The clock starts BEFORE the cursor moves (the first version took t0 after hover(), which spends ~180 ms
+# on its cursorpos check and trace: its "250 ms" screenshot really landed at ~470 ms, after the 400 ms delay).
+t0=$(nowms); W0=$(date +%s.%N)
+hover_fast "$TX" "$HY"
+while [ $(( $(nowms) - t0 )) -lt 150 ]; do :; done
+shot "$MON" "$OUT/now.ppm"; E1=$(( $(nowms) - t0 ))   # the capture takes ~40 ms: it ends before 400 ms if E1 is below ~350
+d250=$(region_diff "$OUT/base.ppm" "$OUT/now.ppm" "$RX0" "$RX1" "$RY0" "$RY1")
+trace "a) hover time: first capture finished $E1 ms after the cursor move (diff $d250 px); cursorpos $(hyprctl cursorpos | tr -d ' ') (asked $TX,$HY)"
+if [ "$E1" -ge 380 ]; then info "the first capture ended $E1 ms after the move (>= 380): too late to judge the delay; see the log delay below"
+elif [ "$d250" -lt "$THRESH" ]; then ok "a) ${E1} ms after the move: no tooltip on the screen (diff $d250 px)"
+else bad "a) tooltip on the screen ${E1} ms after the move (diff $d250 px)"; fi
 T=""
 for _ in $(seq 1 60); do
     d=$(diff_now)
     [ "$d" -ge "$THRESH" ] && { T=$(( $(nowms) - t0 )); break; }
 done
-[ -n "$T" ] && ok "tooltip on the screen $T ms after entering (400 ms delay + grim latency; diff $d px)" || bad "the tooltip never appeared on the screen (last diff $d px)"
+[ -n "$T" ] && ok "tooltip on the screen $T ms after the move (400 ms delay + grim latency; diff $d px)" || bad "the tooltip never appeared on the screen (last diff $d px)"
+# The component's own delay, from the journal: the [tooltip] shown line against the wall clock taken before the move.
+WS=$(journalctl --user -u alkshell --after-cursor "$CURSOR" -o short-unix --no-pager 2>/dev/null | grep -m1 '\[tooltip\] shown' | awk '{print $1}')
+if [ -n "$WS" ]; then
+    DL=$(python3 -I -c "print(round(($WS - $W0) * 1000))")
+    trace "a) [tooltip] shown in the journal $DL ms after the move"
+    [ "$DL" -ge 380 ] && [ "$DL" -le 700 ] && ok "log: [tooltip] shown $DL ms after the cursor move (400 ms delay; 380-700 accepted)" || bad "log: [tooltip] shown $DL ms after the cursor move (expected 380-700)"
+else bad "no [tooltip] shown line with a timestamp in the journal"; fi
 cp "$OUT/now.ppm" "$OUT/tooltip-visible.ppm"
 [ "$(shown_count)" -ge 1 ] && ok "log: [tooltip] shown" || bad "no [tooltip] shown line in the log"
 A1=$(active_addr)
@@ -157,19 +175,23 @@ c_case hover-time "$TX"
 info "c) active window after each IPC close: ${C_ACTIVE[*]}"
 [ "$(printf '%s\n' "${C_ACTIVE[@]}" | grep -E '^(control|hover-date|hover-time):' | cut -d: -f2 | sort -u | wc -l)" -eq 1 ] && ok "c) the active window after the close is the same without hover, over date and over time" || bad "c) the active window after the close differs between the cases (${C_ACTIVE[*]})"
 
+fi   # MEM_ONLY
+
 echo "d) memory"
 away; sleepms 1500; mark
 echo "idle $(rss) $(pss)" >"$OUT/mem-summary.txt"
 info "idle: RSS $(rss) kB, Pss $(pss) kB"
-F=$OUT/tooltip-series.txt; : >"$F"
+MEMX=$TX; [ "${MEM_BLOCK:-time}" = date ] && MEMX=$DX   # control: the same movement where there is no tooltip
+F=$OUT/tooltip-series${MEM_BLOCK:+-$MEM_BLOCK}.txt; : >"$F"
 for n in $(seq 1 "$CYCLES"); do
-    hover_fast "$TX" "$HY"; sleepms 560; hover_fast "$TX" "$AWAY_Y"; sleepms 200
+    hover_fast "$MEMX" "$HY"; sleepms 560; hover_fast "$MEMX" "$AWAY_Y"; sleepms 200
     echo "$n $(pss) $(rss)" >>"$F"
     [ "$n" -eq 1 ] && { info "after 1 appearance: RSS $(rss) kB, Pss $(pss) kB"; echo "after1 $(rss) $(pss)" >>"$OUT/mem-summary.txt"; }
 done
 sleepms 500
 N=$(shown_count)
-[ "$N" -eq "$CYCLES" ] && ok "log: $N [tooltip] shown lines for $CYCLES cycles" || bad "log: $N [tooltip] shown lines for $CYCLES cycles (some hovers did not show it)"
+if [ "$MEMX" = "$DX" ]; then info "control over date: $N [tooltip] shown lines (expected 0)"
+elif [ "$N" -eq "$CYCLES" ]; then ok "log: $N [tooltip] shown lines for $CYCLES cycles"; else bad "log: $N [tooltip] shown lines for $CYCLES cycles (some hovers did not show it)"; fi
 python3 -I - "$F" "$CYCLES" <<'PY'
 import sys, statistics
 rows = [tuple(map(int, l.split())) for l in open(sys.argv[1])]
@@ -181,6 +203,13 @@ for name, i in (("Pss", 1), ("RSS", 2)):
     e, l = statistics.median_low(col(i, 141, 150)), statistics.median_low(col(i, n - 9, n))
     v = [r[i] for r in rows if r[0] >= 141]
     print(f"  INFO {name}: median 141-150 {e} kB, median {n-9}-{n} {l} kB, diff {l - e} kB; range from 141: {min(v)}-{max(v)} kB")
+    # Shape of the series: median per block of 50 cycles and least-squares slope over the second half.
+    blocks = [(a, min(a + 49, n)) for a in range(1, n + 1, 50)]
+    print(f"  INFO {name} per 50 cycles: " + " ".join(f"{a}-{b}:{statistics.median_low(col(i, a, b))}" for a, b in blocks))
+    h = [r for r in rows if r[0] > n // 2]
+    mx = sum(r[0] for r in h) / len(h); my = sum(r[i] for r in h) / len(h)
+    sl = sum((r[0] - mx) * (r[i] - my) for r in h) / sum((r[0] - mx) ** 2 for r in h)
+    print(f"  INFO {name}: slope over cycles {n // 2 + 1}-{n}: {sl:.2f} kB/cycle")
 PY
 echo "idle/after1 in $OUT/mem-summary.txt; series in $F"
 probs=$(log_problems); [ -z "$probs" ] && ok "no warnings or errors in the log since the last mark" || bad "log has problems" "$(echo "$probs" | head -5)"
