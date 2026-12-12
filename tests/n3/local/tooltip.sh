@@ -13,7 +13,9 @@
 #
 #   a) appears after ~400 ms of hover (not at 250 ms, yes by 1000 ms) and disappears on leaving
 #   b) the active window (Hyprland) is the same before, during and after
-#   c) with the power popout open the grab holds (the popout stays open, nothing closes it)
+#   c) with the power popout open the grab holds while the pointer is over the bar: three cases (no hover,
+#      hover on `date` = no tooltip, hover on `time` = tooltip) read the shell's own grab status, the popout's
+#      pixels and the log; and what is active after the close is compared between them
 #   d) RSS and Pss of the shell: idle, after 1 appearance, after N; median of the last 10 vs cycles 141-150
 #      (the FR-MENU-09 method). No pass/fail on memory: the threshold is proposed from both machines' data.
 HERE_N3=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -22,7 +24,7 @@ OUT=${OUT:-/tmp/alkshell-n3-local-$(hostname)}
 . "$HERE_N3/../../m0/local/lib.sh"
 CYCLES=${1:-300}
 MON=${MON:-$(monitors | head -1 | cut -d' ' -f1)}
-read -r _ MX MY _ _ SC _ <<<"$(monitors | awk -v n="$MON" '$1 == n')"
+read -r _ MX MY MW MH SC _ <<<"$(monitors | awk -v n="$MON" '$1 == n')"
 preflight || { summary; exit 1; }
 PID=$(systemctl --user show alkshell -p MainPID --value)
 pss() { awk '/^Pss:/ { print $2 }' "/proc/$PID/smaps_rollup"; }
@@ -31,20 +33,56 @@ shown_count() { logs | grep -c '\[tooltip\] shown'; }
 hidden_count() { logs | grep -c '\[tooltip\] hidden'; }
 active_addr() { hyprctl activewindow -j | jq -r '.address // "none"'; }
 
-TX=$(module_x time "$MON") || { echo "could not find the time block on $MON (is the bar visible?)"; exit 1; }
+TRACE=$OUT/trace.txt; : >"$TRACE"
+trace() { echo "$*" >>"$TRACE"; }
+trace "monitors: $(hyprctl monitors -j | jq -c '.[] | {name, x, y, width, height, scale, transform, focused}')"
+trace "script monitor $MON: x=$MX y=$MY logical ${MW}x${MH} scale $SC"
 HY=$((MY + 21))        # inside the bar, vertically centred
 AWAY_Y=$((MY + 420))   # well below the bar
+
+# Logical x (global) of the block painted in colour $2 whose centre is nearest to the monitor's centre
+# ($1 only labels the trace). `module_x` of the M0 lib takes the LONGEST run of the colour, which on the laptop
+# is the battery block (same tone as `time`): it hovered on the battery at x=1861 and the region fell outside
+# the 1920 px screen. All runs go to the trace.
+block_x() {
+    shot "$MON" "$OUT/bar.ppm"
+    python3 -I "$SHOTPY" runs "$OUT/bar.ppm" "$(python3 -I -c "print(int(10*$SC))")" "$2" 3 | python3 -I -c "
+import json, sys
+runs = [r for r in json.load(sys.stdin) if r[1] - r[0] >= 30]
+centre = $MW * $SC / 2
+print('runs of $1 ($2), screenshot px:', runs, file=sys.stderr)
+if not runs: sys.exit(1)
+r = min(runs, key=lambda r: abs((r[0] + r[1]) / 2 - centre))
+print(round($MX + (r[0] + r[1]) / 2 / $SC))" 2>>"$TRACE"
+}
+TX=$(block_x time 1C2D3E) || { echo "could not find the time block on $MON (is the bar visible?)"; exit 1; }
+DX=$(block_x date 122131) || { echo "could not find the date block on $MON"; exit 1; }
+trace "time block centre x=$TX, date block centre x=$DX"
+SHOT_W=$(python3 -I -c "
+d = open('$OUT/bar.ppm', 'rb').read(); print(d.split(None, 4)[1].decode())")
 # Region (screenshot pixels) under the bar over the time block, where the tooltip appears.
 RX0=$(python3 -I -c "print(max(0, round(($TX - $MX - 120) * $SC)))")
 RX1=$(python3 -I -c "print(round(($TX - $MX + 120) * $SC))")
 RY0=$(python3 -I -c "print(round(46 * $SC))")
 RY1=$(python3 -I -c "print(round(100 * $SC))")
-hover() { hyprctl dispatch "hl.dsp.cursor.move({ x = $1, y = $2 })" >/dev/null; wlrctl pointer move 1 0; wlrctl pointer move -1 0; }
-away() { hover "$TX" "$AWAY_Y"; }
+[ "$RX1" -lt "$SHOT_W" ] && [ "$TX" -gt $((MX + MW / 4)) ] && [ "$TX" -lt $((MX + 3 * MW / 4)) ] || { echo "the time block (x=$TX) is not in the middle half of $MON (${SHOT_W} px wide): see $TRACE"; exit 1; }
+
+# Moves the cursor and checks where it ended up (hyprctl cursorpos), tracing both.
+hover() { # x y label
+    hyprctl dispatch "hl.dsp.cursor.move({ x = $1, y = $2 })" >/dev/null; wlrctl pointer move 1 0; wlrctl pointer move -1 0
+    sleepms 80
+    local got; got=$(hyprctl cursorpos | tr -d ' ')
+    trace "$3: asked $1,$2 -> cursor $got"
+    python3 -I -c "
+import sys
+x, y = map(int, '$got'.split(',')); sys.exit(0 if abs(x - $1) <= 3 and abs(y - $2) <= 3 else 1)" || info "$3: the cursor is at $got, not at $1,$2 (FR-MENU-07 warps?)"
+}
+hover_fast() { hyprctl dispatch "hl.dsp.cursor.move({ x = $1, y = $2 })" >/dev/null; wlrctl pointer move 1 0; wlrctl pointer move -1 0; }
+away() { hover "$TX" "$AWAY_Y" away; }
 diff_now() { shot "$MON" "$OUT/now.ppm"; region_diff "$OUT/base.ppm" "$OUT/now.ppm" "$RX0" "$RX1" "$RY0" "$RY1"; }
 THRESH=300   # differing pixels that count as "a tooltip is on the screen"
 
-echo "monitor $MON, scale $SC, time block at x=$TX, region px x $RX0-$RX1 y $RY0-$RY1, shell pid $PID"
+echo "monitor $MON, scale $SC, time block at x=$TX (date x=$DX), region px x $RX0-$RX1 y $RY0-$RY1 of ${SHOT_W} px, shell pid $PID"
 enter_empty_ws
 sentinel A && place A $((MX + 60)) $((MY + 120)) 400 300 || { echo "sentinel did not start"; exit 1; }
 focus_sentinel A
@@ -52,7 +90,7 @@ A0=$(active_addr)
 away; sleepms 600; shot "$MON" "$OUT/base.ppm"; mark
 
 echo "a) hover"
-hover "$TX" "$HY"; t0=$(nowms)
+hover "$TX" "$HY" "hover time"; t0=$(nowms)
 sleepms 250; d250=$(diff_now)
 [ "$d250" -lt "$THRESH" ] && ok "250 ms after entering: no tooltip on the screen (diff $d250 px)" || bad "tooltip already on the screen at 250 ms (diff $d250 px)"
 T=""
@@ -71,22 +109,53 @@ d=$(diff_now)
 [ "$(hidden_count)" -ge 1 ] && ok "log: [tooltip] hidden" || bad "no [tooltip] hidden line in the log"
 A2=$(active_addr)
 [ "$A2" = "$A0" ] && ok "b) active window unchanged after it disappears" || bad "b) active window changed: $A0 -> $A2"
-# Keyboard focus: a key typed now must reach the sentinel's terminal, i.e. the focused client is still A.
 hyprctl -j clients | jq -e --arg a "$A0" '.[] | select(.address == $a) | .focusHistoryID == 0' >/dev/null && ok "b) the sentinel is still first in the focus history" || bad "b) the sentinel is not first in the focus history"
 
-echo "c) tooltip hover with the power popout open"
-ipc popout open power "$MON" >/dev/null; wait_open || bad "c) the power popout did not open"
-mark
-hover "$TX" "$HY"; sleepms 1200
-d=$(diff_now); info "tooltip pixels with the popout open: $d (informational: under a grab the pointer may not reach the bar)"
-sleepms 300
-[ "$(open_state)" = open ] && ok "c) the popout is still open after 1.5 s of hover over the time block" || bad "c) the popout closed during the hover"
-log_has '\[popout\] close id=' && bad "c) a [popout] close line appeared during the hover" || ok "c) no close line in the log"
-shot "$MON" "$OUT/popout-open-hover.ppm"
-away; sleepms 300
-ipc popout close >/dev/null; wait_closed
-A3=$(active_addr)
-info "active window after the popout closed: $A3 (the popout restores the focus itself; expected $A0)"
+echo "c) the popout's grab with the pointer over the bar"
+# Three cases with the same steps: no hover (control), hover on `date` (no tooltip) and hover on `time` (tooltip).
+# Signals: shell status popout.grab (requested/active), the popout's pixels on the screen (against base.ppm),
+# the log since BEFORE the opening (the mark of the first version came after the open line, so open_state
+# always said "closed": that was the false failure). The popout closes by IPC at the end of each case, so the
+# only close line expected is reason=ipc.
+C_ACTIVE=()
+c_case() { # label x (empty: no hover) [rest_x rest_y: where the cursor rests before opening and during the close]
+    local label=$1 x=$2 grab geo gx gy gw gh px
+    focus_sentinel A; hover "${3:-$TX}" "${4:-$AWAY_Y}" "c) $label rest"; sleepms 300
+    mark
+    ipc popout open power "$MON" >/dev/null; wait_open || { bad "c) $label: the power popout did not open"; return; }
+    sleepms 300
+    geo=$(logs | sed -n 's/.*geometry id=power .*popout=\([0-9.]*\),\([0-9.]*\),\([0-9.]*\),\([0-9.]*\)$/\1 \2 \3 \4/p' | tail -1)
+    read -r gx gy gw gh <<<"$geo"
+    [ -n "$x" ] && hover "$x" "$HY" "c) $label"
+    sleepms 1500
+    grab=$(ipc shell status | jq -c '.popout.grab // "none"')
+    [ "$grab" = '{"requested":true,"active":true}' ] && ok "c) $label: the grab is requested and active after 1.5 s ($grab)" || bad "c) $label: grab is $grab"
+    [ "$(open_state)" = open ] && ok "c) $label: the log says the popout is still open" || bad "c) $label: the log says it closed" "$(logs | grep '\[popout\]' | tail -3)"
+    log_has '\[popout\] close id=' && bad "c) $label: a close line appeared before the IPC close" "$(logs | grep 'close id=' | tail -2)" || ok "c) $label: no close line before the IPC close"
+    shot "$MON" "$OUT/c-$label.ppm"
+    px=$(python3 -I -c "
+x0 = max(0, round(($gx - $MX) * $SC)); print(x0, round(($gx - $MX + $gw) * $SC) - 1, round(($gy - $MY) * $SC), round(($gy - $MY + $gh) * $SC) - 1)")
+    # shellcheck disable=SC2086
+    d=$(region_diff "$OUT/base.ppm" "$OUT/c-$label.ppm" $px)
+    [ "$d" -gt 5000 ] && ok "c) $label: the popout is drawn on the screen ($d px differ from the baseline, region $px)" || bad "c) $label: the popout is not on the screen ($d px, region $px)"
+    d=$(region_diff "$OUT/base.ppm" "$OUT/c-$label.ppm" "$RX0" "$RX1" "$RY0" "$RY1")
+    info "c) $label: pixels differing in the tooltip region (it overlaps the popout when both are drawn): $d"
+    log_has '\[tooltip\] shown' && info "c) $label: the tooltip was shown under the grab" || info "c) $label: no tooltip under the grab"
+    [ -n "$x" ] && hover "${3:-$TX}" "${4:-$AWAY_Y}" "c) $label back to rest"
+    ipc popout close >/dev/null; wait_closed; sleepms 600
+    C_ACTIVE+=("$label:$(active_addr)")
+    info "c) $label: after the IPC close the active window is $(active_class) (sentinel was $A0), cursor $(hyprctl cursorpos | tr -d ' ')"
+    log_has '\[popout\] close id=power .*reason=ipc' && ok "c) $label: closed with reason=ipc (the one close line)" || bad "c) $label: no reason=ipc close line"
+}
+c_case control ""
+# Same control with the cursor resting ON the sentinel: if the window stays active here but not in the first
+# control, what is active after an IPC close is decided by what is under the cursor (nothing, on the empty
+# desktop), not by the popout or the tooltip.
+c_case control-on-window "" $((MX + 200)) $((MY + 250))
+c_case hover-date "$DX"
+c_case hover-time "$TX"
+info "c) active window after each IPC close: ${C_ACTIVE[*]}"
+[ "$(printf '%s\n' "${C_ACTIVE[@]}" | grep -E '^(control|hover-date|hover-time):' | cut -d: -f2 | sort -u | wc -l)" -eq 1 ] && ok "c) the active window after the close is the same without hover, over date and over time" || bad "c) the active window after the close differs between the cases (${C_ACTIVE[*]})"
 
 echo "d) memory"
 away; sleepms 1500; mark
@@ -94,7 +163,7 @@ echo "idle $(rss) $(pss)" >"$OUT/mem-summary.txt"
 info "idle: RSS $(rss) kB, Pss $(pss) kB"
 F=$OUT/tooltip-series.txt; : >"$F"
 for n in $(seq 1 "$CYCLES"); do
-    hover "$TX" "$HY"; sleepms 560; away; sleepms 200
+    hover_fast "$TX" "$HY"; sleepms 560; hover_fast "$TX" "$AWAY_Y"; sleepms 200
     echo "$n $(pss) $(rss)" >>"$F"
     [ "$n" -eq 1 ] && { info "after 1 appearance: RSS $(rss) kB, Pss $(pss) kB"; echo "after1 $(rss) $(pss)" >>"$OUT/mem-summary.txt"; }
 done
