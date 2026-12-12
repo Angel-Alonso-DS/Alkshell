@@ -88,6 +88,9 @@ tests/, docs/
 ## Supuestos sin verificar (no depender de ellos sin plan B)
 
 Abiertos: S1 (solo el recurso a hicolor; el aviso de tema inexistente está verificado) · S2 escala 1,5.
+Abiertos de N3:
+- Tooltip sobre `PopupWindow` sin grab: hover, foco y memoria en Hyprland (se verifica en la etapa 0).
+- Pruebas de sway headless y dbusmock en ubuntu-latest (CI).
 
 Verificados: S3, S4, S5, S6, S7 (FR-MENU-17/06 y D5 en M0), S8, S9 y S10.
 
@@ -139,6 +142,21 @@ Patrón de IPC: el target vive en la capa que posee lo que maneja (`PowerIpc` en
 - FR-MENU-09 (criterio final): tras 300 ciclos de apertura y cierre, la mediana de la Pss de los ciclos 291–300 supera en menos de 512 kB a la de los ciclos 141–150, y el registro de la shell no tiene avisos. (El calendario sigue calentando hasta cerca del ciclo 150; por eso la ventana de referencia es 141–150.)
 - Calendario (popout `date`): solo vista de mes (sin vista de año); semana desde el lunes; nombres de meses y días en inglés, fijos (no dependen del locale); la página se fija al abrir el popout (un cambio de día mueve «hoy», no la página); izquierda y derecha cambian de mes, Enter vuelve al mes actual, Escape cierra.
 
+## Decisiones de N3 (aprobadas el 2026-12-11)
+
+Reglas y criterios: especificación rev 292 (FR-BAR-04 detalle de N3, FR-BAR-08 a 11, FR-MENU-11, FR-MENU-14, NFR-PERF-01, FR-DIST-07). Valores no fijados por la especificación: referencia config-of-nixos `dev` 2de2864 (`waybar.nix` de cada equipo y `modules/home/waybar/style.css`); cada valor elegido sin referencia se lista en el informe.
+
+- Etapas, cada una termina con informe y espera aprobación: 0 (CI y verificación de tooltips), A (indicadores con sondeo: `cputemp`, `memory`, `cpu`, `backlight`), B (sesión: `window`, `menu`, `powermenu`, `monitor`, `usb`, visibilidad e IPC `bar.*`, barra secundaria del desktop), C (`audio`, `mpris`, `notifications`, `network`, `bluetooth`).
+- Acciones `exec` sin valor por defecto (salvo las que la especificación fija): si no hay acción en `config.json`, el clic no hace nada.
+- Excepciones de IPC de FR-BAR-09: solo las acciones que ya tienen tecla en Hyprland (workspace, volumen y silencio, brillo, powermenu, monitor, usb). Las `exec` sin tecla (`menu`, `network`, `bluetooth`, `notifications`) tienen IPC.
+- Tooltips: FR-BAR-11 es V1-deseable y entra en N3 solo si pasa la verificación de la etapa 0 (hover, foco y memoria en Hyprland, en los dos equipos). El umbral de memoria se propone con los datos de ambos.
+- La barra secundaria del desktop es solo configuración (`monitors.<conector>.modules`), sin código propio.
+- CI (FR-DIST-07): `.github/workflows/ci.yml`, matriz por host con `--override-input nixpkgs`; las revisiones son las de config-of-nixos 2de2864 y se actualizan a mano.
+
+## Desviaciones conocidas
+
+- Rueda sobre workspaces (FR-BAR-02): fuera de N3; depende del plugin split-cycleworkspaces y no se ha comprobado su equivalente `hl.dsp.*`.
+
 ## Hitos (etapa 5, aprobada)
 
-N0 Esqueleto → N1 Núcleo → N2 Barra base → M0 Popouts y energía. Después: barra completa, launcher, M1 (audio, red, Bluetooth), M3 (fondos) y los V1-deseable que el usuario decida. Cada hito se cierra con la aprobación del usuario.
+N0 Esqueleto → N1 Núcleo → N2 Barra base → M0 Popouts y energía → N3 Barra completa. Después: launcher, M1 (audio, red, Bluetooth), M3 (fondos) y los V1-deseable que el usuario decida. Cada hito se cierra con la aprobación del usuario.
