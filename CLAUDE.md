@@ -83,7 +83,7 @@ tests/, docs/
   - `bar/Zone.qml:38` (`shown`) y `:41` (`tone`) `missing-property` sobre `QQuickItem`: `Repeater.itemAt()` devuelve `QQuickItem` y el delegado es siempre `Block`.
   - `core/IconTheme.qml:47` `missing-property` (`text`) sobre `QObject`: `Instantiator.objectAt()` devuelve `QObject`; la sonda es un `FileView`.
   - `popouts/PopoutWindow.qml:57`, `:58` y `:59` `missing-type` (`anchor.edges`, `anchor.gravity`, `anchor.adjustment`): qmllint no tiene el tipo `Qt::Edges` ni el de `PopupAnchor` de Quickshell. Funcionan en ejecución (la geometría se mide en `m0-popouts`). Los avisos de `PopoutHost.qml` (`show`) y `PopoutWindow.qml` (`implicitHeight`) se corrigieron en el código.
-  - `bar/Tooltip.qml:52` `unresolved-type` (`PopupAnchor`) y `:56`, `:57` y `:58` `missing-type` (`anchor.edges`, `anchor.gravity`, `anchor.adjustment`): la misma limitación que en `PopoutWindow.qml`.
+  - `bar/Tooltip.qml:53` `unresolved-type` (`PopupAnchor`) y `:57`, `:58` y `:59` `missing-type` (`anchor.edges`, `anchor.gravity`, `anchor.adjustment`): la misma limitación que en `PopoutWindow.qml`.
   - Regla: cualquier aviso de qmllint fuera de esta lista se investiga (causa y, si es un acceso real erróneo, corrección) antes de cerrar el hito. Si cambian las líneas, se actualiza la lista en el mismo commit.
 
 ## Supuestos sin verificar (no depender de ellos sin plan B)
@@ -151,6 +151,8 @@ Reglas y criterios: especificación rev 292 (FR-BAR-04 detalle de N3, FR-BAR-08 
 - Acciones `exec` sin valor por defecto (salvo las que la especificación fija): si no hay acción en `config.json`, el clic no hace nada.
 - Excepciones de IPC de FR-BAR-09: solo las acciones que ya tienen tecla en Hyprland (workspace, volumen y silencio, brillo, powermenu, monitor, usb). Las `exec` sin tecla (`menu`, `network`, `bluetooth`, `notifications`) tienen IPC.
 - Tooltips: FR-BAR-11 es V1-deseable y entra en N3 solo si pasa la verificación de la etapa 0 (hover, foco y memoria en Hyprland, en los dos equipos). El umbral de memoria se propone con los datos de ambos.
+- IPC de las acciones `exec` sin tecla (aprobado el 2026-12-11): `menu.activate`, `network.activate`, `bluetooth.activate`, `notifications.toggle` y `notifications.toggleDnd`, sin argumentos; sin acción configurada responden `{"ok":false,…}`. Los targets viven en `bar/` (las acciones `exec` de los módulos son de esa capa) y `shell.qml` solo los instancia.
+- Tooltip (style.css 2de2864): fondo sólido (`theme.colors.background`), borde de 2 px `theme.colors.tooltipBorder` (#6E8A86, clave nueva con ese valor por defecto), radio de 10 px, relleno horizontal de 6 px y vertical de 0, fuente en peso normal. Hora en 12 h como `{:%I:%M %p}` (`07:55 PM`). Prueba T: suite `n3` (aparición forzada con un target `harness`, porque sway headless no tiene puntero); el hover, el foco y la memoria solo se prueban en Hyprland (`tests/n3/local/tooltip.sh`).
 - La barra secundaria del desktop es solo configuración (`monitors.<conector>.modules`), sin código propio.
 - CI (FR-DIST-07): `.github/workflows/ci.yml`, matriz por host con `--override-input nixpkgs`; las revisiones son las de config-of-nixos 2de2864 y se actualizan a mano.
 

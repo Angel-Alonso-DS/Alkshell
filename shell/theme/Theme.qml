@@ -20,6 +20,7 @@ Singleton {
             foreground: "#DBF7F5",
             hoverBackground: "#16283A",
             hoverForeground: "#CDEDEB",
+            tooltipBorder: "#6E8A86",
             toneA: "#0A131D",
             toneB: "#122131",
             toneC: "#1C2D3E",
@@ -37,6 +38,7 @@ Singleton {
     readonly property color foreground: root.colors.foreground
     readonly property color hoverBackground: root.colors.hoverBackground
     readonly property color hoverForeground: root.colors.hoverForeground
+    readonly property color tooltipBorder: root.colors.tooltipBorder
     readonly property color warning: root.colors.warning
     readonly property color critical: root.colors.critical
     readonly property color charging: root.colors.charging
@@ -62,6 +64,10 @@ Singleton {
     readonly property int paddingSide: 4
     readonly property int paddingBottom: 6
     readonly property int sideMargin: 4
+    // Tooltip (reference style.css 2de2864: border 2px main-br, radius 10px, padding 0 6px).
+    readonly property int tooltipBorderWidth: 2
+    readonly property int tooltipRadius: 10
+    readonly property int tooltipPaddingX: 6
 
     // ---- Font.
     readonly property string fontFamily: Config.effective.theme.font.family

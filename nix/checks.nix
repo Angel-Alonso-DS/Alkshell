@@ -371,6 +371,9 @@ in
   # per-module action (headless sway + private D-Bus with dbusmock).
   m0-popouts = swayDbusTests "m0-popouts" "m0/popouts.sh";
 
+  # N3: bar tooltip (headless sway; the hover itself is forced through the harness target).
+  n3 = swayTests "n3" "n3/run.sh";
+
   # Static checks over the QML tree.
   static = pkgs.runCommand "alkshell-static-check" { } ''
     cd ${shellSrc}/shell

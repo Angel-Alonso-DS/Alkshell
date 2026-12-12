@@ -46,18 +46,19 @@ PopupWindow {
         }
     }
 
-    // Anchors the popup centred under the target, in the bar window's coordinates.
+    // Anchors the popup centred under the target, in the bar window's coordinates. The rect is the
+    // bar's last row: the popup hangs from the rect's bottom edge, which is the bar's bottom edge.
     function place(): void {
         const p = root.target.mapToItem(null, 0, 0);
-        root.anchor.rect = Qt.rect(p.x, root.bar.height, root.target.width, 1);
+        root.anchor.rect = Qt.rect(p.x, root.bar.height - 1, root.target.width, 1);
     }
 
     anchor.window: root.bar
     anchor.edges: Edges.Bottom
     anchor.gravity: Edges.Bottom
     anchor.adjustment: PopupAdjustment.SlideX
-    implicitWidth: label.implicitWidth + 24
-    implicitHeight: label.implicitHeight + 12
+    implicitWidth: label.implicitWidth + 2 * (Theme.tooltipPaddingX + Theme.tooltipBorderWidth)
+    implicitHeight: label.implicitHeight + 2 * Theme.tooltipBorderWidth
     visible: false
     color: "transparent"
     // Empty input region: the pointer goes through to whatever is below.
@@ -78,10 +79,10 @@ PopupWindow {
 
     Rectangle {
         anchors.fill: parent
-        radius: Theme.cornerRadius
-        color: Qt.rgba(Theme.background.r, Theme.background.g, Theme.background.b, Math.max(Theme.barOpacity, 0.9))
-        border.width: Theme.borderWidth
-        border.color: Qt.rgba(Theme.border.r, Theme.border.g, Theme.border.b, Theme.borderAlpha)
+        radius: Theme.tooltipRadius
+        color: Theme.background
+        border.width: Theme.tooltipBorderWidth
+        border.color: Theme.tooltipBorder
 
         Text {
             id: label
@@ -92,7 +93,7 @@ PopupWindow {
             color: Theme.foreground
             font.family: Theme.fontFamily
             font.pixelSize: Theme.fontSize
-            font.bold: Theme.fontBold
+            font.bold: false
         }
     }
 }
