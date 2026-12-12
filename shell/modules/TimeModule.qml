@@ -8,6 +8,8 @@ Item {
     id: root
 
     readonly property string defaultTone: "c"
+    // FR-BAR-11: the time in 12 h.
+    readonly property string tooltipText: Format.time12Text(clock.date)
     // Set by the bar: colour that reads on this block's tone.
     property color textColor: Theme.foreground
 

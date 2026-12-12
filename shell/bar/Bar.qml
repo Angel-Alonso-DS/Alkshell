@@ -89,6 +89,13 @@ PanelWindow {
         Component.onCompleted: renderer.report()
     }
 
+    // The bar's only tooltip (FR-BAR-11), reused by every block.
+    Tooltip {
+        id: barTooltip
+
+        bar: root
+    }
+
     // Content area inside the border and the padding.
     Item {
         id: content
@@ -104,6 +111,7 @@ PanelWindow {
             anchors.left: parent.left
             ids: root.settings.modules.left
             screenName: root.screen.name
+            tooltip: barTooltip
         }
 
         Zone {
@@ -112,6 +120,7 @@ PanelWindow {
             anchors.horizontalCenter: parent.horizontalCenter
             ids: root.settings.modules.center
             screenName: root.screen.name
+            tooltip: barTooltip
         }
 
         Indicator {
@@ -126,6 +135,7 @@ PanelWindow {
             anchors.right: indicator.left
             ids: root.settings.modules.right
             screenName: root.screen.name
+            tooltip: barTooltip
         }
     }
 }

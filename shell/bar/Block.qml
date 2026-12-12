@@ -10,6 +10,7 @@ import "../theme"
 //   property string monitorName            set by the bar to its connector
 //   readonly property string defaultAction "popout" when a click on the module opens its popout
 //   property color textColor               set by the bar: text colour that reads on the block's tone
+//   readonly property string tooltipText   text of the tooltip (FR-BAR-11); empty or absent: no tooltip
 Item {
     id: root
 
@@ -17,6 +18,13 @@ Item {
     required property string screenName
     // Colour of the previous visible block in the zone; "" when this one is first.
     property string prevTone: ""
+    // The bar's tooltip (FR-BAR-11); null in tests that build a block alone.
+    property var tooltip: null
+    readonly property string tooltipText: loader.item && loader.item.tooltipText !== undefined ? loader.item.tooltipText : ""
+    onTooltipTextChanged: {
+        if (root.tooltip && hover.hovered)
+            root.tooltip.update(body, root.tooltipText);
+    }
 
     readonly property string tone: {
         const configured = Config.effective.modules[root.moduleId];
@@ -48,6 +56,8 @@ Item {
     // A click: an `exec` action runs through Modules (and Exec); a `popout` action opens or
     // closes the module's popout under this block's body (FR-MENU-01, FR-MENU-04).
     function activate(): void {
+        if (root.tooltip)
+            root.tooltip.release(body);
         const action = root.action;
         if (action === null)
             return;
@@ -105,6 +115,18 @@ Item {
         width: loader.item ? loader.item.implicitWidth : 0
         height: root.height
         color: Theme.tone(root.tone)
+
+        HoverHandler {
+            id: hover
+
+            enabled: root.tooltip !== null && root.tooltipText !== ""
+            onHoveredChanged: {
+                if (hover.hovered)
+                    root.tooltip.request(body, root.tooltipText);
+                else
+                    root.tooltip.release(body);
+            }
+        }
 
         TapHandler {
             enabled: root.action !== null

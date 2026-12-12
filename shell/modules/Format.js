@@ -23,6 +23,12 @@ function timeText(date) {
     return GLYPH.time + " " + pad2(date.getHours()) + ":" + pad2(date.getMinutes());
 }
 
+// "h:mm AM/PM" (tooltip of the time module, FR-BAR-11)
+function time12Text(date) {
+    const h = date.getHours();
+    return (h % 12 === 0 ? 12 : h % 12) + ":" + pad2(date.getMinutes()) + " " + (h < 12 ? "AM" : "PM");
+}
+
 // " <icon> dd-MM"
 function dateText(date) {
     return " " + GLYPH.date + " " + pad2(date.getDate()) + "-" + pad2(date.getMonth() + 1);
