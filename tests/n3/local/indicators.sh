@@ -53,6 +53,13 @@ J=$(journalctl --user -u alkshell --since "$restarted" -o cat --no-pager | sed '
 grep -E '\[adapter:(cputemp|battery)\]|this machine has no' <<<"$J" | head -6 | sed 's/^/  /'
 grep -q '\[adapter:cputemp\] sensor ' <<<"$J" && ok "a temperature sensor was found" || bad "no temperature sensor line in the journal"
 
+BAT=$(ls -d /sys/class/power_supply/BAT* 2>/dev/null | head -1)
+if [ -n "$BAT" ]; then
+    jq -e '.modules | index("battery")' <<<"$S" >/dev/null && ok "module battery is loaded" || bad "module battery is not loaded"
+    grep -q 'no battery on this machine' <<<"$J" && bad "the log says there is no battery, on a machine with one" || ok "no \"no battery\" line in the journal"
+    ask "Is the battery shown on the bar, with about $(cat "$BAT/capacity") %?" "the battery module is shown"
+fi
+
 echo "FR-BAR-08: the polls in the journal (12 s)"
 mark; sleepms 12000
 P=$(logs)
