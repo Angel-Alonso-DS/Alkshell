@@ -40,6 +40,10 @@ s = s.replace("import Quickshell\n", "import Quickshell\nimport Quickshell.Io\n"
 s = s.replace('import "theme"\n', 'import "theme"\nimport "modules/Format.js" as Format\n', 1)
 i = s.rindex("}")
 s = s[:i].rstrip("\n") + "\n" + open(here + "/harness.qml").read() + "}\n"
+# Fixture trees for /proc and /sys, when the test sets them.
+start = "        Log.info(\"shell\", \"starting\");\n"
+assert start in s
+s = s.replace(start, "        Paths.proc = Quickshell.env(\"T_PROC\") || Paths.proc;\n        Paths.sys = Quickshell.env(\"T_SYS\") || Paths.sys;\n" + start, 1)
 open(out + "/shell.qml", "w").write(s)
 PY
     HARNESS_DIR=$d
@@ -102,6 +106,9 @@ check "two 'shown' and one 'hidden' lines in the log" '. == "2 1"' "\"$(log_coun
 ipc harness leave time "" >/dev/null
 check "no warnings or errors (besides the grab one and ppd)" '.errors == []' "$(errors)"
 stop
+
+# shellcheck source=indicators.sh
+source "$HERE/indicators.sh"
 
 echo
 echo "N3: $PASS passed, $FAIL failed"

@@ -56,4 +56,48 @@
         function format12(y: int, mo: int, d: int, h: int, mi: int): string {
             return JSON.stringify(Format.time12Text(new Date(y, mo - 1, d, h, mi)));
         }
+    
+        // Stage A: what a module shows ({ shown, text, tone, colour of the text }).
+        function module(id: string, monitor: string): string {
+            const bar = _bar(monitor);
+            const block = bar ? bar.block(id) : null;
+            if (!block)
+                return JSON.stringify({ ok: false, error: "no block " + id });
+            const item = _item(block);
+            return JSON.stringify({
+                ok: true,
+                shown: block.shown,
+                tone: block.tone,
+                text: item && item.look ? item.look.text : null,
+                level: item && item.look ? item.look.tone : null,
+                fontSize: item ? _label(item).font.pixelSize : null,
+                color: item ? String(_label(item).color) : null
+            });
+        }
+
+        // The wheel over a module, in angle units (120 per notch); sway headless has no pointer.
+        function wheel(id: string, delta: int, monitor: string): string {
+            const bar = _bar(monitor);
+            const block = bar ? bar.block(id) : null;
+            const item = block ? _item(block) : null;
+            if (!item || !item.wheel)
+                return JSON.stringify({ ok: false, error: "no wheel on " + id });
+            item.wheel(delta);
+            return JSON.stringify({ ok: true });
+        }
+
+        function paused(value: bool): string {
+            Polling.paused = value;
+            return JSON.stringify({ ok: true });
+        }
+
+        function _label(item: var): var {
+            return Array.from(item.children).find(c => c.font !== undefined);
+        }
+
+        // The module inside a block: the item of the Loader in the block's body.
+        function _item(block: var): var {
+            const loader = Array.from(block.button.children).find(c => c.source !== undefined);
+            return loader ? loader.item : null;
+        }
     }
