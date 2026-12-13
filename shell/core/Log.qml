@@ -14,8 +14,14 @@ Singleton {
     // Oldest first, at most `capacity` entries: { time, level, module, message }.
     property var entries: []
 
+    // Debug messages are off by default: polls alone are tens of thousands of lines a day.
+    // ALKSHELL_DEBUG=1 turns them on (`programs.alkshell.debug` sets it for the unit). They go to
+    // the journal only, never to `entries`, where they would push the warnings out.
+    readonly property bool debugEnabled: Quickshell.env("ALKSHELL_DEBUG") === "1"
+
     function debug(module: string, message: string): void {
-        root.write("debug", module, message);
+        if (root.debugEnabled)
+            console.debug("[" + module + "] " + message);
     }
 
     function info(module: string, message: string): void {
@@ -47,9 +53,6 @@ Singleton {
 
         const line = "[" + module + "] " + message;
         switch (level) {
-        case "debug":
-            console.debug(line);
-            break;
         case "warn":
             console.warn(line);
             break;

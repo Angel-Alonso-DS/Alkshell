@@ -23,6 +23,27 @@ const SUPPORTED_VERSION = 1;
 const PROFILES = ["minimal", "balanced", "expressive"];
 const POLICIES = ["power-saver", "normal", "performance"];
 
+// Keys every `modules.<id>` accepts.
+const MODULE_KEYS = {
+    // `exec` runs argv through Exec; `popout` opens the module's popout.
+    action: {
+        type: "object",
+        props: {
+            type: { type: "string", enum: ["popout", "exec"] },
+            argv: { type: "list", items: { type: "string", minLength: 1 }, minItems: 1 }
+        },
+        check: action => {
+            if (action.type === undefined)
+                return "type is required";
+            if (action.type === "exec" && action.argv === undefined)
+                return "type exec requires a non-empty argv";
+            return null;
+        }
+    },
+    // No default here: each module declares its own tone.
+    tone: { type: "string", enum: ["a", "b", "c", "accent"] }
+};
+
 const monitor = {
     type: "object",
     props: {
@@ -33,8 +54,8 @@ const monitor = {
             type: "object",
             props: {
                 left: { type: "list", items: { type: "string", minLength: 1 }, default: ["workspaces"] },
-                center: { type: "list", items: { type: "string", minLength: 1 }, default: ["power", "time", "date"] },
-                right: { type: "list", items: { type: "string", minLength: 1 }, default: ["battery"] }
+                center: { type: "list", items: { type: "string", minLength: 1 }, default: ["cputemp", "memory", "cpu", "power", "time", "date"] },
+                right: { type: "list", items: { type: "string", minLength: 1 }, default: ["backlight", "battery"] }
             }
         }
     }
@@ -84,20 +105,6 @@ const SCHEMA = {
             type: "object",
             props: { terminal: { type: "list", items: { type: "string", minLength: 1 }, minItems: 1, default: ["kitty"] } }
         },
-        sensors: {
-            type: "object",
-            props: {
-                // hwmon chip name and temperature label; unset: the adapter's known sensors.
-                cpuTemperature: {
-                    type: "object",
-                    props: {
-                        chip: { type: "string", minLength: 1 },
-                        label: { type: "string", minLength: 1 }
-                    },
-                    check: sensor => (sensor.chip === undefined) !== (sensor.label === undefined) ? "chip and label go together" : null
-                }
-            }
-        },
         monitors: {
             type: "object",
             props: { default: monitor },
@@ -106,28 +113,23 @@ const SCHEMA = {
         modules: {
             type: "object",
             default: {},
-            additional: {
-                type: "object",
-                props: {
-                    // `exec` runs argv through Exec; `popout` opens the module's popout.
-                    action: {
-                        type: "object",
-                        props: {
-                            type: { type: "string", enum: ["popout", "exec"] },
-                            argv: { type: "list", items: { type: "string", minLength: 1 }, minItems: 1 }
-                        },
-                        check: action => {
-                            if (action.type === undefined)
-                                return "type is required";
-                            if (action.type === "exec" && action.argv === undefined)
-                                return "type exec requires a non-empty argv";
-                            return null;
+            props: {
+                cputemp: {
+                    type: "object",
+                    props: Object.assign({
+                        // hwmon chip name and temperature label; unset: the adapter's known sensors.
+                        sensor: {
+                            type: "object",
+                            props: {
+                                chip: { type: "string", minLength: 1 },
+                                label: { type: "string", minLength: 1 }
+                            },
+                            check: sensor => (sensor.chip === undefined) !== (sensor.label === undefined) ? "chip and label go together" : null
                         }
-                    },
-                    // No default here: each module declares its own tone.
-                    tone: { type: "string", enum: ["a", "b", "c", "accent"] }
+                    }, MODULE_KEYS)
                 }
-            }
+            },
+            additional: { type: "object", props: MODULE_KEYS }
         },
         popouts: {
             type: "object",

@@ -9,7 +9,7 @@ import "SensorParse.js" as Parse
 
 // CPU temperature from hwmon, every 5 s while a module uses it (FR-BAR-04, FR-BAR-08). The sensor
 // is found by chip name and label, because the hwmonN numbers change between boots:
-// `sensors.cpuTemperature` {chip, label}, or else the first of `_known` that exists.
+// `modules.cputemp.sensor` {chip, label}, or else the first of `_known` that exists.
 Singleton {
     id: root
 
@@ -26,10 +26,12 @@ Singleton {
         { chip: "k10temp", label: "Tctl" },
         { chip: "coretemp", label: "Package id 0" }
     ]
-    readonly property var _wanted: {
-        const configured = Config.effective.sensors ? Config.effective.sensors.cpuTemperature : undefined;
-        return configured && configured.chip ? [configured] : root._known;
+    // The configured sensor, or null.
+    readonly property var _configured: {
+        const module = Config.effective.modules.cputemp;
+        return module && module.sensor && module.sensor.chip ? module.sensor : null;
     }
+    readonly property var _wanted: root._configured ? [root._configured] : root._known
 
     // Detection: the names of hwmon0..31, then the labels temp1..16 of the wanted chips.
     property bool _detecting: false
@@ -83,8 +85,10 @@ Singleton {
         if (match) {
             root.input = root._found[match.chip + "/" + match.label];
             Log.info("adapter:cputemp", "sensor " + match.chip + "/" + match.label + " at " + root.input);
+        } else if (root._configured) {
+            Log.warn("adapter:cputemp", "no temperature sensor " + root._configured.chip + "/" + root._configured.label + " (modules.cputemp.sensor)");
         } else {
-            Log.warn("adapter:cputemp", "no temperature sensor " + root._wanted.map(w => w.chip + "/" + w.label).join(" or ") + "; set sensors.cpuTemperature");
+            Log.info("adapter:cputemp", "no temperature sensor " + root._known.map(w => w.chip + "/" + w.label).join(" or ") + " on this machine; modules.cputemp.sensor selects another");
         }
         root.settled = true;
     }

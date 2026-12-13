@@ -36,7 +36,7 @@ Singleton {
         Capabilities.register("backlight", () => ({
                     available: root.available,
                     device: root.device
-                }), () => root.settled);
+                }), () => root.settled, true);
         root._detecting = true;
     }
 

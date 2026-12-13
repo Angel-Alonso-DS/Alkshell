@@ -164,7 +164,10 @@ popout_box() { # <output> -> JSON bbox of the non-black pixels below the bar
     WAYLAND_DISPLAY=$WAYLAND_SOCK "$GRIM" -o "$1" -t ppm "$f" && shot bbox "$f" 42
 }
 within() { jq -e --argjson want "$2" --argjson tol 1 "($1) as \$v | (\$v - \$want | fabs) <= \$tol" <<<"$3" >/dev/null 2>&1; }
-start geo - - harness || exit 1
+# The geometry and colour checks are about the `power` block: its M0 neighbours are fixed here, so they
+# do not move with the default lists (nor while an indicator changes width).
+M0=$(cfg m0 '{ "version": 1, "monitors": { "default": { "modules": { "center": ["power", "time", "date"] } } } }')
+start geo "$M0" - harness || exit 1
 ready
 ipc popout open power "" >/dev/null
 open_wait
@@ -243,7 +246,7 @@ SWAYSOCK=$SWAYSOCK "$SWAYMSG" output HEADLESS-2 unplug >/dev/null
 
 # =========================================================================
 echo "FR-BAR-05: colour of the power block and its dividers (+-2 per channel)"
-start colours - - harness || exit 1
+start colours "$M0" - harness || exit 1
 ready
 sleep 0.5
 grab "$WORK/bar.ppm"

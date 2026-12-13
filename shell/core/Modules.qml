@@ -22,13 +22,13 @@ Singleton {
     property var failed: []
     // Ids found in a list but missing from the registry (discarded): structured warnings.
     property var unknown: []
-    // Ids not loaded because the capability they need is missing: [{ id, capability }].
+    // Ids not loaded because the capability they need is missing: [{ id, capability, hardware }].
     property var unavailable: []
     // `popout` actions of modules without a popout (discarded): structured warnings.
     property var discarded: []
 
     // Warnings and errors in the same shape as Config.issues.
-    readonly property var problems: root.unknown.concat(root.discarded, root.unavailable.map(u => ({
+    readonly property var problems: root.unknown.concat(root.discarded, root.unavailable.filter(u => !u.hardware).map(u => ({
                 level: "warn",
                 code: "capability-missing",
                 module: u.id,
@@ -138,13 +138,18 @@ Singleton {
         Log.info("module:" + id, "loaded");
     }
 
-    // A module that needs a capability the system lacks is not loaded: one warning per id.
+    // A module that needs a capability the system lacks is not loaded: one line per id, a warning
+    // (also in `problems`) unless what is missing is hardware.
     function reportUnavailable(id: string): void {
         if (root.unavailable.some(u => u.id === id))
             return;
         const capability = root.requirement(id);
-        root.unavailable = root.unavailable.concat([{ id: id, capability: capability }]);
-        Log.warn("module:" + id, "not loaded: the \"" + capability + "\" capability is not available");
+        const hardware = Capabilities.isHardware(capability);
+        root.unavailable = root.unavailable.concat([{ id: id, capability: capability, hardware: hardware }]);
+        if (hardware)
+            Log.info("module:" + id, "not loaded: this machine has no " + capability);
+        else
+            Log.warn("module:" + id, "not loaded: the \"" + capability + "\" capability is not available");
     }
 
     function reportFailed(id: string, error: string): void {

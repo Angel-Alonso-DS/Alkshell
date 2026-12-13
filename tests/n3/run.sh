@@ -53,7 +53,10 @@ SHOT=$HERE/../m0/shot.py
 
 # =========================================================================
 echo "FR-BAR-11: tooltip of the time module"
-start tooltip - - harness || exit 1
+# Fixed neighbours: the tooltip is placed when it appears and does not follow its block, and with the
+# default lists `cpu` shows up 1 s after the start and moves the centre zone (38 px here).
+printf '%s\n' '{ "version": 1, "monitors": { "default": { "modules": { "center": ["power", "time", "date"] } } } }' >"$WORK/config-tooltip.json"
+start tooltip "$WORK/config-tooltip.json" - harness || exit 1
 ready || bad "the bar did not come up"
 S=$(ipc harness state time "")
 check "the time block exposes a tooltip text" '.ok == true and (.tooltipText | test("^(0[1-9]|1[0-2]):[0-5][0-9] (AM|PM)$"))' "$S"

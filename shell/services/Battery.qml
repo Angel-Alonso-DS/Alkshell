@@ -3,6 +3,7 @@ pragma Singleton
 import QtQuick
 import Quickshell
 import Quickshell.Services.UPower
+import "../core"
 
 // Display battery, normalized (NFR-MNT-02: the modules never touch UPower). UPower gives
 // provisional values until `ready`, so nothing should be shown before then.
@@ -20,4 +21,13 @@ Singleton {
     // Charge, 0 to 1.
     readonly property real percentage: root.present ? root.device.percentage : 0
     readonly property bool charging: root.present && root.device.state === UPowerDeviceState.Charging
+
+    // Missing hardware hides the module and is logged at info level.
+    function _report(): void {
+        if (root.ready && !root.present)
+            Log.info("adapter:battery", "no battery on this machine");
+    }
+
+    onReadyChanged: root._report()
+    Component.onCompleted: root._report()
 }

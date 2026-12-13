@@ -46,6 +46,7 @@ let
     };
     iconTheme = "Papirus-Dark";
     renderer = "gl";
+    debug = true;
   };
 
   # Stand-in Quickshell to prove `package` is honored. Only evaluated, never built.
@@ -131,6 +132,14 @@ let
       [
         (builtins.any (e: builtins.match ".*-brightnessctl-[^:]*/bin:.*" e != null) d.Service.Environment)
         "brightnessctl on the declared PATH"
+      ]
+      [
+        (!(builtins.any (lib.hasPrefix "ALKSHELL_DEBUG") d.Service.Environment))
+        "no debug messages by default"
+      ]
+      [
+        (has c.Service.Environment "ALKSHELL_DEBUG=1")
+        "debug = true turns debug messages on"
       ]
       # FR-CORE-01 / FR-DIST-02: no settings, no config.json
       [

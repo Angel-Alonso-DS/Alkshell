@@ -144,18 +144,50 @@ shows "cputemp is hidden" cputemp '.shown == false'
 shows "backlight is not loaded" backlight '.shown == false and .text == null'
 sleep 2.5
 check "the capability says so" '.capabilities.backlight.available == false' "$(ipc shell capabilities)"
-check "one warning for each" '([.errors[] | select(.code == "capability-missing" and .module == "backlight")] | length) == 1 and ([.log[] | select(.module == "adapter:cputemp" and .level == "warn")] | length) == 1' "$(ipc shell errors)"
+E=$(ipc shell errors)
+check "missing hardware is not a problem: nothing in shell errors for it (FR-MENU-11)" '[.errors[] | select(.module == "backlight" or .module == "cputemp")] == [] and [.log[] | select(.module == "module:backlight" or .module == "adapter:cputemp")] == []' "$E"
+expect "it is logged at info level: the backlight" grep -qE 'INFO.*\[module:backlight\] not loaded: this machine has no backlight' <<<"$(clean)"
+expect "it is logged at info level: the sensor" grep -qE 'INFO.*\[adapter:cputemp\] no temperature sensor' <<<"$(clean)"
 stop
 
-echo "FR-BAR-04: the sensor is configurable (sensors.cpuTemperature)"
+echo "FR-BAR-02 / FR-MENU-11: default lists on a desktop (no battery, backlight) show no warning for it"
+EXTRA_ENV=(T_PROC="$F2/proc" T_SYS="$F2/sys")
+start desktop - - harness || exit 1
+ready || bad "the bar did not come up"
+sleep 2.5
+# `power` needs power-profiles-daemon, which this environment lacks: that warning (a missing
+# service) is the only one.
+check "the only problem is the missing power-profiles-daemon" '.errors | map(.module) == ["power"]' "$(errors_raw)"
+check "so the indicator counts 1" '.bars[0].indicator.count == 1' "$(status)"
+stop
+EXTRA_ENV=(T_PROC="$F/proc" T_SYS="$F/sys")
+cat >"$WORK/config-wrong-sensor.json" <<'JSON'
+{ "version": 1, "modules": { "cputemp": { "sensor": { "chip": "k10temp", "label": "Nope" } } } }
+JSON
+start wrong-sensor "$WORK/config-wrong-sensor.json" - harness || exit 1
+ready || bad "the bar did not come up"
+sleep 1
+check "a configured sensor that does not exist is a warning" '[.log[] | select(.module == "adapter:cputemp" and .level == "warn")] | length == 1' "$(ipc shell errors)"
+stop
+
+echo "Debug messages are off unless ALKSHELL_DEBUG=1"
+EXTRA_ENV=(T_PROC="$F/proc" T_SYS="$F/sys" ALKSHELL_DEBUG=)
+start quiet "$WORK/config-indicators.json" - harness || exit 1
+ready || bad "the bar did not come up"
+shows "the indicators work without them" memory '.shown'
+check "no poll line" '. == 0' "$(log_count '[poll]')"
+check "no debug line at all from the shell" '. == 0' "$(clean | grep -cE 'DEBUG.*qml: \[')"
+stop
+
+echo "FR-BAR-04: the sensor is configurable (modules.cputemp.sensor)"
 fixtures "$F"
 EXTRA_ENV=(T_PROC="$F/proc" T_SYS="$F/sys")
-jq '. + {sensors: {cpuTemperature: {chip: "k10temp", label: "Tccd1"}}}' "$WORK/config-indicators.json" >"$WORK/config-sensor.json"
+jq '. + {modules: {cputemp: {sensor: {chip: "k10temp", label: "Tccd1"}}}}' "$WORK/config-indicators.json" >"$WORK/config-sensor.json"
 start sensor "$WORK/config-sensor.json" - harness || exit 1
 ready || bad "the bar did not come up"
 shows "the configured label is read" cputemp '.text | endswith(" 51.0°C")'
 stop
-jq '. + {sensors: {cpuTemperature: {chip: "k10temp"}}}' "$WORK/config-indicators.json" >"$WORK/config-sensor-half.json"
+jq '. + {modules: {cputemp: {sensor: {chip: "k10temp"}}}}' "$WORK/config-indicators.json" >"$WORK/config-sensor-half.json"
 start sensor-half "$WORK/config-sensor-half.json" - harness || exit 1
 ready || bad "the bar did not come up"
 check "chip without label is rejected with a warning" '[.errors[] | select(.code == "invalid")] | length == 1' "$(errors)"

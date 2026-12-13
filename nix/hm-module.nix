@@ -56,6 +56,15 @@ in
       '';
     };
 
+    debug = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+      description = ''
+        Write debug messages to the journal (`ALKSHELL_DEBUG=1`), for instance one line per
+        poll of the bar indicators.
+      '';
+    };
+
     renderer = lib.mkOption {
       type = lib.types.enum [
         "software"
@@ -116,7 +125,8 @@ in
           "QS_DISABLE_CRASH_HANDLER=1"
           # The system profile comes last, so hyprctl and uwsm are the system's (FR-DIST-04).
           "PATH=${lib.makeBinPath runtimeDeps}:/run/current-system/sw/bin"
-        ];
+        ]
+        ++ lib.optional cfg.debug "ALKSHELL_DEBUG=1";
 
         UnsetEnvironment = [
           "QT_QPA_PLATFORMTHEME"

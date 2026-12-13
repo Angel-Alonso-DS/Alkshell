@@ -15,8 +15,8 @@ echo "N2 schema: defaults"
 start defaults - - || exit 1
 S=$(status)
 check "monitors.default.height defaults to 42" '.config.monitors.default.height == 42' "$S"
-check "default module lists (FR-BAR-02 subset)" \
-    '.config.monitors.default.modules == {left:["workspaces"],center:["power","time","date"],right:["battery"]}' "$S"
+check "default module lists: the reference bar, in its order (FR-BAR-02)" \
+    '.config.monitors.default.modules == {left:["workspaces"],center:["cputemp","memory","cpu","power","time","date"],right:["backlight","battery"]}' "$S"
 check "theme.font defaults" '.config.theme.font == {family:"JetBrainsMono Nerd Font",size:16}' "$S"
 check "modules.<id>.tone has no schema default" '.config.modules == {}' "$S"
 stop
