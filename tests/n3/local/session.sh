@@ -43,7 +43,7 @@ ask "On an empty workspace, does the bar say \"Desktop\"?" "window: Desktop with
 sentinel A && focus_sentinel A
 sleepms 500
 ask "Does the bar show the title of the focused window ($(hyprctl -j activewindow | jq -r .title))?" "window: title of the focused window"
-ipc popout open date "" >/dev/null; wait_open; sleepms 500
+mark; ipc popout open date "" >/dev/null; wait_open; sleepms 500
 ask "With the calendar open, what the bar shows as window title is acceptable (not flickering)?" "window: with a popout open"
 info "window title with the popout open, for the record: activewindow=$(hyprctl -j activewindow | jq -r .title)"
 ipc popout close >/dev/null; wait_closed
