@@ -28,6 +28,8 @@ Singleton {
             Log.info("adapter:battery", "no battery on this machine");
     }
 
-    onReadyChanged: root._report()
-    Component.onCompleted: root._report()
+    // Deferred: when `ready` changes, the `present` binding has not been re-evaluated yet and still
+    // says false on a machine with a battery.
+    onReadyChanged: Qt.callLater(root._report)
+    Component.onCompleted: Qt.callLater(root._report)
 }

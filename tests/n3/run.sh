@@ -112,6 +112,10 @@ stop
 
 # shellcheck source=indicators.sh
 source "$HERE/indicators.sh"
+# shellcheck source=../m0/bus.sh
+source "$HERE/../m0/bus.sh"
+# shellcheck source=battery.sh
+source "$HERE/battery.sh"
 
 echo
 echo "N3: $PASS passed, $FAIL failed"
