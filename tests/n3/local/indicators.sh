@@ -5,20 +5,38 @@
 #
 # It reads the journal and the kernel files, and asks you to look at the bar. On the laptop it asks you to
 # press the brightness keys and to scroll over the module, so the brightness changes by your own hand.
-# No sudo, no configuration change. Needs the alkshell unit running THIS checkout, with `cputemp`,
-# `memory`, `cpu` (and `backlight` on the laptop) in its module lists.
+# It runs with the default module lists (no `settings` needed). To see the polls it RESTARTS the alkshell
+# unit with ALKSHELL_DEBUG=1 (systemctl --user set-environment) and, on exit, unsets the variable and
+# restarts it again. No sudo, no configuration change. Needs the unit running THIS checkout.
 HERE_N3=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 OUT=${OUT:-/tmp/alkshell-n3-local-$(hostname)}
 # shellcheck source=../../m0/local/lib.sh
 . "$HERE_N3/../../m0/local/lib.sh"
 preflight || { summary; exit 1; }
+# Waits until the restarted shell answers and its bar exists.
+wait_shell() { local _; for _ in $(seq 1 50); do ipc shell status 2>/dev/null | jq -e '.bars | length > 0' >/dev/null 2>&1 && return 0; sleepms 200; done; return 1; }
+if systemctl --user show alkshell -p Environment --value | grep -q 'ALKSHELL_DEBUG=1'; then
+    info "the unit already sets ALKSHELL_DEBUG=1 (programs.alkshell.debug): the default (off) is not checked"
+else
+    echo "debug messages off by default (12 s)"
+    mark; sleepms 12000
+    n=$(logs | grep -c '\[poll\]')
+    [ "$n" -eq 0 ] && ok "no [poll] line in 12 s without ALKSHELL_DEBUG" || bad "$n [poll] lines without ALKSHELL_DEBUG"
+fi
+debug_off() { systemctl --user unset-environment ALKSHELL_DEBUG; systemctl --user restart alkshell; }
+trap 'debug_off; cleanup' EXIT
+systemctl --user set-environment ALKSHELL_DEBUG=1
+restarted=$(date '+%Y-%m-%d %H:%M:%S')
+systemctl --user restart alkshell
+wait_shell || { bad "the shell did not come back after the restart"; summary; exit 1; }
+sleepms 3000   # the second cpu sample and the hardware detection
 ask() { local a; read -r -p "  $1 [y/n] " a </dev/tty; [ "$a" = y ] && ok "$2" || bad "$2"; }
 MON=$(monitors | head -1 | cut -d' ' -f1)
 S=$(ipc shell status)
 C=$(ipc shell capabilities)
 echo "  enabled modules: $(jq -c .modules <<<"$S")   capabilities.backlight: $(jq -c .capabilities.backlight <<<"$C")"
 for m in cputemp memory cpu; do
-    jq -e --arg m "$m" '.modules | index($m)' <<<"$S" >/dev/null && ok "module $m is loaded" || bad "module $m is not loaded (add it to monitors.*.modules)"
+    jq -e --arg m "$m" '.modules | index($m)' <<<"$S" >/dev/null && ok "module $m is loaded (default lists)" || bad "module $m is not loaded (does config.json set its own lists?)"
 done
 BL=$(ls /sys/class/backlight 2>/dev/null | head -1)
 if [ -n "$BL" ]; then
@@ -27,9 +45,12 @@ else
     jq -e '.capabilities.backlight.available == false' <<<"$C" >/dev/null && ok "no backlight device: capability unavailable" || bad "no backlight device, but the capability says available"
 fi
 
-since=$(systemctl --user show alkshell -p ActiveEnterTimestamp --value)
-J=$(journalctl --user -u alkshell --since "$since" -o cat --no-pager | sed 's/\x1b\[[0-9;]*m//g')
-grep '\[adapter:cputemp\]' <<<"$J" | tail -2 | sed 's/^/  /'
+E=$(ipc shell errors)
+jq -e '.errors == []' <<<"$E" >/dev/null && ok "shell errors is empty" || bad "shell errors lists problems" "$(jq -c '.errors[]' <<<"$E" | head -5)"
+jq -e '[.bars[].indicator.visible] | any | not' <<<"$(ipc shell status)" >/dev/null && ok "no problems indicator on any bar" || bad "the problems indicator is shown"
+
+J=$(journalctl --user -u alkshell --since "$restarted" -o cat --no-pager | sed 's/\x1b\[[0-9;]*m//g')
+grep -E '\[adapter:(cputemp|battery)\]|this machine has no' <<<"$J" | head -6 | sed 's/^/  /'
 grep -q '\[adapter:cputemp\] sensor ' <<<"$J" && ok "a temperature sensor was found" || bad "no temperature sensor line in the journal"
 
 echo "FR-BAR-08: the polls in the journal (12 s)"
