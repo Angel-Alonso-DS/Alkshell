@@ -107,7 +107,7 @@ Patrón de IPC: el target vive en la capa que posee lo que maneja (`PowerIpc` en
 
 ## Esquemas v1 (etapa 4, aprobada)
 
-- `config.json`: `version` (entero de esquema), `profile`, `overrides`, `power.initial` (null = no imponer), `exec.terminal` (argv), `monitors.default` {visibility, hideDelay, height, modules{left,center,right}} + `monitors.<conector>` mezclado sobre default, `modules.<id>.action` {type popout|exec}, `popouts.<id>` {width, animation}, `launcher.modes/keys`, `theme.colors`.
+- `config.json`: `version` (entero de esquema), `profile`, `overrides`, `power.initial` (null = no imponer), `exec.terminal` (argv), `monitors.default` {visibility, hideDelay, height, modules{left,center,right}} + `monitors.<conector>` mezclado sobre default, `modules.<id>.action` {type popout|exec}, `modules.cputemp.sensor` {chip, label}, `popouts.<id>` {width, animation}, `launcher.modes/keys`, `theme.colors`.
 - Perfiles empaquetados en `theme/profiles/*.json`: animations.enabled/intensity/durationScale, transparency, shadows.enabled.
 - `state.json`: `profile`, `launcher.history` {id: conteo}.
 - Capas: predeterminados < config.json < state.json; objetos en profundidad, listas reemplazadas; valor inválido → el de la capa inferior válida más cercana, con aviso.
@@ -156,6 +156,14 @@ Reglas y criterios: especificación rev 292 (FR-BAR-04 detalle de N3, FR-BAR-08 
 - Tooltip (style.css 2de2864): fondo sólido (`theme.colors.background`), borde de 2 px `theme.colors.tooltipBorder` (#6E8A86, clave nueva con ese valor por defecto), radio de 10 px, relleno horizontal de 6 px y vertical de 0, fuente en peso normal. Hora en 12 h como `{:%I:%M %p}` (`07:55 PM`). Prueba T: suite `n3` (aparición forzada con un target `harness`, porque sway headless no tiene puntero); el hover, el foco y la memoria solo se prueban en Hyprland (`tests/n3/local/tooltip.sh`).
 - La barra secundaria del desktop es solo configuración (`monitors.<conector>.modules`), sin código propio.
 - CI (FR-DIST-07): `.github/workflows/ci.yml`, matriz por host con `--override-input nixpkgs`; las revisiones son las de config-of-nixos 2de2864 y se actualizan a mano.
+
+### Etapa A (aprobada el 2026-12-13)
+
+- Listas por defecto (FR-BAR-02, NFR-PERF-01): la barra de la referencia en su orden, creciendo con cada etapa. Ahora: left [workspaces]; center [cputemp, memory, cpu, power, time, date]; right [backlight, battery].
+- Si falta hardware (batería, retroiluminación, sensor de temperatura, adaptador Bluetooth), el módulo se oculta y se registra a nivel info: no va a `shell errors` ni al indicador. Si falta un programa o un servicio (SwayNC, power-profiles-daemon), se mantiene el aviso de FR-MENU-11. La capacidad se declara como hardware al registrarla (`Capabilities.register`, cuarto argumento). Un sensor configurado que no existe sí avisa (error de configuración).
+- Sensor de temperatura: `modules.cputemp.sensor` {chip, label}; sin él, `k10temp/Tctl` o `coretemp/Package id 0`.
+- Mensajes debug: apagados por defecto; `ALKSHELL_DEBUG=1` o `programs.alkshell.debug`. Van solo al journal, no al registro en memoria. FR-BAR-08 se comprueba con debug activado.
+- Temperatura con un decimal; `cpu` oculto hasta la segunda muestra (1 s); `backlight`: primer dispositivo, vigilancia del archivo y sondeo de respaldo de 5 s, en pausa con la barra oculta; el paso no lineal de `brightnessctl -e4` es el de la referencia.
 
 ## Desviaciones conocidas
 

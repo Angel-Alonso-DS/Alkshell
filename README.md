@@ -13,6 +13,12 @@ Modular, open-source desktop shell for **NixOS + Hyprland**, built with **Quicks
 - **Quickshell 0.3.x**
 - **UWSM**
 
+## Debug messages
+
+Off by default. With Home Manager set `programs.alkshell.debug = true`; to run the shell by hand,
+`ALKSHELL_DEBUG=1 alkshell`. They go to the journal (`journalctl --user -u alkshell`), for instance
+one line per poll of the bar indicators.
+
 ## Contributing
 
 This is a single-maintainer repository. External pull requests are not accepted, forks are unrestricted under the MIT license, and reproducible issues may be submitted without any guarantee of response. See [CONTRIBUTING.md](CONTRIBUTING.md) for details.
