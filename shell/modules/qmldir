@@ -1,0 +1,3 @@
+# Quickshell 0.3.0 needs this to resolve a type of the same directory. The modules themselves are
+# loaded by path (registry.js).
+Readout 1.0 Readout.qml

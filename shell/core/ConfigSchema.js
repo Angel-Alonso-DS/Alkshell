@@ -84,6 +84,20 @@ const SCHEMA = {
             type: "object",
             props: { terminal: { type: "list", items: { type: "string", minLength: 1 }, minItems: 1, default: ["kitty"] } }
         },
+        sensors: {
+            type: "object",
+            props: {
+                // hwmon chip name and temperature label; unset: the adapter's known sensors.
+                cpuTemperature: {
+                    type: "object",
+                    props: {
+                        chip: { type: "string", minLength: 1 },
+                        label: { type: "string", minLength: 1 }
+                    },
+                    check: sensor => (sensor.chip === undefined) !== (sensor.label === undefined) ? "chip and label go together" : null
+                }
+            }
+        },
         monitors: {
             type: "object",
             props: { default: monitor },

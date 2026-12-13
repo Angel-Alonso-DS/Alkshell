@@ -11,6 +11,14 @@ const GLYPH = {
     batteryCharging: String.fromCodePoint(0xF0241)
 };
 
+// Polled indicators: icons per level, as the reference waybar.nix.
+const LEVEL_ICONS = {
+    cputemp: { normal: 0xF10C3, warning: 0xF0E03, critical: 0xF0E01 },
+    memory: { normal: 0xF061A, warning: 0xF0027, critical: 0xF0027 },
+    cpu: { normal: 0xF035B, warning: 0xF0028, critical: 0xF0028 }
+};
+const BACKLIGHT_ICONS = [0xE38D, 0xE3D3, 0xE3D1, 0xE3CF, 0xE3CE, 0xE3CD, 0xE3CA, 0xE3C8, 0xE39B].map(c => String.fromCodePoint(c));
+
 // Battery icons, from empty to full (10 levels).
 const BATTERY_ICONS = [0xF008E, 0xF007B, 0xF007C, 0xF007D, 0xF007E, 0xF007F, 0xF0080, 0xF0081, 0xF0082, 0xF0079].map(c => String.fromCodePoint(c));
 
@@ -58,4 +66,33 @@ function workspaceLook(ws) {
     if (ws.active)
         return { glyph: GLYPH.workspaceActive, state: "visible" };
     return { glyph: GLYPH.workspaceDefault, state: "idle" };
+}
+
+function level(value, warning, critical) {
+    return value >= critical ? "critical" : value >= warning ? "warning" : "normal";
+}
+
+function indicator(kind, value, shownValue, warning, critical) {
+    const tone = level(value, warning, critical);
+    return { text: String.fromCodePoint(LEVEL_ICONS[kind][tone]) + " " + shownValue, tone: tone };
+}
+
+// "<icon> 43.6°C": warning from 65, critical from 80. Only critical changes the colour (style.css).
+function cpuTemperature(celsius) {
+    const out = indicator("cputemp", celsius, celsius.toFixed(1) + "°C", 65, 80);
+    return { text: out.text, tone: out.tone === "warning" ? "normal" : out.tone };
+}
+
+// "<icon> NN%": warning from 75, critical from 90.
+function memory(percent) {
+    return indicator("memory", percent, percent + "%", 75, 90);
+}
+
+function cpu(percent) {
+    return indicator("cpu", percent, percent + "%", 75, 90);
+}
+
+// "<icon> NN%": nine icons, one every 11 points (Waybar's format-icons).
+function backlight(percent) {
+    return { text: BACKLIGHT_ICONS[Math.max(0, Math.min(8, Math.floor(percent / 11)))] + " " + percent + "%", tone: "normal" };
 }

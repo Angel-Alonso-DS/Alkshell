@@ -16,10 +16,11 @@ let
   configFile = config.xdg.configFile."alkshell/config.json".source;
 
   # Declared PATH of the unit (FR-DIST-04). N0 only needs systemd-run (R7);
-  # the remaining runtime tools are added with the milestones that use them.
+  # the remaining runtime tools are added with the milestones that use them (N3: brightnessctl).
   runtimeDeps = [
     pkgs.coreutils
     pkgs.systemd
+    pkgs.brightnessctl
   ];
 in
 {

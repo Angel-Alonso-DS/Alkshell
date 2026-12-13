@@ -128,6 +128,10 @@ let
         ))
         "PATH ends in /run/current-system/sw/bin"
       ]
+      [
+        (builtins.any (e: builtins.match ".*-brightnessctl-[^:]*/bin:.*" e != null) d.Service.Environment)
+        "brightnessctl on the declared PATH"
+      ]
       # FR-CORE-01 / FR-DIST-02: no settings, no config.json
       [
         (!(defaults.xdg.configFile ? "alkshell/config.json"))

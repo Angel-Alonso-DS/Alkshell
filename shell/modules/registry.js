@@ -7,11 +7,16 @@ const MODULES = {
     time: "TimeModule.qml",
     date: "DateModule.qml",
     battery: "BatteryModule.qml",
-    power: "PowerModule.qml"
+    power: "PowerModule.qml",
+    cputemp: "CpuTempModule.qml",
+    memory: "MemoryModule.qml",
+    cpu: "CpuModule.qml",
+    backlight: "BacklightModule.qml"
 };
 
 // Capability a module needs (id in core/Capabilities). A module whose capability is missing is
 // not loaded and leaves a warning (FR-MENU-11, FR-POL-03); the rest of the bar loads.
 const REQUIRES = {
-    power: "power"
+    power: "power",
+    backlight: "backlight"
 };

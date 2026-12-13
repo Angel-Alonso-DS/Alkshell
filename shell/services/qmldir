@@ -6,3 +6,9 @@ PowerIpc 1.0 PowerIpc.qml
 singleton Focus 1.0 Focus.qml
 FocusGrab 1.0 FocusGrab.qml
 singleton Clock 1.0 Clock.qml
+singleton Paths 1.0 Paths.qml
+singleton Polling 1.0 Polling.qml
+singleton Cpu 1.0 Cpu.qml
+singleton Memory 1.0 Memory.qml
+singleton CpuTemp 1.0 CpuTemp.qml
+singleton Backlight 1.0 Backlight.qml
