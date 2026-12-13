@@ -10,6 +10,7 @@ import "../theme"
 //   property string monitorName            set by the bar to its connector
 //   readonly property string defaultAction "popout" when a click on the module opens its popout
 //   property color textColor               set by the bar: text colour that reads on the block's tone
+//   property bool barVisible               set by the bar: false while it is hidden (stop polling)
 //   readonly property string tooltipText   text of the tooltip (FR-BAR-11); empty or absent: no tooltip
 Item {
     id: root
@@ -18,6 +19,8 @@ Item {
     required property string screenName
     // Colour of the previous visible block in the zone; "" when this one is first.
     property string prevTone: ""
+    // Whether the bar is shown (FR-BAR-06).
+    property bool barVisible: true
     // The bar's tooltip (FR-BAR-11); null in tests that build a block alone.
     property var tooltip: null
     readonly property string tooltipText: loader.item && loader.item.tooltipText !== undefined ? loader.item.tooltipText : ""
@@ -106,6 +109,13 @@ Item {
         property: "textColor"
         value: root.textColor
         when: loader.item !== null && loader.item.textColor !== undefined
+    }
+
+    Binding {
+        target: loader.item
+        property: "barVisible"
+        value: root.barVisible
+        when: loader.item !== null && loader.item.barVisible !== undefined
     }
 
     Rectangle {

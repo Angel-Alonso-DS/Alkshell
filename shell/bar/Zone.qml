@@ -11,6 +11,8 @@ Item {
 
     required property var ids
     required property string screenName
+    // Whether the bar is shown, passed on to the blocks.
+    property bool barVisible: true
     // The bar's tooltip, passed on to the blocks.
     property var tooltip: null
     // Tone of the last shown block; "" while the zone is empty.
@@ -61,6 +63,7 @@ Item {
                 moduleId: modelData
                 screenName: root.screenName
                 tooltip: root.tooltip
+                barVisible: root.barVisible
                 onShownChanged: root.refresh()
                 onToneChanged: root.refresh()
             }

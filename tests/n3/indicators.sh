@@ -105,19 +105,11 @@ shows "90% after an external write" backlight '.text | endswith(" 90%")'
 dt=$(($(nowms) - t0))
 [ "$dt" -lt 2000 ] && ok "in $dt ms (less than 2 s; the poll is every 5 s)" || bad "the external write was shown after $dt ms"
 
-echo "FR-BAR-08: every poll is logged at debug level and stops while paused"
+echo "FR-BAR-08: every poll is logged at debug level (that they stop with the bar hidden: session.sh)"
 for m in cputemp memory cpu backlight; do
     expect "$m: poll lines in the log" test "$(polls $m)" -ge 1
 done
 expect "they are debug lines" grep -qE 'DEBUG.*\[poll\] memory' <<<"$(clean)"
-ipc harness paused true >/dev/null
-sleep 0.5
-before=$(log_count '[poll] ')
-sleep 11
-check "no poll line in 11 s while paused (longer than every interval)" ". == $before" "$(log_count '[poll] ')"
-ipc harness paused false >/dev/null
-sleep 2
-expect "polling resumes" test "$(log_count '[poll] ')" -ge $((before + 4))
 check "no warnings or errors" '.errors == []' "$(errors)"
 stop
 

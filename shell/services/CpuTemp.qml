@@ -125,7 +125,7 @@ Singleton {
 
     Timer {
         interval: root.interval
-        running: root.users > 0 && root.input !== "" && !Polling.paused
+        running: root.users > 0 && root.input !== ""
         repeat: true
         triggeredOnStart: true
         onTriggered: {

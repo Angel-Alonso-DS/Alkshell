@@ -20,7 +20,7 @@ echo "FR-CORE-01 / FR-CONF-08: defaults and XDG path"
 start no-files - - || exit 1
 S=$(status)
 # backlight loads only where there is a device, so it is left out of the comparison.
-check "no files: IPC answers, the default modules are loaded, balanced profile" '.ok == true and (.modules - ["backlight"]) == ["battery","cpu","cputemp","date","memory","time","workspaces"] and .profile == "balanced"' "$S"
+check "no files: IPC answers, the default modules are loaded, balanced profile" '.ok == true and (.modules - ["backlight"]) == ["battery","cpu","cputemp","date","memory","menu","powermenu","time","window","workspaces"] and .profile == "balanced"' "$S"
 if [ "$(jq -S .config <<<"$S")" = "$(jq -S . "$FIX/defaults.json")" ]; then ok "no files: effective config equals tests/n1a/fixtures/defaults.json"; else bad "no files: effective config differs from defaults.json" "$(diff <(jq -S .config <<<"$S") <(jq -S . "$FIX/defaults.json"))"; fi
 check "no files: errors list is empty" '.errors == []' "$(errors)"
 clean_log=$(sed 's/\x1b\[[0-9;]*m//g' "$LOG")
@@ -143,8 +143,8 @@ stop
 echo "FR-SEC-07: the IPC exposes only named, read-only actions"
 start sec config-valid.json - || exit 1
 SHOW=$(XDG_RUNTIME_DIR=$RUNTIME "$QUICKSHELL" ipc --pid "$PID" show)
-expect "ipc show lists only the named catalogue: targets popout, power, profile and shell" \
-    test "$(sort <<<"$SHOW")" = "$(printf '  function capabilities(): string\n  function close(): string\n  function errors(): string\n  function get(): string\n  function get(): string\n  function list(): string\n  function list(): string\n  function open(id: string, monitor: string): string\n  function set(id: string): string\n  function set(policy: string): string\n  function status(): string\n  function toggle(id: string, monitor: string): string\ntarget popout\ntarget power\ntarget profile\ntarget shell')"
+expect "ipc show lists only the named catalogue: targets bar, menu, popout, power, profile and shell" \
+    test "$(sort <<<"$SHOW")" = "$(printf '  function activate(): string\n  function capabilities(): string\n  function close(): string\n  function errors(): string\n  function get(): string\n  function get(): string\n  function hide(monitor: string): string\n  function list(): string\n  function list(): string\n  function open(id: string, monitor: string): string\n  function set(id: string): string\n  function set(policy: string): string\n  function show(monitor: string): string\n  function status(): string\n  function toggle(id: string, monitor: string): string\n  function toggle(monitor: string): string\ntarget bar\ntarget menu\ntarget popout\ntarget power\ntarget profile\ntarget shell')"
 out=$(ipc shell status "x; touch $W/pwned" 2>&1)
 expect "an argument is data: extra argument rejected, nothing executed" test ! -e "$W/pwned"
 out=$(ipc shell exec "touch $W/pwned2" 2>&1)

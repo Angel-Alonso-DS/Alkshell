@@ -27,8 +27,13 @@ Readout {
 
     look: Format.backlight(Backlight.percent)
 
-    Component.onCompleted: Backlight.acquire()
-    Component.onDestruction: Backlight.release()
+    // Set by the bar: nothing is polled for a hidden bar (FR-BAR-08).
+    property bool barVisible: true
+
+    PollUser {
+        service: Backlight
+        active: root.barVisible
+    }
 
     WheelHandler {
         acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad

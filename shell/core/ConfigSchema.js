@@ -53,9 +53,9 @@ const monitor = {
         modules: {
             type: "object",
             props: {
-                left: { type: "list", items: { type: "string", minLength: 1 }, default: ["workspaces"] },
+                left: { type: "list", items: { type: "string", minLength: 1 }, default: ["menu", "workspaces", "window"] },
                 center: { type: "list", items: { type: "string", minLength: 1 }, default: ["cputemp", "memory", "cpu", "power", "time", "date"] },
-                right: { type: "list", items: { type: "string", minLength: 1 }, default: ["backlight", "battery"] }
+                right: { type: "list", items: { type: "string", minLength: 1 }, default: ["backlight", "battery", "powermenu"] }
             }
         }
     }

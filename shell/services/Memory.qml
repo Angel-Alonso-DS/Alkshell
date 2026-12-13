@@ -26,7 +26,7 @@ Singleton {
 
     Timer {
         interval: root.interval
-        running: root.users > 0 && !Polling.paused
+        running: root.users > 0
         repeat: true
         triggeredOnStart: true
         onTriggered: {

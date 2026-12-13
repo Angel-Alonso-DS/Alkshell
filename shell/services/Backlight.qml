@@ -133,7 +133,7 @@ Singleton {
 
     Timer {
         interval: root.interval
-        running: root.users > 0 && root.available && !Polling.paused
+        running: root.users > 0 && root.available
         repeat: true
         triggeredOnStart: true
         onTriggered: {

@@ -68,7 +68,7 @@
                 ok: true,
                 shown: block.shown,
                 tone: block.tone,
-                text: item && item.look ? item.look.text : null,
+                text: item ? _label(item).text : null,
                 level: item && item.look ? item.look.tone : null,
                 fontSize: item ? _label(item).font.pixelSize : null,
                 color: item ? String(_label(item).color) : null
@@ -83,11 +83,6 @@
             if (!item || !item.wheel)
                 return JSON.stringify({ ok: false, error: "no wheel on " + id });
             item.wheel(delta);
-            return JSON.stringify({ ok: true });
-        }
-
-        function paused(value: bool): string {
-            Polling.paused = value;
             return JSON.stringify({ ok: true });
         }
 

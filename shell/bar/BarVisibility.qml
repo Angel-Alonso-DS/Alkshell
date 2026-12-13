@@ -1,0 +1,46 @@
+pragma Singleton
+
+import QtQuick
+import Quickshell
+import "../core"
+import "../popouts"
+import "../services"
+
+// Whether each bar is shown (FR-BAR-06): `monitors.<connector>.visibility` at startup ("onDemand"
+// starts hidden), then whatever the `bar` IPC target asked for. Not saved across restarts.
+// "auto" is not implemented yet: the bar stays shown.
+Singleton {
+    id: root
+
+    // connector -> what IPC asked for. Replaced as a whole, never edited.
+    property var requested: ({})
+
+    function visibleOn(screenName: string, visibility: string): bool {
+        const asked = root.requested[screenName];
+        return asked !== undefined ? asked : visibility !== "onDemand";
+    }
+
+    // `value`: true, false, or null to toggle; `monitor` "" is the active one. Returns
+    // { ok, monitor, visible } or an error that changes nothing.
+    function set(monitor: string, value: var): var {
+        const bars = Monitors.bars.filter(b => b !== null && b !== undefined);
+        let bar = bars.find(b => b.screen.name === (monitor !== "" ? monitor : Focus.activeMonitor));
+        if (!bar && monitor !== "")
+            return { ok: false, error: "no bar on monitor \"" + monitor + "\"" };
+        if (!bar)
+            bar = bars[0];
+        if (!bar)
+            return { ok: false, error: "there is no bar" };
+        const name = bar.screen.name;
+        const visible = value === null ? !bar.shown : value;
+        if (visible !== bar.shown) {
+            if (!visible && PopoutController.openMonitor === name)
+                PopoutController.close("bar-hidden");
+            const next = Object.assign({}, root.requested);
+            next[name] = visible;
+            root.requested = next;
+            Log.info("bar", (visible ? "shown" : "hidden") + " monitor=" + name);
+        }
+        return { ok: true, monitor: name, visible: visible };
+    }
+}

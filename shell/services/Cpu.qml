@@ -13,7 +13,7 @@ Singleton {
 
     readonly property int interval: 10000
     property int users: 0
-    readonly property bool active: root.users > 0 && !Polling.paused
+    readonly property bool active: root.users > 0
 
     property bool available: false
     property int percent: 0

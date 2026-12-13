@@ -11,7 +11,12 @@ const MODULES = {
     cputemp: "CpuTempModule.qml",
     memory: "MemoryModule.qml",
     cpu: "CpuModule.qml",
-    backlight: "BacklightModule.qml"
+    backlight: "BacklightModule.qml",
+    window: "WindowModule.qml",
+    menu: "MenuModule.qml",
+    powermenu: "PowerMenuModule.qml",
+    monitor: "MonitorModule.qml",
+    usb: "UsbModule.qml"
 };
 
 // Capability a module needs (id in core/Capabilities). A module whose capability is missing is

@@ -3,6 +3,7 @@
 //@ pragma StateDir $BASE/alkshell
 import QtQuick
 import Quickshell
+import "bar"
 import "core"
 import "popouts"
 import "services"
@@ -21,6 +22,8 @@ ShellRoot {
     }
     PowerIpc {}
     PopoutIpc {}
+    BarIpc {}
+    MenuIpc {}
     PopoutHost {}
 
     Variants {

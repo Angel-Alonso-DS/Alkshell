@@ -3,3 +3,6 @@ Block 1.0 Block.qml
 Zone 1.0 Zone.qml
 Indicator 1.0 Indicator.qml
 Tooltip 1.0 Tooltip.qml
+BarIpc 1.0 BarIpc.qml
+MenuIpc 1.0 MenuIpc.qml
+singleton BarVisibility 1.0 BarVisibility.qml

@@ -26,6 +26,10 @@ PanelWindow {
     // Settings of this connector merged over monitors.default (FR-CONF-10).
     readonly property var settings: Monitors.settingsFor(root.screen.name)
 
+    // FR-BAR-06. A hidden bar has no surface: its exclusive zone is released.
+    readonly property bool shown: BarVisibility.visibleOn(root.screen.name, root.settings.visibility)
+    visible: root.shown
+
     anchors {
         top: true
         left: true
@@ -112,6 +116,7 @@ PanelWindow {
             ids: root.settings.modules.left
             screenName: root.screen.name
             tooltip: barTooltip
+            barVisible: root.shown
         }
 
         Zone {
@@ -121,6 +126,7 @@ PanelWindow {
             ids: root.settings.modules.center
             screenName: root.screen.name
             tooltip: barTooltip
+            barVisible: root.shown
         }
 
         Indicator {
@@ -136,6 +142,7 @@ PanelWindow {
             ids: root.settings.modules.right
             screenName: root.screen.name
             tooltip: barTooltip
+            barVisible: root.shown
         }
     }
 }

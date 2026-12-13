@@ -8,7 +8,11 @@ const GLYPH = {
     workspaceDefault: "",
     time: "",
     date: String.fromCodePoint(0xF0E17),
-    batteryCharging: String.fromCodePoint(0xF0241)
+    batteryCharging: String.fromCodePoint(0xF0241),
+    menu: String.fromCodePoint(0xF40E),
+    powermenu: String.fromCodePoint(0x23FB),
+    monitor: String.fromCodePoint(0xF0379),
+    usb: String.fromCodePoint(0xF02CA)
 };
 
 // Polled indicators: icons per level, as the reference waybar.nix.
@@ -95,4 +99,14 @@ function cpu(percent) {
 // "<icon> NN%": nine icons, one every 11 points (Waybar's format-icons).
 function backlight(percent) {
     return { text: BACKLIGHT_ICONS[Math.max(0, Math.min(8, Math.floor(percent / 11)))] + " " + percent + "%", tone: "normal" };
+}
+
+// The focused window's title on one line, at most 50 characters (the last one an ellipsis);
+// "Desktop" without a window or a title (FR-BAR-04). Counts code points, not UTF-16 units.
+function windowTitle(title) {
+    const text = String(title).replace(/\s*[\r\n]+\s*/g, " ");
+    if (text === "")
+        return "Desktop";
+    const chars = Array.from(text);
+    return chars.length > 50 ? chars.slice(0, 49).join("") + "…" : text;
 }

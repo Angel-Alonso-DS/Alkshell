@@ -116,6 +116,8 @@ source "$HERE/indicators.sh"
 source "$HERE/../m0/bus.sh"
 # shellcheck source=battery.sh
 source "$HERE/battery.sh"
+# shellcheck source=session.sh
+source "$HERE/session.sh"
 
 echo
 echo "N3: $PASS passed, $FAIL failed"
