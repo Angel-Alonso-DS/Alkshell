@@ -123,9 +123,10 @@ Singleton {
         return capability === "" ? "available" : Capabilities.state(capability);
     }
 
-    // Source URL of a registered module.
+    // Source URL of a registered module. It must be a URL of the shell's own scheme (qs:@/…): a
+    // module loaded from a file path (Quickshell.shellPath) gets its own instance of every singleton.
     function sourceFor(id: string): url {
-        return Quickshell.shellPath("modules/" + Registry.MODULES[id]);
+        return Qt.resolvedUrl("../modules/" + Registry.MODULES[id]);
     }
 
     // The bars (one Loader per module and per bar) report here. Several bars report the same
