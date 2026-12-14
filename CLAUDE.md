@@ -77,12 +77,11 @@ tests/, docs/
 - `ToplevelManager` (FR-MENU-06): Quickshell 0.3.0 solo expone `toplevels` y `activeToplevel`, y el protocolo wlr v3 no tiene un evento de estado inicial completo; no hay mecanismo de «poblado». Si al abrir un popout `activeToplevel` es null, no se restaura el foco y se registra `info`.
 - Hechos de M0, etapa 2 (verificados): `IpcHandler` no admite argumentos opcionales (con menos argumentos, el CLI responde «Too few arguments»). Sin `hyprland_focus_grab_v1`, `HyprlandFocusGrab` no se activa (`active` sigue en falso y Quickshell avisa). Sway headless no tiene puntero persistente (`wlrctl` crea un dispositivo de un solo uso y la capacidad de puntero desaparece) y `wtype` solo llega a las ventanas de nivel superior, no a un popup sin grab. Un `Loader` dentro de un `Scope` sirve para ventanas (`PopupWindow`). El error de creación que notifica el `Loader` hay que diferirlo (`Qt.callLater`): cambiar el estado que gobierna su `active` desde dentro da un bucle de bindings y deja la ventana viva.
 - ppd se activa por D-Bus en los dos equipos (ppd 0.30).
-- CLI de Quickshell 0.3.0: una función IPC llamada `show` choca con el subcomando `ipc show`; `ipc call bar show X` falla. Se llama con `--`: `alkshell ipc call -- bar show ""` (verificado el 2026-12-13).
-- qmllint: `nix flake check` no falla por avisos, pero quedan 24 conocidos (N3, etapa B; M0 tenía 17, N2 11, main 51). Todos son limitaciones de qmllint, no accesos a algo inexistente:
-  - `bar/Bar.qml:10` `uncreatable-type` (`PanelWindow`), `bar/Bar.qml:38` `unqualified` y `unresolved-type` (`margins`): qmllint no resuelve el tipo de Quickshell; la sintaxis con punto da lo mismo.
+- CLI de Quickshell 0.3.0: una función IPC llamada `show` choca con el subcomando `ipc show`; `ipc call bar show X` falla. Solo se puede llamar con `--`; por eso el target `bar` usa `open`/`close` (verificado el 2026-12-13).
+- qmllint: `nix flake check` no falla por avisos, pero quedan 22 conocidos (N3, etapa B; M0 tenía 17, N2 11, main 51). Todos son limitaciones de qmllint, no accesos a algo inexistente:
+  - `bar/Bar.qml:13` `uncreatable-type` (`PanelWindow`), `bar/Bar.qml:110` `unqualified` y `unresolved-type` (`margins`): qmllint no resuelve el tipo de Quickshell; la sintaxis con punto da lo mismo.
   - `core/Exec.qml:159` `signal-handler-parameters` (`QProcess::ExitStatus` de `exited`): tipo de Quickshell no resuelto; ya estaba en main.
-  - `bar/Block.qml:26:70` y `:26:110` (`tooltipText`), `:36:47` (`defaultTone`), `:57:95` y `:57:123` (`defaultAction`), `:73:81` (`available`), `:111:51` (`textColor`), `:118:51` (`barVisible`), `:125:42` (`implicitWidth`) y `:153:26` (`monitorName`) `missing-property` sobre `QObject`: `Loader.item` es `QObject` y el módulo se carga por ruta, así que qmllint no conoce su tipo. El contrato de módulo (cabecera de `Block.qml`) hace opcionales estas propiedades y el código lo tiene en cuenta (`!== undefined`, `&&`). No se corrige porque exigiría un tipo base común de módulo, que el contrato evita a propósito.
-  - `bar/Zone.qml:40` (`shown`) y `:43` (`tone`) `missing-property` sobre `QQuickItem`: `Repeater.itemAt()` devuelve `QQuickItem` y el delegado es siempre `Block`.
+  - `bar/Block.qml:34:70` y `:34:110` (`tooltipText`), `:44:47` (`defaultTone`), `:65:95` y `:65:123` (`defaultAction`), `:81:81` (`available`), `:113:51` (`textColor`), `:120:51` (`barVisible`), `:127:42` (`implicitWidth`) y `:158:26` (`monitorName`) `missing-property` sobre `QObject`: `Loader.item` es `QObject` y el módulo se carga por ruta, así que qmllint no conoce su tipo. El contrato de módulo (cabecera de `Block.qml`) hace opcionales estas propiedades y el código lo tiene en cuenta (`!== undefined`, `&&`). No se corrige porque exigiría un tipo base común de módulo, que el contrato evita a propósito.
   - `core/IconTheme.qml:47` `missing-property` (`text`) sobre `QObject`: `Instantiator.objectAt()` devuelve `QObject`; la sonda es un `FileView`.
   - `popouts/PopoutWindow.qml:57`, `:58` y `:59` `missing-type` (`anchor.edges`, `anchor.gravity`, `anchor.adjustment`): qmllint no tiene el tipo `Qt::Edges` ni el de `PopupAnchor` de Quickshell. Funcionan en ejecución (la geometría se mide en `m0-popouts`). Los avisos de `PopoutHost.qml` (`show`) y `PopoutWindow.qml` (`implicitHeight`) se corrigieron en el código.
   - `bar/Tooltip.qml:53` `unresolved-type` (`PopupAnchor`) y `:57`, `:58` y `:59` `missing-type` (`anchor.edges`, `anchor.gravity`, `anchor.adjustment`): la misma limitación que en `PopoutWindow.qml`.
@@ -100,7 +99,7 @@ Verificados: S3, S4, S5, S6, S7 (FR-MENU-17/06 y D5 en M0), S8, S9 y S10.
 ## IPC (etapa 4, aprobada)
 
 `alkshell ipc call <target> <función>`; respuestas JSON; error `{"ok":false,"error":"…"}` sin cambiar estado; `monitor` vacío (`""`) → el monitor activo. IPC no admite argumentos opcionales, así que todo argumento es obligatorio. Ninguna función recibe comandos ni código.
-shell.status/errors/capabilities/config · bar.toggle/show/hide(monitor) · launcher.toggle(mode)/open(mode)/close/clearHistory (`mode` obligatorio, `""` = modo por defecto) · profile.list/get/set(id) · power.list/get/set(policy) · popout.toggle/open(id, monitor)/close · state.persist/discard (solo con FR-CONF-05).
+shell.status/errors/capabilities/config · bar.toggle/open/close(monitor) · launcher.toggle(mode)/open(mode)/close/clearHistory (`mode` obligatorio, `""` = modo por defecto) · profile.list/get/set(id) · power.list/get/set(policy) · popout.toggle/open(id, monitor)/close · state.persist/discard (solo con FR-CONF-05).
 
 Patrón de IPC: el target vive en la capa que posee lo que maneja (`PowerIpc` en `services/`, `PopoutIpc` en `popouts/`) y lo instancia `shell.qml`. Solo los servicios registran capacidades en `core/Capabilities.qml`.
 
@@ -125,7 +124,7 @@ Patrón de IPC: el target vive en la capa que posee lo que maneja (`PowerIpc` en
 ## Decisiones de N2 (aprobadas el 2026-12-09)
 
 - Referencia de diseño: la barra actual de Waybar (config-of-nixos `dev` 2de2864); FR-BAR-05 se mide contra sus capturas.
-- Divisores: los dibuja la barra, no son módulos. Regla simplificada: cada zona es un grupo de bloques; abre con U+E0B6 (color del tono del primer bloque, fondo transparente), entre vecinos va U+E0B4 (color del tono anterior sobre el fondo del siguiente) y cierra con U+E0B4 (tono del último bloque). Las variantes de mechabar llegan con la barra completa, así que FR-BAR-05 queda parcial en N2.
+- Divisores: los dibuja la barra, no son módulos. La regla simplificada de N2 la sustituye la de N3, etapa B.
 - Tonos: `modules.<id>.tone` ∈ {a, b, c}; el tono por defecto lo declara cada módulo (workspaces a, time c, date b, battery c). Paleta: `toneA` #0A131D, `toneB` #122131, `toneC` #1C2D3E.
 - `time`: `<U+F43A> HH:mm`; `date`: ` <U+F0E17> dd-MM`. Fuente: `SystemClock` con precisión de minutos.
 - Margen lateral fijo de 4 px y `monitors.default.height = 42`.
@@ -165,6 +164,17 @@ Reglas y criterios: especificación rev 292 (FR-BAR-04 detalle de N3, FR-BAR-08 
 - Sensor de temperatura: `modules.cputemp.sensor` {chip, label}; sin él, `k10temp/Tctl` o `coretemp/Package id 0`.
 - Mensajes debug: apagados por defecto; `ALKSHELL_DEBUG=1` o `programs.alkshell.debug`. Van solo al journal, no al registro en memoria. FR-BAR-08 se comprueba con debug activado.
 - Temperatura con un decimal; `cpu` oculto hasta la segunda muestra (1 s); `backlight`: primer dispositivo, vigilancia del archivo y sondeo de respaldo de 5 s, en pausa con la barra oculta; el paso no lineal de `brightnessctl -e4` es el de la referencia.
+
+### Etapa B (aprobada el 2026-12-13)
+
+- FR-BAR-05 completa (cierra la desviación «parcial (divisores)»): `"fade-out"` y `"fade-in"` son palabras reservadas en las listas de zona (`core/Groups.js`). `fade-out` cierra con ▓▒ el grupo del módulo anterior; `fade-in` abre con ▒▓ el del siguiente; una marca se descarta con su módulo de al lado y no produce aviso de id inexistente.
+- Tono `none`: sin fondo ni divisores, no pertenece a ningún grupo. Por defecto en `menu`, `window` y `powermenu` (en la etapa C, `mpris` y `notifications`).
+- Divisores: un grupo abre con U+E0B6 (▒▓ tras `fade-in`) y cierra con U+E0B4 (▓▒ con `fade-out`). Entre vecinos va U+E0B6 (tono siguiente sobre el anterior), y U+E0B4 (anterior sobre el siguiente) en los grupos abiertos con ▒▓.
+- Listas por defecto: left [menu, workspaces, window]; center [cputemp, memory, cpu, fade-out, power, fade-in, time, date]; right [backlight, battery, fade-out, powermenu].
+- IPC: `bar.toggle/open/close(monitor)`; `""` actúa sobre el monitor activo. Un popout no se abre en una barra oculta: error.
+- Modo `auto`: empieza oculta, aparece con el cursor en el borde superior (superficie de 1 px, `alkshell-bar-edge`, permanente), se oculta `hideDelay` después de que el cursor salga, nunca con un popout abierto o el cursor encima, y no reserva espacio. `bar.open` la muestra y arranca la cuenta.
+- Hover (`theme.colors.hoverBackground` y `hoverForeground` al 75 %) en todos los bloques cuyo clic hace algo; los de tono `none`, con radio de 16 px.
+- FR-BAR-08: cada módulo sondea solo mientras su barra se muestra (`modules/PollUser.qml`).
 
 ## Desviaciones conocidas
 
