@@ -6,7 +6,8 @@ import "../core/Groups.js" as Groups
 // A bar zone: blocks in groups, with the dividers of the reference bar (FR-BAR-05). A group opens
 // with U+E0B6 (or ▒▓ after a "fade-in") and closes with U+E0B4 (or ▓▒ before a "fade-out").
 // Between neighbours it is U+E0B6, or U+E0B4 in a group opened with ▒▓. A block with tone "none"
-// has no dividers and belongs to no group. Blocks that are not shown drop out.
+// has no dividers and belongs to no group. Blocks that are not shown drop out, and a "fade-out" and
+// a "fade-in" with no shown block between them are both ignored: the groups join.
 Item {
     id: root
 
@@ -32,19 +33,25 @@ Item {
     // Tells each shown block how to open and whether it closes its group.
     function refresh(): void {
         const shown = root.blocks().filter(b => b && b.shown);
+        const fadeIn = shown.map(b => b.fadeIn);
+        const fadeOut = shown.map(b => b.fadeOut);
+        for (let i = 1; i < shown.length; i++) {
+            if (fadeOut[i - 1] && fadeIn[i])
+                fadeOut[i - 1] = fadeIn[i] = false;
+        }
         let previous = null;
         let fadedIn = false;
         for (let i = 0; i < shown.length; i++) {
             const block = shown[i];
             const flat = block.tone === "none";
-            const starts = previous === null || previous.tone === "none" || previous.fadeOut || block.fadeIn;
+            const starts = previous === null || previous.tone === "none" || fadeOut[i - 1] || fadeIn[i];
             if (starts)
-                fadedIn = block.fadeIn;
-            block.opening = flat ? "" : starts ? (block.fadeIn ? "fade" : "cap") : fadedIn ? "after" : "before";
+                fadedIn = fadeIn[i];
+            block.opening = flat ? "" : starts ? (fadeIn[i] ? "fade" : "cap") : fadedIn ? "after" : "before";
             block.prevTone = !starts && !flat ? previous.tone : "";
             const next = i + 1 < shown.length ? shown[i + 1] : null;
-            const ends = next === null || next.tone === "none" || next.fadeIn || block.fadeOut;
-            block.closing = flat || !ends ? "" : block.fadeOut ? "fade" : "cap";
+            const ends = next === null || next.tone === "none" || fadeIn[i + 1] || fadeOut[i];
+            block.closing = flat || !ends ? "" : fadeOut[i] ? "fade" : "cap";
             previous = block;
         }
     }

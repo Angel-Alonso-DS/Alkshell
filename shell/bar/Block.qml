@@ -11,6 +11,8 @@ import "../theme"
 //   property string monitorName            set by the bar to its connector
 //   readonly property string defaultAction "popout" when a click on the module opens its popout
 //   property color textColor               set by the bar: text colour that reads on the block's tone
+//   readonly property string hoverStyle    what a hover changes, as in style.css: "text" or "background"
+//                                          (absent: nothing)
 //   property bool barVisible               set by the bar: false while it is hidden (stop polling)
 //   readonly property string tooltipText   text of the tooltip (FR-BAR-11); empty or absent: no tooltip
 Item {
@@ -88,10 +90,12 @@ Item {
     readonly property string closingGlyph: ({ "cap": "\uE0B4", "fade": "\u2593\u2592" })[root.closing] || ""
     readonly property color closingColor: Theme.tone(root.tone)
 
-    // A block that a click does something on takes the hover colours of the reference (style.css).
-    // Writable for the tests: sway headless has no pointer.
+    // A block that a click does something on shows the hover its module declares (style.css changes
+    // the text of some and the background of others). `hovered` is writable for the tests: sway
+    // headless has no pointer.
     property bool hovered: hover.hovered
-    readonly property bool highlighted: root.hovered && root.action !== null
+    readonly property string hoverStyle: loader.item && loader.item.hoverStyle ? loader.item.hoverStyle : ""
+    readonly property bool highlighted: root.hovered && root.action !== null && root.hoverStyle !== ""
 
     visible: root.shown
     implicitWidth: openingDivider.width + body.width + closingDivider.width
@@ -109,7 +113,7 @@ Item {
     Binding {
         target: loader.item
         property: "textColor"
-        value: root.highlighted ? Theme.hoverText : root.textColor
+        value: root.highlighted && root.hoverStyle === "text" ? Theme.hoverText : root.textColor
         when: loader.item !== null && loader.item.textColor !== undefined
     }
 
@@ -126,9 +130,9 @@ Item {
         x: openingDivider.width
         width: loader.item ? loader.item.implicitWidth : 0
         height: root.height
-        color: root.highlighted ? Theme.hoverBackground : Theme.tone(root.tone)
-        // A block without a background of its own is rounded when hovered (#custom-power).
-        radius: root.tone === "none" ? Theme.hoverRadius : 0
+        readonly property bool tinted: root.highlighted && root.hoverStyle === "background"
+        color: body.tinted ? Theme.hoverBackground : Theme.tone(root.tone)
+        radius: body.tinted ? Theme.hoverRadius : 0
 
         HoverHandler {
             id: hover

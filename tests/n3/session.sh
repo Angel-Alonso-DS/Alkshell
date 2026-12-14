@@ -30,7 +30,11 @@ bar_visible() { status | jq '.bars[] | select(.screen == "HEADLESS-1") | .visibl
 
 echo "FR-BAR-02 / 04: default lists and the session modules"
 fixtures "$F"
-EXTRA_ENV=(T_PROC="$F/proc" T_SYS="$F/sys")
+N3_HERE=$HERE
+HERE=$N3_HERE/../m0 # bus.sh looks for ctl.py there
+up session ppd
+HERE=$N3_HERE
+EXTRA_ENV+=(T_PROC="$F/proc" T_SYS="$F/sys")
 start session - - harness || exit 1
 ready || bad "the bar did not come up"
 check "default lists" '.config.monitors.default.modules | .left == ["menu","workspaces","window"] and .center == ["cputemp","memory","cpu","fade-out","power","fade-in","time","date"] and .right == ["backlight","battery","fade-out","powermenu"]' "$(status)"
@@ -55,21 +59,26 @@ dividers "a flat block has none" menu "" ""
 dividers "cputemp opens the centre group" cputemp '\uE0B6' ""
 dividers "memory, same group" memory '\uE0B6' ""
 dividers "cpu closes it before the fade-out" cpu '\uE0B6' '\u2593\u2592'
+dividers "the power logo alone between the two cuts" power '\\uE0B6' '\\uE0B4'
 dividers "time opens with the fade-in" time '\u2592\u2593' ""
 dividers "date, same group: U+E0B4 between them" date '\uE0B4' '\uE0B4'
 dividers "no battery: its fade-out goes with it" backlight '\uE0B6' '\uE0B4'
 check "menu has no background" '.background == "#00000000"' "$(block menu)"
 check "no warning for the reserved words" '.errors | map(select(.code == "unknown-module")) == []' "$(errors_raw)"
 
-echo "Hover (style.css): only blocks a click does something on"
-ipc harness pointer date true "" >/dev/null
-check "date (popout): hover background" '.highlighted and .background == "#16283a"' "$(block date)"
-check "and hover text" '.color == "#bfcdedeb"' "$(ipc harness module date "")"
-ipc harness pointer date false "" >/dev/null
-check "back to its tone" '.highlighted == false and .background == "#122131"' "$(block date)"
-ipc harness pointer menu true "" >/dev/null
-check "menu without an action: none" '.highlighted == false and .background == "#00000000"' "$(block menu)"
-ipc harness pointer menu false "" >/dev/null
+echo "Hover (style.css, module by module): only blocks a click does something on"
+over_block() { ipc harness pointer "$1" "$2" "" >/dev/null; }
+over_block date true
+check "date (popout): the text changes" '.color == "#bfcdedeb"' "$(ipc harness module date "")"
+check "and the background does not" '.highlighted and .background == "#122131" and .radius == 0' "$(block date)"
+over_block date false
+check "back to normal" '.color == "#dbf7f5"' "$(ipc harness module date "")"
+over_block menu true
+check "menu without an action: nothing" '.highlighted == false' "$(block menu)"
+over_block menu false
+over_block power true
+check "the power logo does not change" '.highlighted == false and .background == "#68dddd"' "$(block power)"
+over_block power false
 
 echo "FR-BAR-09: menu.activate without an action"
 R=$(ipc menu activate)
@@ -96,8 +105,19 @@ check "no popout left" '.popout == null' "$(status)"
 expect "with its reason in the log" grep -q '\[popout\] close id=date monitor=HEADLESS-1 reason=bar-hidden' <<<"$(clean)"
 ipc bar open "" >/dev/null
 stop
+unset DBUS_SYSTEM_BUS_ADDRESS
+EXTRA_ENV=()
 
-printf '%s\n' '{ "version": 1, "monitors": { "default": { "visibility": "onDemand" } }, "modules": { "menu": { "action": { "type": "exec", "argv": ["touch", "'"$WORK"'/menu-ran"] } } } }' >"$WORK/config-ondemand.json"
+echo "FR-BAR-05: without power-profiles-daemon the two cuts around the logo are dropped"
+start noppd - - harness || exit 1
+ready || bad "the bar did not come up"
+sleep 1.5
+check "no power block" '.shown == false' "$(ipc harness module power "")"
+check "cpu does not close the group" '.close == ""' "$(ipc harness block cpu "")"
+check "and time joins it with the normal divider" ".open == \"$(printf '%b' '\\uE0B6')\"" "$(ipc harness block time "")"
+stop
+
+printf '%s\n' '{ "version": 1, "monitors": { "default": { "visibility": "onDemand" } }, "modules": { "menu": { "action": { "type": "exec", "argv": ["touch", "'"$WORK"'/menu-ran"] } }, "powermenu": { "action": { "type": "exec", "argv": ["true"] } } } }' >"$WORK/config-ondemand.json"
 echo "FR-BAR-06: onDemand starts hidden; FR-BAR-09: menu.activate runs the configured action"
 start ondemand "$WORK/config-ondemand.json" - harness || exit 1
 ready || bad "the bar did not come up"
@@ -108,7 +128,11 @@ sleep 0.5
 check "shown" '. == 42' "$(reserved)"
 check "menu.activate" '. == {ok: true}' "$(ipc menu activate)"
 ipc harness pointer menu true "" >/dev/null
-check "with an action menu takes the hover background, rounded" '.highlighted and .background == "#16283a" and .radius == 16' "$(ipc harness block menu "")"
+check "with an action menu changes its text" '.color == "#bfcdedeb"' "$(ipc harness module menu "")"
+check "and not its background" '.background == "#00000000"' "$(ipc harness block menu "")"
+ipc harness pointer powermenu true "" >/dev/null
+check "powermenu takes the hover background, rounded" '.background == "#16283a" and .radius == 16' "$(ipc harness block powermenu "")"
+check "and keeps its accent glyph" '.color == "#68dddd"' "$(ipc harness module powermenu "")"
 poll 3 test -e "$WORK/menu-ran" && ok "the action ran" || bad "the action did not run"
 stop
 
@@ -177,6 +201,7 @@ ready || bad "the bars did not come up"
 for m in monitor:F0379 usb:F02CA; do
     check "the secondary bar has ${m%:*}" ".shown and .text == \"$(glyph ${m#*:})\"" "$(ipc harness module "${m%:*}" HEADLESS-2)"
 done
+check "monitor has no background" '.background == "#00000000" and .open == ""' "$(ipc harness block monitor HEADLESS-2)"
 check "and the window title" '.shown and .text == "Desktop"' "$(ipc harness module window HEADLESS-2)"
 check "not the main bar's modules" '.ok == false' "$(ipc harness module powermenu HEADLESS-2)"
 check "and the main bar has no usb" '.ok == false' "$(ipc harness module usb HEADLESS-1)"

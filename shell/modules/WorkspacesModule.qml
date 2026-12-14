@@ -37,6 +37,7 @@ Item {
 
                 Rectangle {
                     anchors.fill: parent
+                    radius: Theme.hoverRadius
                     color: hover.hovered ? Theme.hoverBackground : "transparent"
                 }
 
@@ -47,9 +48,10 @@ Item {
                     text: button.look.glyph
                     textFormat: Text.PlainText
                     color: {
-                        if (hover.hovered)
-                            return Theme.hoverText;
-                        return button.look.state === "focused" ? Theme.accent : Theme.foreground;
+                        // The focused one keeps the accent when hovered, as in style.css.
+                        if (button.look.state === "focused")
+                            return Theme.accent;
+                        return hover.hovered ? Theme.hoverText : Theme.foreground;
                     }
                     font.family: Theme.fontFamily
                     font.pixelSize: button.look.state === "focused" ? Theme.activeWorkspaceSize : Theme.fontSize

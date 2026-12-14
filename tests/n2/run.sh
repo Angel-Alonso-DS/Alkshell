@@ -174,6 +174,18 @@ closing 2 "a fade-out before a flat block is drawn" "$FADE_OUT" "$C"
 check "only the unknown id is reported, not the reserved words" '[.errors[] | select(.code == "unknown-module") | .module] == ["nope"]' "$(errors_raw)"
 stop
 
+echo "FR-BAR-05: a fade-out and a fade-in with no shown block between them are both ignored"
+start joined config-joined.json - harness || exit 1
+sleep 0.5
+for zone in "left:a hidden module between" "right:nothing between"; do
+    Z=$(ipc harness zone "${zone%%:*}")
+    check "${zone#*:}: one group" '[.blocks[] | select(.shown) | [.open.glyph, .close.glyph]] == [["\uE0B6",""],["\uE0B6","\uE0B4"]]' "$Z"
+    check "${zone#*:}: joined with the normal divider" '[.blocks[] | select(.shown)][1].open | .color == "#122131" and .background == "#0a131d"' "$Z"
+done
+Z=$(ipc harness zone center)
+check "with a shown block between, both marks stay" '[.blocks[] | select(.shown) | [.open.glyph, .close.glyph]] == [["\uE0B6","\u2593\u2592"],["\uE0B6","\uE0B4"],["\u2592\u2593","\uE0B4"]]' "$Z"
+stop
+
 echo "FR-BAR-04: without a Hyprland session the Workspaces adapter is unavailable and the module is hidden"
 start ws-nohypr - - harness || exit 1
 W_STATE=$(ipc harness workspacesState)

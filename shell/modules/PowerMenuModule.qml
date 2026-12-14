@@ -7,6 +7,7 @@ ButtonGlyph {
     id: root
 
     readonly property string defaultTone: "none"
+    readonly property string hoverStyle: "background"
 
     glyph: Format.GLYPH.powermenu
     glyphColor: Qt.colorEqual(root.textColor, Theme.foreground) ? Theme.accent : root.textColor
