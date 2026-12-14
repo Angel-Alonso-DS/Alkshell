@@ -1,22 +1,31 @@
 #!/usr/bin/env bash
-# N3 stage B in the Hyprland session — run it yourself, once per machine (~2 min).
+# N3 stage B in the Hyprland session — run it yourself, once per machine (~3 min).
 #
 #   session.sh
 #
-# Checks `bar.*` (the reserved space, popouts), the window title, `menu.activate` and FR-BAR-08 (no poll
-# with the bar hidden for 60 s). DO NOT USE THE MACHINE while it runs: it hides and shows the bar, switches
+# Checks `bar.*` (the reserved space, popouts), the window title, `menu.activate`, FR-BAR-08 (no poll with
+# the bar hidden for 60 s), the hover colours and the "auto" visibility (with a kitty that records clicks). DO NOT USE THE MACHINE while it runs: it hides and shows the bar, switches
 # to an empty workspace and opens its own sentinel window. To see the polls it RESTARTS the alkshell unit
-# with ALKSHELL_DEBUG=1 and restarts it again on exit. No sudo, no configuration change.
+# with ALKSHELL_DEBUG=1 and restarts it again on exit. For "auto" it STOPS the unit and runs the same
+# package by hand with a config.json of its own (a temporary XDG_CONFIG_HOME under $OUT; yours is not
+# read or written), then starts the unit again. No sudo, no configuration change.
 HERE_N3=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 OUT=${OUT:-/tmp/alkshell-n3-local-$(hostname)}
 # shellcheck source=../../m0/local/lib.sh
 . "$HERE_N3/../../m0/local/lib.sh"
 preflight || { summary; exit 1; }
+if hyprctl -j layers | jq -e '[.[].levels[][] | select(.namespace == "waybar")] | length > 0' >/dev/null; then
+    echo "  Waybar is running: close it for this test (the reserved space and the top edge are measured)."
+    exit 1
+fi
 wait_shell() { local _; for _ in $(seq 1 50); do ipc shell status 2>/dev/null | jq -e '.bars | length > 0' >/dev/null 2>&1 && return 0; sleepms 200; done; return 1; }
 debug_off() { systemctl --user unset-environment ALKSHELL_DEBUG; systemctl --user restart alkshell; }
-trap 'debug_off; cleanup' EXIT
+AUTO=""
+stop_auto() { [ -n "$AUTO" ] && kill "$AUTO" 2>/dev/null && wait "$AUTO" 2>/dev/null; AUTO=""; }
+trap 'stop_auto; debug_off; cleanup' EXIT
 systemctl --user set-environment ALKSHELL_DEBUG=1
 systemctl --user restart alkshell
+pkg_bin=$(systemctl --user show alkshell -p ExecStart --value | sed -n 's/.*path=\([^ ;]*\).*/\1/p')
 wait_shell || { bad "the shell did not come back after the restart"; summary; exit 1; }
 sleepms 3000
 ask() { local a; read -r -p "  $1 [y/n] " a </dev/tty; [ "$a" = y ] && ok "$2" || bad "$2"; }
@@ -25,14 +34,14 @@ reserved() { hyprctl -j monitors | jq --arg m "$MON" '.[] | select(.name == $m) 
 height=$(ipc shell status | jq --arg m "$MON" '.bars[] | select(.screen == $m) | .height')
 echo "  monitor $MON, bar height $height, lists: $(ipc shell status | jq -c --arg m "$MON" '.monitors[$m].modules')"
 
-echo "FR-BAR-06: bar.hide / show / toggle (the focused monitor)"
+echo "FR-BAR-06: bar.close / open / toggle (the focused monitor)"
 [ "$(reserved)" = "$height" ] && ok "visible: Hyprland reserves $height px" || bad "reserved top is $(reserved), expected $height"
-ipc bar hide "" >/dev/null; sleepms 500
-[ "$(reserved)" = 0 ] && ok "hide: the space is released" || bad "hide: reserved top is $(reserved)"
+ipc bar close "" >/dev/null; sleepms 500
+[ "$(reserved)" = 0 ] && ok "close: the space is released" || bad "close: reserved top is $(reserved)"
 R=$(ipc popout open date "")
 jq -e '.ok == false' <<<"$R" >/dev/null && ok "a popout does not open on a hidden bar: $(jq -r .error <<<"$R")" || bad "popout on a hidden bar: $R"
-ipc -- bar show "" >/dev/null; sleepms 500
-[ "$(reserved)" = "$height" ] && ok "show: it reserves $height px again" || bad "show: reserved top is $(reserved)"
+ipc bar open "" >/dev/null; sleepms 500
+[ "$(reserved)" = "$height" ] && ok "open: it reserves $height px again" || bad "open: reserved top is $(reserved)"
 ipc bar toggle "" >/dev/null; sleepms 300; a=$(reserved); ipc bar toggle "" >/dev/null; sleepms 300; b=$(reserved)
 [ "$a" = 0 ] && [ "$b" = "$height" ] && ok "toggle hides and shows" || bad "toggle: reserved $a then $b"
 
@@ -54,14 +63,68 @@ jq -e '.ok == false' <<<"$R" >/dev/null && ok "answers ok false: $(jq -r .error 
 ask "Are the menu button (left) and the power menu button (far right) on the bar?" "menu and powermenu buttons"
 
 echo "FR-BAR-08: 60 s with every bar hidden"
-for m in $(hyprctl -j monitors | jq -r '.[].name'); do ipc bar hide "$m" >/dev/null; done
+for m in $(hyprctl -j monitors | jq -r '.[].name'); do ipc bar close "$m" >/dev/null; done
 sleepms 1000; mark; sleepms 60000
 n=$(logs | grep -c '\[poll\]')
 [ "$n" -eq 0 ] && ok "no [poll] line in 60 s" || bad "$n [poll] lines with the bars hidden" "$(logs | grep '\[poll\]' | head -3)"
 mark
-for m in $(hyprctl -j monitors | jq -r '.[].name'); do ipc -- bar show "$m" >/dev/null; done
+for m in $(hyprctl -j monitors | jq -r '.[].name'); do ipc bar open "$m" >/dev/null; done
 sleepms 3000
 n=$(logs | grep -c '\[poll\]')
-[ "$n" -ge 1 ] && ok "polling resumes when shown ($n lines in 3 s)" || bad "no [poll] line after showing the bars"
+[ "$n" -ge 1 ] && ok "polling resumes when opened ($n lines in 3 s)" || bad "no [poll] line after opening the bars"
 [ -n "$(log_problems)" ] && bad "warnings or errors in the log" "$(log_problems | head -5)" || ok "no warnings or errors since the mark"
+
+echo "Hover (FR-BAR-05 colours of style.css)"
+ask "Move the pointer over the date and the NixOS logo, and leave it there: hover background and lighter text, and normal again when you leave?" "hover on blocks with a click"
+ask "And no change over the time, the temperature or the battery (nothing happens on click)?" "no hover on blocks without a click"
+
+echo "FR-BAR-06: auto (hand-run instance with its own config.json)"
+mkdir -p "$OUT/auto-config/alkshell" "$OUT/auto-state"
+printf '%s\n' '{ "version": 1, "monitors": { "default": { "visibility": "auto" } } }' >"$OUT/auto-config/alkshell/config.json"
+systemctl --user stop alkshell
+XDG_CONFIG_HOME="$OUT/auto-config" XDG_STATE_HOME="$OUT/auto-state" "$pkg_bin" >"$OUT/auto.log" 2>&1 &
+AUTO=$!
+wait_shell || { bad "the hand-run instance did not start" "$(tail -5 "$OUT/auto.log")"; summary; exit 1; }
+shown() { ipc shell status | jq --arg m "$MON" '.bars[] | select(.screen == $m) | .visible'; }
+read -r _ X0 Y0 W H _ _ <<<"$(monitors | awk -v n="$MON" '$1 == n')"
+move() { hyprctl dispatch "hl.dsp.cursor.move({ x = $1, y = $2 })" >/dev/null; wlrctl pointer move 1 0; wlrctl pointer move -1 0; sleepms 100; }
+away() { move $((X0 + W / 2)) $((Y0 + H / 2)); }
+away; sleepms 1500
+[ "$(shown)" = false ] && ok "starts hidden" || bad "visible at start"
+[ "$(reserved)" = 0 ] && ok "reserves no space" || bad "reserved top is $(reserved)"
+edge=$(hyprctl -j layers | jq -c --arg m "$MON" '[.[$m].levels[][] | select(.namespace == "alkshell-bar-edge")][0] | [.x, .y, .w, .h]')
+jq -e --argjson y "$Y0" '.[1] == $y and .[3] == 1' <<<"$edge" >/dev/null && ok "the edge strip is 1 px at the top: $edge" || bad "edge strip: $edge"
+
+# A window right under the strip that records the mouse: a click on its first rows must reach it.
+CLICKS=$OUT/clicks
+: >"$CLICKS"
+kill_sentinels # still on the empty workspace of the window title test
+sleepms 500
+kitty --class alkshell-sentinel-click -o window_padding_width=0 -o cursor_blink_interval=0 -e sh -c 'stty raw -echo; printf "\033[?1000h\033[?1006h"; exec cat >"$1"' _ "$CLICKS" >/dev/null 2>&1 &
+SENTINELS+=("$!")
+sleepms 1500
+place click $((X0 + 100)) "$Y0" 500 300
+click_at $((X0 + 300)) $((Y0 + 1)); sleepms 300
+grep -q '\[<0;[0-9]*;1M' "$CLICKS" && ok "a click 1 px below the edge reaches the window (its first row)" || bad "the window did not get the click at y=$((Y0 + 1))" "$(cat -v "$CLICKS" | head -c 200)"
+
+away; sleepms 1500
+move $((X0 + W / 2)) "$Y0"; sleepms 300
+[ "$(shown)" = true ] && ok "the pointer on the top edge shows the bar" || bad "the edge did not show the bar"
+[ "$(reserved)" = 0 ] && ok "still reserves no space" || bad "reserved top is $(reserved)"
+sleepms 1500
+[ "$(shown)" = true ] && ok "it stays while the pointer is there (no flicker expected: watch it)" || bad "it hid with the pointer on the edge"
+move $((X0 + W / 2)) $((Y0 + 20)); sleepms 1500
+[ "$(shown)" = true ] && ok "and with the pointer over the bar" || bad "it hid with the pointer over the bar"
+away; sleepms 500
+[ "$(shown)" = true ] && ok "still shown 0.5 s after leaving" || bad "it hid at once"
+sleepms 1200
+[ "$(shown)" = false ] && ok "hidden hideDelay after leaving" || bad "it did not hide"
+ipc bar open "" >/dev/null; ipc popout open date "" >/dev/null; sleepms 2000
+[ "$(shown)" = true ] && ok "it does not hide with a popout open" || bad "it hid with the popout open"
+ipc popout close >/dev/null; sleepms 1800
+[ "$(shown)" = false ] && ok "and hides once it is closed" || bad "still shown after closing the popout"
+ask "Did the bar appear and disappear cleanly, without flickering?" "auto: no flicker"
+n=$(grep -cE '^\s*(WARN|ERROR)' <(sed 's/\x1b\[[0-9;]*m//g' "$OUT/auto.log"))
+info "$n warning or error lines in $OUT/auto.log"
+stop_auto
 summary
