@@ -6,7 +6,7 @@ import "Format.js" as Format
 ButtonGlyph {
     id: root
 
-    readonly property string defaultTone: "a"
+    readonly property string defaultTone: "none"
 
     glyph: Format.GLYPH.powermenu
     glyphColor: Qt.colorEqual(root.textColor, Theme.foreground) ? Theme.accent : root.textColor

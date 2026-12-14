@@ -86,6 +86,38 @@
             return JSON.stringify({ ok: true });
         }
 
+        // Stage B: how a block is drawn (dividers, background).
+        function block(id: string, monitor: string): string {
+            const bar = _bar(monitor);
+            const b = bar ? bar.block(id) : null;
+            if (!b)
+                return JSON.stringify({ ok: false, error: "no block " + id });
+            return JSON.stringify({
+                ok: true,
+                open: b.openingGlyph,
+                close: b.closingGlyph,
+                background: String(b.button.color),
+                radius: b.button.radius,
+                highlighted: b.highlighted
+            });
+        }
+
+        // Sway headless has no pointer: say it is over a block, the bar or the top edge.
+        function pointer(target: string, over: bool, monitor: string): string {
+            const bar = _bar(monitor);
+            if (!bar)
+                return JSON.stringify({ ok: false, error: "no bar" });
+            if (target === "bar")
+                bar.barHovered = over;
+            else if (target === "edge")
+                bar.edgeHovered = over;
+            else if (bar.block(target))
+                bar.block(target).hovered = over;
+            else
+                return JSON.stringify({ ok: false, error: "no block " + target });
+            return JSON.stringify({ ok: true });
+        }
+
         function _label(item: var): var {
             return Array.from(item.children).find(c => c.font !== undefined);
         }

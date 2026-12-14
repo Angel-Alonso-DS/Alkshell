@@ -2,9 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 
-// IPC target `bar` (FR-BAR-06): show, hide or toggle the bar of a monitor ("" = the active one).
-// From the command line `show` needs `--` (`ipc call -- bar show ""`): Quickshell 0.3.0 reads a
-// bare `show` as its own `ipc show` subcommand.
+// IPC target `bar` (FR-BAR-06): open, close or toggle the bar of a monitor ("" = the active one).
 Scope {
     IpcHandler {
         target: "bar"
@@ -13,11 +11,11 @@ Scope {
             return JSON.stringify(BarVisibility.set(monitor, null));
         }
 
-        function show(monitor: string): string {
+        function open(monitor: string): string {
             return JSON.stringify(BarVisibility.set(monitor, true));
         }
 
-        function hide(monitor: string): string {
+        function close(monitor: string): string {
             return JSON.stringify(BarVisibility.set(monitor, false));
         }
     }

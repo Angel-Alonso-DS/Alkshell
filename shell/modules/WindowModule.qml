@@ -7,7 +7,7 @@ import "Format.js" as Format
 Item {
     id: root
 
-    readonly property string defaultTone: "a"
+    readonly property string defaultTone: "none"
     property color textColor: Theme.foreground
 
     implicitWidth: label.implicitWidth + 24

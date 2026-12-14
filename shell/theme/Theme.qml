@@ -47,8 +47,13 @@ Singleton {
     readonly property real borderAlpha: 0.6
     readonly property real hoverForegroundAlpha: 0.75
 
-    // Block colour for a tone id ("a", "b", "c", "accent"); unknown ids fall back to "a".
+    // Text of a hovered block.
+    readonly property color hoverText: Qt.rgba(root.hoverForeground.r, root.hoverForeground.g, root.hoverForeground.b, root.hoverForegroundAlpha)
+
+    // Block colour for a tone id ("a", "b", "c", "accent", "none"); unknown ids fall back to "a".
     function tone(id: string): color {
+        if (id === "none")
+            return "transparent";
         return root.colors["tone" + id.charAt(0).toUpperCase() + id.slice(1)] || root.colors.toneA;
     }
 
@@ -60,6 +65,7 @@ Singleton {
     // ---- Fixed geometry (px).
     readonly property int borderWidth: 1
     readonly property int cornerRadius: 12
+    readonly property int hoverRadius: 16
     readonly property int paddingTop: 6
     readonly property int paddingSide: 4
     readonly property int paddingBottom: 6

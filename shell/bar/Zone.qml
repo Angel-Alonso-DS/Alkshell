@@ -1,25 +1,22 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import "../theme"
+import "../core/Groups.js" as Groups
 
-// A bar zone: a group of blocks with its dividers (N2 simplified rule). Opens with U+E0B6
-// (first block's tone), U+E0B4 between neighbours, and closes with U+E0B4 (last block's tone).
-// Blocks that are not shown (module failed, unavailable) drop out of the group.
+// A bar zone: blocks in groups, with the dividers of the reference bar (FR-BAR-05). A group opens
+// with U+E0B6 (or ▒▓ after a "fade-in") and closes with U+E0B4 (or ▓▒ before a "fade-out").
+// Between neighbours it is U+E0B6, or U+E0B4 in a group opened with ▒▓. A block with tone "none"
+// has no dividers and belongs to no group. Blocks that are not shown drop out.
 Item {
     id: root
 
+    // Module ids and the marks of core/Groups.js.
     required property var ids
     required property string screenName
     // Whether the bar is shown, passed on to the blocks.
     property bool barVisible: true
     // The bar's tooltip, passed on to the blocks.
     property var tooltip: null
-    // Tone of the last shown block; "" while the zone is empty.
-    property string lastTone: ""
-    // Closing divider (read by the tests).
-    readonly property string closingGlyph: root.lastTone !== "" ? "\uE0B4" : ""
-    readonly property color closingColor: Theme.tone(root.lastTone)
 
     // Blocks in order, for the tests.
     function blocks(): var {
@@ -32,17 +29,24 @@ Item {
     implicitWidth: row.implicitWidth
     implicitHeight: parent ? parent.height : 0
 
-    // Recomputes each block's previous neighbour and the closing divider.
+    // Tells each shown block how to open and whether it closes its group.
     function refresh(): void {
-        let prev = "";
-        for (let i = 0; i < repeater.count; i++) {
-            const block = repeater.itemAt(i);
-            if (!block || !block.shown)
-                continue;
-            block.prevTone = prev;
-            prev = block.tone;
+        const shown = root.blocks().filter(b => b && b.shown);
+        let previous = null;
+        let fadedIn = false;
+        for (let i = 0; i < shown.length; i++) {
+            const block = shown[i];
+            const flat = block.tone === "none";
+            const starts = previous === null || previous.tone === "none" || previous.fadeOut || block.fadeIn;
+            if (starts)
+                fadedIn = block.fadeIn;
+            block.opening = flat ? "" : starts ? (block.fadeIn ? "fade" : "cap") : fadedIn ? "after" : "before";
+            block.prevTone = !starts && !flat ? previous.tone : "";
+            const next = i + 1 < shown.length ? shown[i + 1] : null;
+            const ends = next === null || next.tone === "none" || next.fadeIn || block.fadeOut;
+            block.closing = flat || !ends ? "" : block.fadeOut ? "fade" : "cap";
+            previous = block;
         }
-        root.lastTone = prev;
     }
 
     Row {
@@ -53,32 +57,22 @@ Item {
         Repeater {
             id: repeater
 
-            model: root.ids
+            model: Groups.parse(root.ids)
             onItemAdded: root.refresh()
             onItemRemoved: root.refresh()
 
             delegate: Block {
-                required property string modelData
+                required property var modelData
 
-                moduleId: modelData
+                moduleId: modelData.id
+                fadeIn: modelData.fadeIn
+                fadeOut: modelData.fadeOut
                 screenName: root.screenName
                 tooltip: root.tooltip
                 barVisible: root.barVisible
                 onShownChanged: root.refresh()
                 onToneChanged: root.refresh()
             }
-        }
-
-        Text {
-            visible: root.lastTone !== ""
-            height: row.height
-            verticalAlignment: Text.AlignVCenter
-            text: ""
-            textFormat: Text.PlainText
-            color: Theme.tone(root.lastTone)
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.dividerSize
-            font.bold: Theme.fontBold
         }
     }
 }

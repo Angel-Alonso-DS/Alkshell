@@ -48,7 +48,7 @@ Item {
                     textFormat: Text.PlainText
                     color: {
                         if (hover.hovered)
-                            return Qt.rgba(Theme.hoverForeground.r, Theme.hoverForeground.g, Theme.hoverForeground.b, Theme.hoverForegroundAlpha);
+                            return Theme.hoverText;
                         return button.look.state === "focused" ? Theme.accent : Theme.foreground;
                     }
                     font.family: Theme.fontFamily

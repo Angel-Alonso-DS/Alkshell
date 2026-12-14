@@ -6,18 +6,20 @@ import "../core"
 import "../popouts"
 import "../services"
 
-// Whether each bar is shown (FR-BAR-06): `monitors.<connector>.visibility` at startup ("onDemand"
-// starts hidden), then whatever the `bar` IPC target asked for. Not saved across restarts.
-// "auto" is not implemented yet: the bar stays shown.
+// Whether each bar is shown (FR-BAR-06): "always" starts shown, "onDemand" and "auto" hidden; then
+// whatever the `bar` IPC target or, in "auto", the pointer asked for. Not saved across restarts.
 Singleton {
     id: root
 
     // connector -> what IPC asked for. Replaced as a whole, never edited.
     property var requested: ({})
 
+    // `bar.open` on a bar that may already be shown: "auto" bars restart their countdown.
+    signal opened(string screenName)
+
     function visibleOn(screenName: string, visibility: string): bool {
         const asked = root.requested[screenName];
-        return asked !== undefined ? asked : visibility !== "onDemand";
+        return asked !== undefined ? asked : visibility === "always";
     }
 
     // `value`: true, false, or null to toggle; `monitor` "" is the active one. Returns
@@ -41,6 +43,8 @@ Singleton {
             root.requested = next;
             Log.info("bar", (visible ? "shown" : "hidden") + " monitor=" + name);
         }
+        if (value === true)
+            root.opened(name);
         return { ok: true, monitor: name, visible: visible };
     }
 }

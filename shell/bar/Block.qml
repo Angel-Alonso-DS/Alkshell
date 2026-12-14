@@ -3,9 +3,10 @@ import "../core"
 import "../popouts"
 import "../theme"
 
-// One module block: its opening divider plus the coloured body that hosts the module.
+// One module block: the coloured body that hosts the module, with the dividers its zone asks for.
 // Module contract (N2): the root item may declare
-//   readonly property string defaultTone   tone when `modules.<id>.tone` is unset ("a" if absent)
+//   readonly property string defaultTone   tone when `modules.<id>.tone` is unset ("a" if absent); "none":
+//                                          no background and no dividers
 //   property bool available                false hides the block (default true)
 //   property string monitorName            set by the bar to its connector
 //   readonly property string defaultAction "popout" when a click on the module opens its popout
@@ -17,8 +18,15 @@ Item {
 
     required property string moduleId
     required property string screenName
-    // Colour of the previous visible block in the zone; "" when this one is first.
+    // "fade-in" / "fade-out" beside this module in the zone list.
+    property bool fadeIn: false
+    property bool fadeOut: false
+    // Set by the zone. Opening divider: "" (none), "cap" (U+E0B6) or "fade" (▒▓) for the first of a
+    // group; "before" (U+E0B6) or "after" (U+E0B4) between two blocks, with `prevTone` the other one.
+    property string opening: ""
     property string prevTone: ""
+    // Closing divider: "" (none), "cap" (U+E0B4) or "fade" (▓▒).
+    property string closing: ""
     // Whether the bar is shown (FR-BAR-06).
     property bool barVisible: true
     // The bar's tooltip (FR-BAR-11); null in tests that build a block alone.
@@ -71,43 +79,37 @@ Item {
     }
 
     readonly property bool shown: loader.status === Loader.Ready && loader.item.available !== false
-    readonly property bool first: root.prevTone === ""
 
-    // Opening divider (read by the tests): glyph, glyph colour and the colour behind it.
-    readonly property string openingGlyph: root.first ? "\uE0B6" : "\uE0B4"
-    readonly property color openingColor: Theme.tone(root.first ? root.tone : root.prevTone)
-    readonly property color openingBackground: root.first ? "transparent" : Theme.tone(root.tone)
+    // The dividers as drawn (read by the tests): glyph, glyph colour and the colour behind it.
+    // U+E0B6 is the next tone over the previous one, U+E0B4 the previous one over the next.
+    readonly property string openingGlyph: ({ "cap": "\uE0B6", "fade": "\u2592\u2593", "before": "\uE0B6", "after": "\uE0B4" })[root.opening] || ""
+    readonly property color openingColor: Theme.tone(root.opening === "after" ? root.prevTone : root.tone)
+    readonly property color openingBackground: root.opening === "before" ? Theme.tone(root.prevTone) : root.opening === "after" ? Theme.tone(root.tone) : "transparent"
+    readonly property string closingGlyph: ({ "cap": "\uE0B4", "fade": "\u2593\u2592" })[root.closing] || ""
+    readonly property color closingColor: Theme.tone(root.tone)
+
+    // A block that a click does something on takes the hover colours of the reference (style.css).
+    // Writable for the tests: sway headless has no pointer.
+    property bool hovered: hover.hovered
+    readonly property bool highlighted: root.hovered && root.action !== null
 
     visible: root.shown
-    implicitWidth: opening.width + body.width
+    implicitWidth: openingDivider.width + body.width + closingDivider.width
     implicitHeight: parent ? parent.height : 0
 
-    // First block: U+E0B6 in its own tone over nothing. Otherwise: U+E0B4 in the previous
-    // tone over this block's own colour.
-    Rectangle {
-        id: opening
+    Divider {
+        id: openingDivider
 
-        width: glyph.implicitWidth
         height: root.height
+        glyph: root.openingGlyph
+        foreground: root.openingColor
         color: root.openingBackground
-
-        Text {
-            id: glyph
-
-            anchors.verticalCenter: parent.verticalCenter
-            text: root.openingGlyph
-            textFormat: Text.PlainText
-            color: root.openingColor
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.dividerSize
-            font.bold: Theme.fontBold
-        }
     }
 
     Binding {
         target: loader.item
         property: "textColor"
-        value: root.textColor
+        value: root.highlighted ? Theme.hoverText : root.textColor
         when: loader.item !== null && loader.item.textColor !== undefined
     }
 
@@ -121,16 +123,19 @@ Item {
     Rectangle {
         id: body
 
-        x: opening.width
+        x: openingDivider.width
         width: loader.item ? loader.item.implicitWidth : 0
         height: root.height
-        color: Theme.tone(root.tone)
+        color: root.highlighted ? Theme.hoverBackground : Theme.tone(root.tone)
+        // A block without a background of its own is rounded when hovered (#custom-power).
+        radius: root.tone === "none" ? Theme.hoverRadius : 0
 
         HoverHandler {
             id: hover
 
-            enabled: root.tooltip !== null && root.tooltipText !== ""
             onHoveredChanged: {
+                if (root.tooltip === null || root.tooltipText === "")
+                    return;
                 if (hover.hovered)
                     root.tooltip.request(body, root.tooltipText);
                 else
@@ -160,5 +165,15 @@ Item {
                     Modules.reportFailed(root.moduleId, Qt.createComponent(source).errorString());
             }
         }
+    }
+
+    Divider {
+        id: closingDivider
+
+        x: openingDivider.width + body.width
+        height: root.height
+        glyph: root.closingGlyph
+        foreground: root.closingColor
+        color: "transparent"
     }
 }

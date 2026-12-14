@@ -1,5 +1,3 @@
-# `bar show` needs `--`: Quickshell's CLI reads a bare `show` as its own `ipc show` subcommand.
-# Stage B: the session modules (FR-BAR-04), the bar's visibility (FR-BAR-06, FR-BAR-09), polling with
 # the bar hidden (FR-BAR-08) and the desktop's secondary bar (FR-BAR-03). Sourced by run.sh.
 
 # A window of its own, to be the focused one: title in $1. Sets APP (its PID).
@@ -31,9 +29,11 @@ reserved() { sway -t get_workspaces -r | jq '[.[] | select(.output == "HEADLESS-
 bar_visible() { status | jq '.bars[] | select(.screen == "HEADLESS-1") | .visible'; }
 
 echo "FR-BAR-02 / 04: default lists and the session modules"
+fixtures "$F"
+EXTRA_ENV=(T_PROC="$F/proc" T_SYS="$F/sys")
 start session - - harness || exit 1
 ready || bad "the bar did not come up"
-check "default lists" '.config.monitors.default.modules.left == ["menu","workspaces","window"] and .config.monitors.default.modules.right == ["backlight","battery","powermenu"]' "$(status)"
+check "default lists" '.config.monitors.default.modules | .left == ["menu","workspaces","window"] and .center == ["cputemp","memory","cpu","fade-out","power","fade-in","time","date"] and .right == ["backlight","battery","fade-out","powermenu"]' "$(status)"
 shows "menu shows its glyph" menu ".shown and .text == \"$(glyph F40E)\""
 shows "powermenu shows its glyph, in the accent colour" powermenu ".shown and .text == \"$(glyph 23FB)\" and .color == \"#68dddd\""
 shows "window says Desktop without a window" window '.shown and .text == "Desktop"'
@@ -44,18 +44,44 @@ shows "and Desktop again when it closes" window '.text == "Desktop"'
 window "$(printf 'x%.0s' $(seq 1 60))"
 shows "a long title is cut to 50 characters, the last one an ellipsis" window '(.text | length) == 50 and (.text | endswith("…"))'
 close_window
+EXTRA_ENV=()
+
+echo "FR-BAR-05: groups and dividers with the default lists"
+block() { ipc harness block "$1" "${2:-}"; }
+dividers() { check "$1: $3 | $4" ".open == \"$(printf '%b' "$3")\" and .close == \"$(printf '%b' "$4")\"" "$(block "$2")"; }
+printf 'cpu  600 0 200 1200 0 0 0 0 0 0\n' >"$F/proc/stat" # cpu shows from its second sample
+wait_module cpu '.shown' || bad "cpu did not show"
+dividers "a flat block has none" menu "" ""
+dividers "cputemp opens the centre group" cputemp '\uE0B6' ""
+dividers "memory, same group" memory '\uE0B6' ""
+dividers "cpu closes it before the fade-out" cpu '\uE0B6' '\u2593\u2592'
+dividers "time opens with the fade-in" time '\u2592\u2593' ""
+dividers "date, same group: U+E0B4 between them" date '\uE0B4' '\uE0B4'
+dividers "no battery: its fade-out goes with it" backlight '\uE0B6' '\uE0B4'
+check "menu has no background" '.background == "#00000000"' "$(block menu)"
+check "no warning for the reserved words" '.errors | map(select(.code == "unknown-module")) == []' "$(errors_raw)"
+
+echo "Hover (style.css): only blocks a click does something on"
+ipc harness pointer date true "" >/dev/null
+check "date (popout): hover background" '.highlighted and .background == "#16283a"' "$(block date)"
+check "and hover text" '.color == "#bfcdedeb"' "$(ipc harness module date "")"
+ipc harness pointer date false "" >/dev/null
+check "back to its tone" '.highlighted == false and .background == "#122131"' "$(block date)"
+ipc harness pointer menu true "" >/dev/null
+check "menu without an action: none" '.highlighted == false and .background == "#00000000"' "$(block menu)"
+ipc harness pointer menu false "" >/dev/null
 
 echo "FR-BAR-09: menu.activate without an action"
 R=$(ipc menu activate)
 check "answers ok false" '.ok == false and (.error | test("not configured"))' "$R"
 
-echo "FR-BAR-06: bar.hide / show / toggle"
+echo "FR-BAR-06: bar.close / open / toggle"
 check "visible at start, reserving its height" ". == 42" "$(reserved)"
-check "hide" '. == {ok: true, monitor: "HEADLESS-1", visible: false}' "$(ipc bar hide "")"
+check "close" '. == {ok: true, monitor: "HEADLESS-1", visible: false}' "$(ipc bar close "")"
 sleep 0.5
 check "status says hidden" '. == false' "$(bar_visible)"
 check "the space is released" '. == 0' "$(reserved)"
-check "hide again changes nothing" '.ok and .visible == false' "$(ipc bar hide HEADLESS-1)"
+check "close again changes nothing" '.ok and .visible == false' "$(ipc bar close HEADLESS-1)"
 check "a popout cannot be opened on a hidden bar" '.ok == false and (.error | test("hidden"))' "$(ipc popout open date "")"
 check "toggle shows it" '.ok and .visible == true' "$(ipc bar toggle "")"
 sleep 0.5
@@ -64,11 +90,11 @@ check "an unknown monitor is an error" '.ok == false' "$(ipc bar toggle NOPE-1)"
 check "that changes nothing" '. == true' "$(bar_visible)"
 check "hiding the bar closes its popout" '.ok' "$(ipc popout open date "")"
 sleep 0.5
-ipc bar hide "" >/dev/null
+ipc bar close "" >/dev/null
 sleep 0.3
 check "no popout left" '.popout == null' "$(status)"
 expect "with its reason in the log" grep -q '\[popout\] close id=date monitor=HEADLESS-1 reason=bar-hidden' <<<"$(clean)"
-ipc -- bar show "" >/dev/null
+ipc bar open "" >/dev/null
 stop
 
 printf '%s\n' '{ "version": 1, "monitors": { "default": { "visibility": "onDemand" } }, "modules": { "menu": { "action": { "type": "exec", "argv": ["touch", "'"$WORK"'/menu-ran"] } } } }' >"$WORK/config-ondemand.json"
@@ -77,11 +103,49 @@ start ondemand "$WORK/config-ondemand.json" - harness || exit 1
 ready || bad "the bar did not come up"
 check "starts hidden" '. == false' "$(bar_visible)"
 check "and reserves nothing" '. == 0' "$(reserved)"
-check "show" '.ok and .visible' "$(ipc -- bar show "")"
+check "open" '.ok and .visible' "$(ipc bar open "")"
 sleep 0.5
 check "shown" '. == 42' "$(reserved)"
 check "menu.activate" '. == {ok: true}' "$(ipc menu activate)"
+ipc harness pointer menu true "" >/dev/null
+check "with an action menu takes the hover background, rounded" '.highlighted and .background == "#16283a" and .radius == 16' "$(ipc harness block menu "")"
 poll 3 test -e "$WORK/menu-ran" && ok "the action ran" || bad "the action did not run"
+stop
+
+echo "FR-BAR-06: auto"
+printf '%s\n' '{ "version": 1, "monitors": { "default": { "visibility": "auto", "hideDelay": 800 } } }' >"$WORK/config-auto.json"
+start auto "$WORK/config-auto.json" - harness || exit 1
+ready || bad "the bar did not come up"
+over() { ipc harness pointer "$1" "$2" "" >/dev/null; }
+check "starts hidden" '. == false' "$(bar_visible)"
+check "a popout cannot be opened on it" '.ok == false' "$(ipc popout open date "")"
+over edge true
+sleep 0.4
+check "the pointer on the top edge shows it" '. == true' "$(bar_visible)"
+check "without reserving space" '. == 0' "$(reserved)"
+sleep 1.2
+check "and it stays while the pointer is on the edge" '. == true' "$(bar_visible)"
+over bar true
+over edge false
+sleep 1.2
+check "or over the bar" '. == true' "$(bar_visible)"
+over bar false
+sleep 0.3
+check "still shown before hideDelay" '. == true' "$(bar_visible)"
+sleep 1
+check "hidden hideDelay after the pointer left" '. == false' "$(bar_visible)"
+check "bar.open shows it" '.ok and .visible' "$(ipc bar open "")"
+sleep 1.4
+check "and it hides again after hideDelay" '. == false' "$(bar_visible)"
+ipc bar open "" >/dev/null
+check "with a popout open" '.ok' "$(ipc popout open date "")"
+sleep 1.6
+check "it does not hide" '. == true' "$(bar_visible)"
+ipc popout close >/dev/null
+sleep 1.4
+check "and hides once it is closed" '. == false' "$(bar_visible)"
+check "bar.toggle shows it" '.visible' "$(ipc bar toggle "")"
+check "bar.close hides it at once" '.visible == false' "$(ipc bar close "")"
 stop
 
 echo "FR-BAR-08: with the bar hidden for 60 s there is no poll"
@@ -91,12 +155,12 @@ start hidden "$WORK/config-indicators.json" - harness || exit 1
 ready || bad "the bar did not come up"
 sleep 2
 for m in cputemp memory cpu backlight; do expect "$m polls while the bar is shown" test "$(polls $m)" -ge 1; done
-ipc bar hide "" >/dev/null
+ipc bar close "" >/dev/null
 sleep 1
 before=$(log_count '[poll] ')
 sleep 60
 check "no poll line in 60 s with the bar hidden" ". == $before" "$(log_count '[poll] ')"
-ipc -- bar show "" >/dev/null
+ipc bar open "" >/dev/null
 sleep 2
 expect "polling resumes when it is shown" test "$(log_count '[poll] ')" -ge $((before + 4))
 shows "with fresh values" memory '.shown'
@@ -116,7 +180,7 @@ done
 check "and the window title" '.shown and .text == "Desktop"' "$(ipc harness module window HEADLESS-2)"
 check "not the main bar's modules" '.ok == false' "$(ipc harness module powermenu HEADLESS-2)"
 check "and the main bar has no usb" '.ok == false' "$(ipc harness module usb HEADLESS-1)"
-check "bar.hide acts on one monitor only" '.monitor == "HEADLESS-2"' "$(ipc bar hide HEADLESS-2)"
+check "bar.close acts on one monitor only" '.monitor == "HEADLESS-2"' "$(ipc bar close HEADLESS-2)"
 check "the other stays shown" '[.bars[] | {(.screen): .visible}] | add == {"HEADLESS-1": true, "HEADLESS-2": false}' "$(status)"
 stop
 sway output HEADLESS-2 unplug >/dev/null

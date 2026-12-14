@@ -2,6 +2,7 @@ pragma Singleton
 
 import QtQuick
 import Quickshell
+import "Groups.js" as Groups
 import "../modules/registry.js" as Registry
 import "../popouts/registry.js" as Popouts
 
@@ -44,9 +45,9 @@ Singleton {
         return Object.prototype.hasOwnProperty.call(Registry.MODULES, id);
     }
 
-    // Drops ids outside the registry; the list is otherwise unchanged.
+    // Drops ids outside the registry and the marks beside them; otherwise unchanged.
     function cleanList(ids: var): var {
-        return ids.filter(id => root.known(id));
+        return Groups.clean(ids, id => root.known(id));
     }
 
     // Reads the configuration (Config must be loaded) and starts loading the enabled modules.
@@ -61,6 +62,8 @@ Singleton {
                 continue;
             for (const zone of root.zones) {
                 for (const id of (lists[zone] || [])) {
+                    if (Groups.isMark(id))
+                        continue;
                     if (!root.known(id)) {
                         const path = "monitors." + connector + ".modules." + zone;
                         const message = path + ": unknown module \"" + id + "\"; discarded";

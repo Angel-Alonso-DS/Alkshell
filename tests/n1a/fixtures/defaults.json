@@ -25,13 +25,16 @@
           "cputemp",
           "memory",
           "cpu",
+          "fade-out",
           "power",
+          "fade-in",
           "time",
           "date"
         ],
         "right": [
           "backlight",
           "battery",
+          "fade-out",
           "powermenu"
         ]
       }

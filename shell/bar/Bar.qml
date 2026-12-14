@@ -1,7 +1,10 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import Quickshell
 import Quickshell.Wayland
 import "../core"
+import "../popouts"
 import "../theme"
 
 // One bar per screen (FR-BAR-01): anchored top, left and right; the exclusive zone equals the
@@ -26,6 +29,75 @@ PanelWindow {
     // Settings of this connector merged over monitors.default (FR-CONF-10).
     readonly property var settings: Monitors.settingsFor(root.screen.name)
 
+    // "auto" (FR-BAR-06): hidden until the pointer touches the top edge, hidden again `hideDelay`
+    // after it leaves (never while a popout of this bar is open), and it reserves no space.
+    readonly property bool autoHide: root.settings.visibility === "auto"
+    // Writable for the tests: sway headless has no pointer.
+    property bool barHovered: barHover.hovered
+    property bool edgeHovered: false
+    readonly property bool pointerOver: root.barHovered || root.edgeHovered
+    readonly property bool held: root.pointerOver || PopoutController.openMonitor === root.screen.name
+
+    function countDown(): void {
+        if (root.autoHide && root.shown && !root.held)
+            hideTimer.restart();
+        else
+            hideTimer.stop();
+    }
+
+    function reveal(): void {
+        // Not `pointerOver`: it may not be re-evaluated yet inside these handlers.
+        if (root.autoHide && (root.barHovered || root.edgeHovered) && !root.shown)
+            BarVisibility.set(root.screen.name, true);
+    }
+
+    onShownChanged: root.countDown()
+    onHeldChanged: root.countDown()
+    onBarHoveredChanged: root.reveal()
+    onEdgeHoveredChanged: root.reveal()
+
+    Timer {
+        id: hideTimer
+
+        interval: root.settings.hideDelay
+        onTriggered: BarVisibility.set(root.screen.name, false)
+    }
+
+    Connections {
+        target: BarVisibility
+
+        function onOpened(screenName: string): void {
+            if (screenName === root.screen.name)
+                root.countDown();
+        }
+    }
+
+    // The strip that reveals an "auto" bar: 1 px at the top edge, the only thing left of the bar
+    // while it is hidden. It stays mapped so the pointer keeps a surface under it.
+    Loader {
+        active: root.autoHide
+        sourceComponent: PanelWindow {
+            screen: root.screen
+            anchors {
+                top: true
+                left: true
+                right: true
+            }
+            implicitHeight: 1
+            exclusiveZone: 0
+            color: "transparent"
+            WlrLayershell.namespace: "alkshell-bar-edge"
+
+            Item {
+                anchors.fill: parent
+
+                HoverHandler {
+                    onHoveredChanged: root.edgeHovered = hovered
+                }
+            }
+        }
+    }
+
     // FR-BAR-06. A hidden bar has no surface: its exclusive zone is released.
     readonly property bool shown: BarVisibility.visibleOn(root.screen.name, root.settings.visibility)
     visible: root.shown
@@ -40,7 +112,7 @@ PanelWindow {
         right: Theme.sideMargin
     }
     implicitHeight: root.settings.height
-    exclusiveZone: root.settings.height
+    exclusiveZone: root.autoHide ? 0 : root.settings.height
     color: "transparent"
     WlrLayershell.namespace: "alkshell-bar"
 
@@ -98,6 +170,14 @@ PanelWindow {
         id: barTooltip
 
         bar: root
+    }
+
+    Item {
+        anchors.fill: parent
+
+        HoverHandler {
+            id: barHover
+        }
     }
 
     // Content area inside the border and the padding.

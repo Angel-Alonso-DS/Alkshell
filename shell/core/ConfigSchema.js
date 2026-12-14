@@ -41,7 +41,7 @@ const MODULE_KEYS = {
         }
     },
     // No default here: each module declares its own tone.
-    tone: { type: "string", enum: ["a", "b", "c", "accent"] }
+    tone: { type: "string", enum: ["a", "b", "c", "accent", "none"] }
 };
 
 const monitor = {
@@ -54,8 +54,8 @@ const monitor = {
             type: "object",
             props: {
                 left: { type: "list", items: { type: "string", minLength: 1 }, default: ["menu", "workspaces", "window"] },
-                center: { type: "list", items: { type: "string", minLength: 1 }, default: ["cputemp", "memory", "cpu", "power", "time", "date"] },
-                right: { type: "list", items: { type: "string", minLength: 1 }, default: ["backlight", "battery", "powermenu"] }
+                center: { type: "list", items: { type: "string", minLength: 1 }, default: ["cputemp", "memory", "cpu", "fade-out", "power", "fade-in", "time", "date"] },
+                right: { type: "list", items: { type: "string", minLength: 1 }, default: ["backlight", "battery", "fade-out", "powermenu"] }
             }
         }
     }
