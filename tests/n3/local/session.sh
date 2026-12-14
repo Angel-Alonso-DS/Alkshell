@@ -9,10 +9,12 @@
 # with ALKSHELL_DEBUG=1 and restarts it again on exit. For "auto" it STOPS the unit and runs the same
 # package by hand with a config.json of its own (a temporary XDG_CONFIG_HOME under $OUT; yours is not
 # read or written), then starts the unit again. No sudo, no configuration change.
+# The whole output is also saved to $OUT/session.log. A failed check does not stop the run.
 HERE_N3=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 OUT=${OUT:-/tmp/alkshell-n3-local-$(hostname)}
 # shellcheck source=../../m0/local/lib.sh
 . "$HERE_N3/../../m0/local/lib.sh"
+exec > >(tee "$OUT/session.log") 2>&1
 preflight || { summary; exit 1; }
 if hyprctl -j layers | jq -e '[.[].levels[][] | select(.namespace == "waybar")] | length > 0' >/dev/null; then
     echo "  Waybar is running: close it for this test (the reserved space and the top edge are measured)."
@@ -72,7 +74,9 @@ for m in $(hyprctl -j monitors | jq -r '.[].name'); do ipc bar open "$m" >/dev/n
 sleepms 3000
 n=$(logs | grep -c '\[poll\]')
 [ "$n" -ge 1 ] && ok "polling resumes when opened ($n lines in 3 s)" || bad "no [poll] line after opening the bars"
-[ -n "$(log_problems)" ] && bad "warnings or errors in the log" "$(log_problems | head -5)" || ok "no warnings or errors since the mark"
+[ -n "$(log_problems)" ] && bad "warnings or errors in the log" "$(log_problems | head -5 | cut -c1-200)" || ok "no warnings or errors since the mark"
+loops=$(journalctl --user -u alkshell --since "$(systemctl --user show alkshell -p ActiveEnterTimestamp --value)" -o cat --no-pager | grep -c "Binding loop")
+[ "$loops" -eq 0 ] && ok "no binding loop in the unit's log after closing and opening the bar" || bad "$loops binding loop warnings in the unit's log"
 
 echo "Hover (as style.css, module by module; only where a click does something)"
 ask "Over the date, only its text turns lighter (no background), and back to normal when you leave?" "hover on the date: text only"
@@ -87,7 +91,7 @@ printf '%s\n' '{ "version": 1, "monitors": { "default": { "visibility": "auto" }
 systemctl --user stop alkshell
 XDG_CONFIG_HOME="$OUT/auto-config" XDG_STATE_HOME="$OUT/auto-state" "$pkg_bin" >"$OUT/auto.log" 2>&1 &
 AUTO=$!
-wait_shell || { bad "the hand-run instance did not start" "$(tail -5 "$OUT/auto.log")"; summary; exit 1; }
+wait_shell || bad "the hand-run instance did not start: the checks below fail" "$(tail -5 "$OUT/auto.log")"
 shown() { ipc shell status | jq --arg m "$MON" '.bars[] | select(.screen == $m) | .visible'; }
 read -r _ X0 Y0 W H _ _ <<<"$(monitors | awk -v n="$MON" '$1 == n')"
 move() { hyprctl dispatch "hl.dsp.cursor.move({ x = $1, y = $2 })" >/dev/null; wlrctl pointer move 1 0; wlrctl pointer move -1 0; sleepms 100; }
@@ -127,7 +131,7 @@ ipc bar open "" >/dev/null; ipc popout open date "" >/dev/null; sleepms 2000
 ipc popout close >/dev/null; sleepms 1800
 [ "$(shown)" = false ] && ok "and hides once it is closed" || bad "still shown after closing the popout"
 ask "Did the bar appear and disappear cleanly, without flickering?" "auto: no flicker"
-n=$(grep -cE '^\s*(WARN|ERROR)' <(sed 's/\x1b\[[0-9;]*m//g' "$OUT/auto.log"))
-info "$n warning or error lines in $OUT/auto.log"
+problems=$(sed 's/\x1b\[[0-9;]*m//g' "$OUT/auto.log" | grep -E '^\s*(WARN|ERROR)' | grep -v "Learn why" || true)
+[ -z "$problems" ] && ok "no warnings or errors in the auto instance" || bad "warnings or errors in $OUT/auto.log" "$(head -5 <<<"$problems" | cut -c1-200)"
 stop_auto
 summary
