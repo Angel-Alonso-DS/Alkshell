@@ -74,9 +74,12 @@ n=$(logs | grep -c '\[poll\]')
 [ "$n" -ge 1 ] && ok "polling resumes when opened ($n lines in 3 s)" || bad "no [poll] line after opening the bars"
 [ -n "$(log_problems)" ] && bad "warnings or errors in the log" "$(log_problems | head -5)" || ok "no warnings or errors since the mark"
 
-echo "Hover (FR-BAR-05 colours of style.css)"
-ask "Move the pointer over the date and the NixOS logo, and leave it there: hover background and lighter text, and normal again when you leave?" "hover on blocks with a click"
-ask "And no change over the time, the temperature or the battery (nothing happens on click)?" "no hover on blocks without a click"
+echo "Hover (as style.css, module by module; only where a click does something)"
+ask "Over the date, only its text turns lighter (no background), and back to normal when you leave?" "hover on the date: text only"
+ask "Over the NixOS logo, nothing changes?" "no hover on the power logo"
+ask "Over a workspace button, a rounded background (the focused one keeps its accent colour)?" "hover on workspaces"
+ask "And no change over the time, the temperature or the battery?" "no hover on blocks without a click"
+echo "  menu (text only) and powermenu (background only) have no action here, so they do not react."
 
 echo "FR-BAR-06: auto (hand-run instance with its own config.json)"
 mkdir -p "$OUT/auto-config/alkshell" "$OUT/auto-state"
