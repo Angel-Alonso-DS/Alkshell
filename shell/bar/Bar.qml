@@ -26,8 +26,12 @@ PanelWindow {
         return null;
     }
 
+    // The connector, as a value of its own. Showing the window makes Quickshell emit `screenChanged`
+    // for the same screen; reading `screen.name` directly, `settings` and `shown` would be
+    // re-evaluated while `shown` is still being applied to `visible` (a binding loop).
+    readonly property string connector: root.screen.name
     // Settings of this connector merged over monitors.default (FR-CONF-10).
-    readonly property var settings: Monitors.settingsFor(root.screen.name)
+    readonly property var settings: Monitors.settingsFor(root.connector)
 
     // "auto" (FR-BAR-06): hidden until the pointer touches the top edge, hidden again `hideDelay`
     // after it leaves (never while a popout of this bar is open), and it reserves no space.
@@ -36,7 +40,7 @@ PanelWindow {
     property bool barHovered: barHover.hovered
     property bool edgeHovered: false
     readonly property bool pointerOver: root.barHovered || root.edgeHovered
-    readonly property bool held: root.pointerOver || PopoutController.openMonitor === root.screen.name
+    readonly property bool held: root.pointerOver || PopoutController.openMonitor === root.connector
 
     function countDown(): void {
         if (root.autoHide && root.shown && !root.held)
@@ -48,7 +52,7 @@ PanelWindow {
     function reveal(): void {
         // Not `pointerOver`: it may not be re-evaluated yet inside these handlers.
         if (root.autoHide && (root.barHovered || root.edgeHovered) && !root.shown)
-            BarVisibility.set(root.screen.name, true);
+            BarVisibility.set(root.connector, true);
     }
 
     onShownChanged: root.countDown()
@@ -60,14 +64,14 @@ PanelWindow {
         id: hideTimer
 
         interval: root.settings.hideDelay
-        onTriggered: BarVisibility.set(root.screen.name, false)
+        onTriggered: BarVisibility.set(root.connector, false)
     }
 
     Connections {
         target: BarVisibility
 
         function onOpened(screenName: string): void {
-            if (screenName === root.screen.name)
+            if (screenName === root.connector)
                 root.countDown();
         }
     }
@@ -99,7 +103,7 @@ PanelWindow {
     }
 
     // FR-BAR-06. A hidden bar has no surface: its exclusive zone is released.
-    readonly property bool shown: BarVisibility.visibleOn(root.screen.name, root.settings.visibility)
+    readonly property bool shown: BarVisibility.visibleOn(root.connector, root.settings.visibility)
     visible: root.shown
 
     anchors {
@@ -194,7 +198,7 @@ PanelWindow {
 
             anchors.left: parent.left
             ids: root.settings.modules.left
-            screenName: root.screen.name
+            screenName: root.connector
             tooltip: barTooltip
             barVisible: root.shown
         }
@@ -204,7 +208,7 @@ PanelWindow {
 
             anchors.horizontalCenter: parent.horizontalCenter
             ids: root.settings.modules.center
-            screenName: root.screen.name
+            screenName: root.connector
             tooltip: barTooltip
             barVisible: root.shown
         }
@@ -220,7 +224,7 @@ PanelWindow {
 
             anchors.right: indicator.left
             ids: root.settings.modules.right
-            screenName: root.screen.name
+            screenName: root.connector
             tooltip: barTooltip
             barVisible: root.shown
         }

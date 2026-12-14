@@ -26,6 +26,8 @@ close_window() { kill "$APP" 2>/dev/null; wait "$APP" 2>/dev/null; }
 sway() { SWAYSOCK=$(ls "$SWAY_RUN"/sway-ipc.*.sock | head -1) "$(dirname "$SWAY")/swaymsg" "$@"; }
 # Top of the usable area of the first output: the bar's height while it reserves space.
 reserved() { sway -t get_workspaces -r | jq '[.[] | select(.output == "HEADLESS-1")][0].rect.y'; }
+# Qt's scene warnings are not in `shell errors`: look for them in the instance's own log.
+no_loops() { expect "no binding loop while the bar is hidden and shown ($1)" bash -c '! grep -q "Binding loop" "$1"' _ "$LOG"; }
 bar_visible() { status | jq '.bars[] | select(.screen == "HEADLESS-1") | .visible'; }
 
 echo "FR-BAR-02 / 04: default lists and the session modules"
@@ -104,6 +106,7 @@ sleep 0.3
 check "no popout left" '.popout == null' "$(status)"
 expect "with its reason in the log" grep -q '\[popout\] close id=date monitor=HEADLESS-1 reason=bar-hidden' <<<"$(clean)"
 ipc bar open "" >/dev/null
+no_loops "close, open, toggle"
 stop
 unset DBUS_SYSTEM_BUS_ADDRESS
 EXTRA_ENV=()
@@ -134,6 +137,7 @@ ipc harness pointer powermenu true "" >/dev/null
 check "powermenu takes the hover background, rounded" '.background == "#16283a" and .radius == 16' "$(ipc harness block powermenu "")"
 check "and keeps its accent glyph" '.color == "#68dddd"' "$(ipc harness module powermenu "")"
 poll 3 test -e "$WORK/menu-ran" && ok "the action ran" || bad "the action did not run"
+no_loops "onDemand"
 stop
 
 echo "FR-BAR-06: auto"
@@ -170,6 +174,7 @@ sleep 1.4
 check "and hides once it is closed" '. == false' "$(bar_visible)"
 check "bar.toggle shows it" '.visible' "$(ipc bar toggle "")"
 check "bar.close hides it at once" '.visible == false' "$(ipc bar close "")"
+no_loops "auto"
 stop
 
 echo "FR-BAR-08: with the bar hidden for 60 s there is no poll"
@@ -189,6 +194,7 @@ sleep 2
 expect "polling resumes when it is shown" test "$(log_count '[poll] ')" -ge $((before + 4))
 shows "with fresh values" memory '.shown'
 check "no warnings or errors" '.errors == []' "$(errors)"
+no_loops "hidden for 60 s"
 stop
 EXTRA_ENV=()
 
@@ -207,5 +213,8 @@ check "not the main bar's modules" '.ok == false' "$(ipc harness module powermen
 check "and the main bar has no usb" '.ok == false' "$(ipc harness module usb HEADLESS-1)"
 check "bar.close acts on one monitor only" '.monitor == "HEADLESS-2"' "$(ipc bar close HEADLESS-2)"
 check "the other stays shown" '[.bars[] | {(.screen): .visible}] | add == {"HEADLESS-1": true, "HEADLESS-2": false}' "$(status)"
+check "bar.open shows it again" '.visible' "$(ipc bar open HEADLESS-2)"
+sleep 0.5
+no_loops "two monitors"
 stop
 sway output HEADLESS-2 unplug >/dev/null
