@@ -4,7 +4,7 @@
   inputs = {
     # Only used for `packages`, `nix run` and `checks` (FR-DIST-05).
     # The Home Manager module builds Alkshell with the consumer's pkgs.
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
 
     # Only used by `checks` to evaluate the Home Manager module.
     home-manager = {
