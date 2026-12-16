@@ -50,7 +50,8 @@ tests/, docs/
 
 - Renderizado por software (`QT_QUICK_BACKEND=software`); `MultiEffect` no dibuja nada con él.
 - Ni la unidad ni el wrapper `bin/alkshell` heredan `QT_QPA_PLATFORMTHEME`, `QML2_IMPORT_PATH` ni `QT_PLUGIN_PATH`; fijan `QT_QPA_PLATFORM` y `QS_ICON_THEME`. El backend lo decide el wrapper con `ALKSHELL_RENDERER` (`software` por defecto; `gl` quita `QT_QUICK_BACKEND`).
-- Todo se lanza como programa + argumentos; nunca `sh -c`. Apps con `uwsm app --` o, sin UWSM, `systemd-run --user --scope` (`setsid` no basta: `KillMode=control-group`).
+- Todo se lanza como programa + argumentos; nunca `sh -c`. Toda acción `exec` de `modules.<id>.action` (también las por defecto) se lanza como `systemd-run --user --quiet --collect --wait --expand-environment=no -- env -- <argv…>` (salvo `hyprctl dispatch`). Entradas de escritorio: `uwsm app --` o, sin UWSM, `systemd-run --user --scope` (`setsid` no basta: `KillMode=control-group`). Los comandos internos de los servicios van directos.
+- `uwsm app --`, `systemd-run --scope` y la resolución de programas de `systemd-run` usan el PATH de quien llama (el reducido de la unidad); por eso las acciones van como servicio transitorio y `env --` busca el programa en el PATH del gestor de usuario. Sin `--expand-environment=no`, `systemd-run` expande `$VAR` y convierte `$$` en `$` (verificado el 2026-12-16, systemd 260).
 - `DesktopEntry.execute()` ignora `Terminal=true`: usar `exec.terminal`.
 - `hyprctl dispatch` se interpreta por stdout (`ok`, `error:`, `warning:`), no por el código de salida. Con la configuración Lua de Hyprland 0.55, toda acción sobre Hyprland es una expresión `hl.dsp.*` enviada con `Exec.hyprDispatch` (por ejemplo, `["hl.dsp.focus({ workspace = 7 })"]` como un único argumento). La sintaxis clásica falla: `hyprctl dispatch workspace 7` da un error de Lua (verificado el 2026-12-09). No se usa `Hyprland.dispatch` de Quickshell, porque no devuelve resultado. `execDetached` no sirve si hace falta el resultado.
 - `UPower.displayDevice` y `PowerProfiles` dan valores provisionales hasta `ready`; batería con `isPresent`; porcentaje de 0 a 1.
@@ -81,7 +82,7 @@ tests/, docs/
 - CLI de Quickshell 0.3.0: una función IPC llamada `show` choca con el subcomando `ipc show`; `ipc call bar show X` falla. Solo se puede llamar con `--`; por eso el target `bar` usa `open`/`close` (verificado el 2026-12-13).
 - qmllint: `nix flake check` no falla por avisos, pero quedan 30 conocidos (N3, etapa C; etapa B 24, M0 17, N2 11, main 51). Todos son limitaciones de qmllint, no accesos a algo inexistente:
   - `bar/Bar.qml:13` `uncreatable-type` (`PanelWindow`), `bar/Bar.qml:114` `unqualified` y `unresolved-type` (`margins`): qmllint no resuelve el tipo de Quickshell; la sintaxis con punto da lo mismo.
-  - `core/Exec.qml:193` `signal-handler-parameters` (`QProcess::ExitStatus` de `exited`): tipo de Quickshell no resuelto; ya estaba en main.
+  - `core/Exec.qml:199` `signal-handler-parameters` (`QProcess::ExitStatus` de `exited`): tipo de Quickshell no resuelto; ya estaba en main.
   - `bar/Block.qml:38:70` y `:38:110` (`tooltipText`), `:48:47` (`defaultTone`), `:69:95` y `:69:123` (`defaultAction`), `:78:44`, `:79:29` y `:110:100` (`primary`), `:90:40` y `:91:25` (`secondary`), `:94:81` (`available`), `:108:69` y `:108:94` (`hoverStyle`), `:130:51` (`textColor`), `:137:51` (`barVisible`), `:144:42` (`implicitWidth`) y `:180:26` (`monitorName`) `missing-property` sobre `QObject`: `Loader.item` es `QObject` y el módulo se carga por ruta, así que qmllint no conoce su tipo. El contrato de módulo (cabecera de `Block.qml`) hace opcionales estas propiedades y el código lo tiene en cuenta (`!== undefined`, `&&`). No se corrige porque exigiría un tipo base común de módulo, que el contrato evita a propósito.
   - `services/BluetoothStatus.qml:13` (`BluetoothAdapter` de `defaultAdapter` no encontrado): a qmllint le falta ese tipo de Quickshell; en ejecución funciona (lo prueba `n3`).
   - `core/IconTheme.qml:47` `missing-property` (`text`) sobre `QObject`: `Instantiator.objectAt()` devuelve `QObject`; la sonda es un `FileView`.
@@ -180,6 +181,8 @@ Reglas y criterios: especificación rev 292 (FR-BAR-04 detalle de N3, FR-BAR-08 
 
 ### Etapa C
 
+- Acciones `exec` (aprobado el 2026-12-16): la forma de «Restricciones técnicas». El esquema rechaza un `argv[0]` con `=`. `--wait` conserva el código de salida (FR-CORE-09), pero `stderr` va al journal de la unidad transitoria (`run-*.service`), no al error de la shell. `hyprctl dispatch` sigue directo, porque se interpreta por stdout. En las pruebas, `tests/stubs/systemd-run` hace de gestor de usuario.
+
 - Servicios: `Audio`, `Media`, `NetworkStatus`, `BluetoothStatus` y `SwayNc` (`services/`). Volumen: se lee de `Quickshell.Services.Pipewire` y se escribe con `wpctl` (rueda ±5 %, tope 100 %; clic `set-mute toggle`). `wireplumber` y `swaynotificationcenter` van en el PATH de la unidad.
 - Acciones `exec` por defecto (`modules/registry.js`, `DEFAULT_ACTIONS`): solo `audio` y `notifications` (`swaync-client -t -sw`; el clic derecho, fijo, `-d -sw`).
 - SwayNC: `swaync-client -D -sw` hasta 5 veces cada 2 s; si no responde, aviso y el módulo queda apagado hasta reiniciar. Después, suscripción `-swb` (`Exec.subscribe`), que se rehace a los 5 s si termina.
@@ -190,6 +193,10 @@ Reglas y criterios: especificación rev 292 (FR-BAR-04 detalle de N3, FR-BAR-08 
 - IPC: `network.activate`, `bluetooth.activate`, `menu.activate`, `notifications.toggle` y `notifications.toggleDnd`; targets en `bar/`.
 - Divisores: entre vecinos del mismo tono no hay divisor, salvo donde se descartó un par `fade-out`/`fade-in`.
 - Pruebas (`tests/n3/media.sh`): PipeWire privado sin WirePlumber (`fixtures/pipewire.conf`) con `wpctl` real; dbusmock `networkmanager` (hay que añadirle `GetAllDevices`; los dispositivos tardan unos segundos en aparecer) y `bluez5`; reproductor MPRIS falso y `swaync-client` de mentira.
+
+## Pendiente
+
+- Launcher (hito propio): `Exec.launchEntry` usa `uwsm app --` en modo *scope* (o `systemd-run --scope`), que hereda el PATH reducido de la unidad; las aplicaciones abiertas desde el launcher lo tendrían recortado (verificado con `printenv` el 2026-12-16).
 
 ## Desviaciones conocidas
 
