@@ -79,10 +79,11 @@ tests/, docs/
 - Hechos de M0, etapa 2 (verificados): `IpcHandler` no admite argumentos opcionales (con menos argumentos, el CLI responde «Too few arguments»). Sin `hyprland_focus_grab_v1`, `HyprlandFocusGrab` no se activa (`active` sigue en falso y Quickshell avisa). Sway headless no tiene puntero persistente (`wlrctl` crea un dispositivo de un solo uso y la capacidad de puntero desaparece) y `wtype` solo llega a las ventanas de nivel superior, no a un popup sin grab. Un `Loader` dentro de un `Scope` sirve para ventanas (`PopupWindow`). El error de creación que notifica el `Loader` hay que diferirlo (`Qt.callLater`): cambiar el estado que gobierna su `active` desde dentro da un bucle de bindings y deja la ventana viva.
 - ppd se activa por D-Bus en los dos equipos (ppd 0.30).
 - CLI de Quickshell 0.3.0: una función IPC llamada `show` choca con el subcomando `ipc show`; `ipc call bar show X` falla. Solo se puede llamar con `--`; por eso el target `bar` usa `open`/`close` (verificado el 2026-12-13).
-- qmllint: `nix flake check` no falla por avisos, pero quedan 24 conocidos (N3, etapa B; M0 tenía 17, N2 11, main 51). Todos son limitaciones de qmllint, no accesos a algo inexistente:
+- qmllint: `nix flake check` no falla por avisos, pero quedan 27 conocidos (N3, etapa C; etapa B 24, M0 17, N2 11, main 51). Todos son limitaciones de qmllint, no accesos a algo inexistente:
   - `bar/Bar.qml:13` `uncreatable-type` (`PanelWindow`), `bar/Bar.qml:114` `unqualified` y `unresolved-type` (`margins`): qmllint no resuelve el tipo de Quickshell; la sintaxis con punto da lo mismo.
-  - `core/Exec.qml:159` `signal-handler-parameters` (`QProcess::ExitStatus` de `exited`): tipo de Quickshell no resuelto; ya estaba en main.
-  - `bar/Block.qml:36:70` y `:36:110` (`tooltipText`), `:46:47` (`defaultTone`), `:67:95` y `:67:123` (`defaultAction`), `:83:81` (`available`), `:97:69` y `:97:94` (`hoverStyle`), `:117:51` (`textColor`), `:124:51` (`barVisible`), `:131:42` (`implicitWidth`) y `:162:26` (`monitorName`) `missing-property` sobre `QObject`: `Loader.item` es `QObject` y el módulo se carga por ruta, así que qmllint no conoce su tipo. El contrato de módulo (cabecera de `Block.qml`) hace opcionales estas propiedades y el código lo tiene en cuenta (`!== undefined`, `&&`). No se corrige porque exigiría un tipo base común de módulo, que el contrato evita a propósito.
+  - `core/Exec.qml:193` `signal-handler-parameters` (`QProcess::ExitStatus` de `exited`): tipo de Quickshell no resuelto; ya estaba en main.
+  - `bar/Block.qml:37:70` y `:37:110` (`tooltipText`), `:47:47` (`defaultTone`), `:68:95` y `:68:123` (`defaultAction`), `:86:40` y `:87:25` (`secondary`), `:90:81` (`available`), `:104:69` y `:104:94` (`hoverStyle`), `:124:51` (`textColor`), `:131:51` (`barVisible`), `:138:42` (`implicitWidth`) y `:174:26` (`monitorName`) `missing-property` sobre `QObject`: `Loader.item` es `QObject` y el módulo se carga por ruta, así que qmllint no conoce su tipo. El contrato de módulo (cabecera de `Block.qml`) hace opcionales estas propiedades y el código lo tiene en cuenta (`!== undefined`, `&&`). No se corrige porque exigiría un tipo base común de módulo, que el contrato evita a propósito.
+  - `services/BluetoothStatus.qml:13` (`BluetoothAdapter` de `defaultAdapter` no encontrado): a qmllint le falta ese tipo de Quickshell; en ejecución funciona (lo prueba `n3`).
   - `core/IconTheme.qml:47` `missing-property` (`text`) sobre `QObject`: `Instantiator.objectAt()` devuelve `QObject`; la sonda es un `FileView`.
   - `popouts/PopoutWindow.qml:57`, `:58` y `:59` `missing-type` (`anchor.edges`, `anchor.gravity`, `anchor.adjustment`): qmllint no tiene el tipo `Qt::Edges` ni el de `PopupAnchor` de Quickshell. Funcionan en ejecución (la geometría se mide en `m0-popouts`). Los avisos de `PopoutHost.qml` (`show`) y `PopoutWindow.qml` (`implicitHeight`) se corrigieron en el código.
   - `bar/Tooltip.qml:53` `unresolved-type` (`PopupAnchor`) y `:57`, `:58` y `:59` `missing-type` (`anchor.edges`, `anchor.gravity`, `anchor.adjustment`): la misma limitación que en `PopoutWindow.qml`.
@@ -100,7 +101,7 @@ Verificados: S3, S4, S5, S6, S7 (FR-MENU-17/06 y D5 en M0), S8, S9 y S10.
 ## IPC (etapa 4, aprobada)
 
 `alkshell ipc call <target> <función>`; respuestas JSON; error `{"ok":false,"error":"…"}` sin cambiar estado; `monitor` vacío (`""`) → el monitor activo. IPC no admite argumentos opcionales, así que todo argumento es obligatorio. Ninguna función recibe comandos ni código.
-shell.status/errors/capabilities/config · bar.toggle/open/close(monitor) · launcher.toggle(mode)/open(mode)/close/clearHistory (`mode` obligatorio, `""` = modo por defecto) · profile.list/get/set(id) · power.list/get/set(policy) · popout.toggle/open(id, monitor)/close · state.persist/discard (solo con FR-CONF-05).
+shell.status/errors/capabilities/config · menu/network/bluetooth.activate · notifications.toggle/toggleDnd · bar.toggle/open/close(monitor) · launcher.toggle(mode)/open(mode)/close/clearHistory (`mode` obligatorio, `""` = modo por defecto) · profile.list/get/set(id) · power.list/get/set(policy) · popout.toggle/open(id, monitor)/close · state.persist/discard (solo con FR-CONF-05).
 
 Patrón de IPC: el target vive en la capa que posee lo que maneja (`PowerIpc` en `services/`, `PopoutIpc` en `popouts/`) y lo instancia `shell.qml`. Solo los servicios registran capacidades en `core/Capabilities.qml`.
 
@@ -176,6 +177,16 @@ Reglas y criterios: especificación rev 292 (FR-BAR-04 detalle de N3, FR-BAR-08 
 - Modo `auto`: empieza oculta, aparece con el cursor en el borde superior (superficie de 1 px, `alkshell-bar-edge`, permanente), se oculta `hideDelay` después de que el cursor salga, nunca con un popout abierto o el cursor encima, y no reserva espacio. `bar.open` la muestra y arranca la cuenta.
 - Hover según `style.css`, módulo por módulo (`hoverStyle` del módulo), y solo en bloques cuyo clic hace algo: `menu` y `date` cambian el texto (`hoverForeground` al 75 %); `powermenu`, el fondo (`hoverBackground`, radio 16); `power` y el resto, nada. Los botones de `workspaces` cambian fondo (radio 16) y texto, salvo el enfocado, que conserva el acento. En la etapa C, `network`, `bluetooth`, `mpris`, `audio` y `notifications` cambian solo el texto.
 - FR-BAR-08: cada módulo sondea solo mientras su barra se muestra (`modules/PollUser.qml`).
+
+### Etapa C
+
+- Servicios: `Audio`, `Media`, `NetworkStatus`, `BluetoothStatus` y `SwayNc` (`services/`). Volumen: se lee de `Quickshell.Services.Pipewire` y se escribe con `wpctl` (rueda ±5 %, tope 100 %; clic `set-mute toggle`). `wireplumber` y `swaynotificationcenter` van en el PATH de la unidad.
+- Acciones `exec` por defecto (`modules/registry.js`, `DEFAULT_ACTIONS`): solo `audio` y `notifications` (`swaync-client -t -sw`; el clic derecho, fijo, `-d -sw`).
+- SwayNC: `swaync-client -D -sw` hasta 5 veces cada 2 s; si no responde, aviso y el módulo queda apagado hasta reiniciar. Después, suscripción `-swb` (`Exec.subscribe`), que se rehace a los 5 s si termina.
+- `mpris`: oculto sin reproductor sonando o en pausa; sin acción por defecto.
+- IPC: `network.activate`, `bluetooth.activate`, `menu.activate`, `notifications.toggle` y `notifications.toggleDnd`; targets en `bar/`.
+- Divisores: entre vecinos del mismo tono no hay divisor, salvo donde se descartó un par `fade-out`/`fade-in`.
+- Pruebas (`tests/n3/media.sh`): PipeWire privado sin WirePlumber (`fixtures/pipewire.conf`) con `wpctl` real; dbusmock `networkmanager` (hay que añadirle `GetAllDevices`; los dispositivos tardan unos segundos en aparecer) y `bluez5`; reproductor MPRIS falso y `swaync-client` de mentira.
 
 ## Desviaciones conocidas
 
