@@ -249,9 +249,47 @@ check "800 px: still nothing over anything" "$APART" "$L"
 [ -n "${KEEP_SHOTS:-}" ] && grab "$KEEP_SHOTS/long-800.ppm"
 check "800 px: time and date are whole" "$CLOCK" "$L"
 check "800 px: the outermost blocks stay" '[.blocks[] | select(.id == "menu" or .id == "powermenu")] | length == 2 and all(.whole)' "$L"
+check "800 px: every block drawn is whole (hidden, not cut)" '.blocks | all(.whole)' "$L"
+sway output HEADLESS-1 mode 1280x720 >/dev/null
+stop
+
+# The desktop's main monitor is rotated: 900 px. Its default lists, without backlight and battery,
+# with the power profiles and the sensors that the rest of the media tests do without.
+python3 -m dbusmock --system -t upower_power_profiles_daemon >"$M/ppd.log" 2>&1 &
+PPD_PID=$!
+PIDS+=("$PPD_PID")
+poll 10 busctl --address="$ADDR" status org.freedesktop.UPower.PowerProfiles || bad "mock ppd did not register"
+printf '%s\n' '{ "version": 1, "monitors": { "default": { "modules": { "right": ["mpris", "audio", "fade-out", "notifications", "powermenu"] } } } }' >"$M/desktop.json"
+EXTRA_ENV=("${MEDIA_ENV[@]}" T_PROC="$F/proc" T_SYS="$F/sys")
+sway output HEADLESS-1 mode 900x720 >/dev/null
+start narrow "$M/desktop.json" - harness || exit 1
+ready || bad "the bar did not come up"
+wait_module network '.shown' || bad "network did not show"
+wait_module bluetooth '.shown' || bad "bluetooth did not show"
+wait_module memory '.shown' || bad "memory did not show"
+sleep 1
+L=$(ipc harness layout "")
+grab "$W/narrow.ppm" && [ -n "${KEEP_SHOTS:-}" ] && cp "$W/narrow.ppm" "$KEEP_SHOTS/long-900.ppm"
+echo "       $(jq -c '[.blocks[].id]' <<<"$L")"
+check "900 px: no zone or block over another" "$APART" "$L"
+check "900 px: time and date are whole" "$CLOCK" "$L"
+check "900 px: every block drawn is whole" '.blocks | all(.whole)' "$L"
+check "900 px: the centre is complete" '[.blocks[].id] | contains(["cputemp","memory","power","time","date","network","bluetooth"])' "$L"
+check "900 px: menu and powermenu stay" '[.blocks[].id] | contains(["menu","powermenu"])' "$L"
+check "900 px: mpris, the first to go, is hidden" '[.blocks[].id] | index("mpris") == null' "$L"
+expect "a debug line lists what is hidden" grep -qE 'DEBUG.*\[bar\] HEADLESS-1 right zone, hidden for lack of room: mpris' <(clean)
+check "the dividers follow: powermenu flat, nothing opens a group of hidden blocks" '.open == "" and .close == "" ' "$(ipc harness block powermenu "")"
+sway output HEADLESS-1 mode 1920x720 >/dev/null
+poll 5 grep -q 'right zone, hidden for lack of room: none' <(clean)
+wait_module mpris '.shown' && ok "1920 px again: the hidden blocks come back" || bad "mpris did not come back"
+expect "no binding loop while blocks are limited, hidden and shown again" bash -c '! grep -q "Binding loop" "$0"' "$LOG"
+check "with their dividers" ".open == \"$(printf '\uE0B6')\" and .close == \"$(printf '\u2593\u2592')\"" "$(ipc harness block audio "")"
 sway output HEADLESS-1 mode 1280x720 >/dev/null
 close_window
+expect "no binding loop with long titles at 1280, 1920 and 800 px" bash -c '! grep -q "Binding loop" "$0"' "$LOG"
 stop
+kill "$PPD_PID" 2>/dev/null
+EXTRA_ENV=("${MEDIA_ENV[@]}")
 mock player set Song Artist Stopped
 
 echo "FR-MENU-01 / FR-SEC-02 / FR-CORE-09: exec actions run through systemd-run"
