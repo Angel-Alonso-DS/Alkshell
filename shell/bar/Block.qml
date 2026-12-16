@@ -11,6 +11,7 @@ import "../theme"
 //   property string monitorName            set by the bar to its connector
 //   readonly property string defaultAction "popout" when a click on the module opens its popout
 //   property color textColor               set by the bar: text colour that reads on the block's tone
+//   function primary()                     left click when there is no action (FR-MENU-01)
 //   function secondary()                   what a right click does
 //   readonly property string hoverStyle    what a hover changes, as in style.css: "text" or "background"
 //                                          (absent: nothing)
@@ -73,8 +74,11 @@ Item {
         if (root.tooltip)
             root.tooltip.release(body);
         const action = root.action;
-        if (action === null)
+        if (action === null) {
+            if (loader.item && loader.item.primary !== undefined)
+                loader.item.primary();
             return;
+        }
         if (action.type === "exec")
             Modules.runAction(root.moduleId, action);
         else
@@ -102,7 +106,9 @@ Item {
     // headless has no pointer.
     property bool hovered: hover.hovered
     readonly property string hoverStyle: loader.item && loader.item.hoverStyle ? loader.item.hoverStyle : ""
-    readonly property bool highlighted: root.hovered && root.action !== null && root.hoverStyle !== ""
+    // Whether a left click does something: an action, or the module's own `primary()`.
+    readonly property bool clickable: root.action !== null || (loader.item !== null && loader.item.primary !== undefined)
+    readonly property bool highlighted: root.hovered && root.clickable && root.hoverStyle !== ""
 
     visible: root.shown
     implicitWidth: openingDivider.width + body.width + closingDivider.width
@@ -155,7 +161,7 @@ Item {
         }
 
         TapHandler {
-            enabled: root.action !== null
+            enabled: root.clickable
             onTapped: root.activate()
         }
 

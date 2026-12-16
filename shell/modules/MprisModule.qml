@@ -4,7 +4,7 @@ import "../theme"
 import "Format.js" as Format
 
 // The media being played: "<icon> title - artist" (FR-BAR-04). Normal weight, 12 px at each side.
-// Hidden without a player.
+// Hidden without a player. A click pauses or resumes it (unless `modules.mpris.action` is set).
 Item {
     id: root
 
@@ -12,6 +12,10 @@ Item {
     readonly property string hoverStyle: "text"
     readonly property bool available: Media.available
     property color textColor: Theme.foreground
+
+    function primary(): void {
+        Media.togglePlaying();
+    }
 
     implicitWidth: label.implicitWidth + 24
 
