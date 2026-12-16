@@ -78,7 +78,7 @@ called() { grep -cxF -e "$1" "$M/swaync.log" 2>/dev/null; }
 STUB_BIN=$M/stubs
 MEDIA_ENV=(PIPEWIRE_RUNTIME_DIR="$M/pw" DBUS_SYSTEM_BUS_ADDRESS="$ADDR" DBUS_SESSION_BUS_ADDRESS="$ADDR")
 EXTRA_ENV=("${MEDIA_ENV[@]}")
-printf '%s\n' '{ "version": 1, "modules": { "network": { "action": { "type": "exec", "argv": ["touch", "'"$M"'/network-ran"] } }, "bluetooth": { "action": { "type": "exec", "argv": ["true"] } }, "mpris": { "action": { "type": "exec", "argv": ["true"] } } } }' >"$M/config.json"
+printf '%s\n' '{ "version": 1, "modules": { "network": { "essid": true, "action": { "type": "exec", "argv": ["touch", "'"$M"'/network-ran"] } }, "bluetooth": { "action": { "type": "exec", "argv": ["true"] } } } }' >"$M/config.json"
 
 echo "FR-BAR-02 / 05: default lists, order, tones and cuts"
 start media "$M/config.json" - harness || exit 1
@@ -122,6 +122,20 @@ mock player set 'Song' 'Artist' Playing
 shows "playing" mpris ".text == \"$(glyph F03E4) Song - Artist\""
 mock player set 'Song' 'Artist' Paused
 shows "paused: its own icon" mpris ".text == \"$(glyph F040A) Song - Artist\""
+mock player set 'Song' 'Artist' Playing
+shows "playing again" mpris ".text == \"$(glyph F03E4) Song - Artist\""
+ipc harness tap mpris "" >/dev/null
+shows "a left click pauses, through MPRIS" mpris ".text == \"$(glyph F040A) Song - Artist\""
+ipc harness tap mpris "" >/dev/null
+shows "and another one resumes" mpris ".text == \"$(glyph F03E4) Song - Artist\""
+expect "without running any program" bash -c '! grep -qE "\[module:mpris\] exec action|playerctl" "$0"' "$LOG"
+ipc harness pointer mpris true "" >/dev/null
+check "hover changes the text" '.color == "#bfcdedeb"' "$(module mpris)"
+ipc harness pointer mpris false "" >/dev/null
+# FR-BAR-09 exception: play/pause has no IPC of its own, since Hyprland already binds
+# XF86AudioPlay and XF86AudioPause (playerctl) on both machines.
+expect "no mpris IPC target (FR-BAR-09 exception: it has a key)" bash -c '! grep -q "target mpris" <<<"$0"' "$(XDG_RUNTIME_DIR=$RUNTIME "$QUICKSHELL" ipc --pid "$PID" show)"
+check "12 px at each side of the player" '.left == 12 and .right == 12' "$(module mpris)"
 mock player set "$(printf 'x%.0s' $(seq 1 80))" '' Playing
 shows "cut at 60 characters with an ellipsis" mpris '(.text | length) <= 61 and (.text | endswith("…"))'
 mock player set 'Song' 'Artist' Stopped
@@ -150,6 +164,8 @@ shows "and shows again" notifications '.shown'
 
 echo "FR-BAR-04 / 09: network"
 shows "wired (and Wi-Fi) connected: the ethernet icon" network ".text == \"$(glyph F0200)\""
+check "4 px at the left of the network icon, 6 px at the right" '.left == 4 and .right == 6' "$(module network)"
+check "12 px at each side of the bell" '.left == 12 and .right == 12' "$(module notifications)"
 check "network.activate runs its action" '. == {ok: true}' "$(ipc network activate)"
 poll 3 test -e "$M/network-ran" && ok "the action ran" || bad "the network action did not run"
 ipc harness pointer network true "" >/dev/null
@@ -157,7 +173,7 @@ check "hover changes the text only" '.color == "#bfcdedeb"' "$(module network)"
 ipc harness pointer network false "" >/dev/null
 
 nm_set $DEV/mock_eth org.freedesktop.NetworkManager.Device State u 30
-shows "Wi-Fi only: the icon of a 60 % signal (event, no poll)" network ".text == \"$(glyph F0925)\""
+shows "Wi-Fi only, essid on: icon of a 60 % signal and the name (event, no poll)" network ".text == \"$(glyph F0925) home\""
 nm_set $DEV/mock_wifi org.freedesktop.NetworkManager.Device State u 30
 shows "nothing connected" network ".text == \"$(glyph F092F)\""
 nm_set /org/freedesktop/NetworkManager org.freedesktop.NetworkManager WirelessEnabled b false
@@ -174,6 +190,7 @@ mock bt power true
 shows "on, nothing connected" bluetooth ".text == \"$(glyph F00B0)\""
 mock bt connect
 shows "a device connected" bluetooth ".text == \"$(glyph F00B1)\""
+check "5 px at each side of bluetooth" '.left == 5 and .right == 5' "$(module bluetooth)"
 check "bluetooth.activate" '. == {ok: true}' "$(ipc bluetooth activate)"
 check "no [poll] line comes from these modules (FR-BAR-08)" '. == 0' "$(clean | grep -cE '\[poll\] (audio|mpris|notifications|network|bluetooth)')"
 check "no warnings or errors but the ended subscription and the grab" '[.errors[] | select(.module != "adapter:notifications" and .module != "power" and .code != "capability-missing")] == []' "$(errors)"
@@ -185,13 +202,23 @@ last=$(cat "$M/swaync.pid")
 expect "the second subscription is another process" test "$last" != "$first"
 expect "no swaync-client left running after the shell stops" bash -c "! kill -0 $last"
 
+echo "FR-BAR-04: essid is off by default"
+nm_set /org/freedesktop/NetworkManager org.freedesktop.NetworkManager WirelessEnabled b true
+nm_set $DEV/mock_wifi org.freedesktop.NetworkManager.Device State u 100
+start noessid - - harness || exit 1
+ready || bad "the bar did not come up"
+shows "Wi-Fi: the icon alone" network ".text == \"$(glyph F0925)\""
+stop
+
 echo "FR-MENU-11 / FR-BAR-09: without SwayNC, PipeWire or an action"
 rm -f "$M/swaync.up" "$M/swaync.log"
-EXTRA_ENV=(PIPEWIRE_RUNTIME_DIR="$M/nowhere" DBUS_SYSTEM_BUS_ADDRESS="$ADDR")
+EXTRA_ENV=(PIPEWIRE_RUNTIME_DIR="$M/nowhere" DBUS_SYSTEM_BUS_ADDRESS="unix:path=$M/no-bus")
 start nosway - - harness || exit 1
 ready || bad "the bar did not come up"
 for _ in $(seq 1 150); do clean | grep -q '\[module:notifications\] not loaded' && break; sleep 0.1; done
-check "notifications is not loaded, with a warning" '[.errors[] | select(.code == "capability-missing") | .module] | contains(["notifications","audio"])' "$(errors_raw)"
+# NetworkManager is given up on after 3 s.
+for _ in $(seq 1 80); do clean | grep -q '\[module:network\] not loaded' && break; sleep 0.1; done
+check "without SwayNC, PipeWire or NetworkManager the shell itself warns (FR-MENU-11)" '[.errors[] | select(.code == "capability-missing" and .level == "warn") | .module] | contains(["audio","network","notifications"])' "$(errors_raw)"
 expect "SwayNC was asked a few times" test "$(called '-D -sw')" -eq 5
 check "and never subscribed to" '. == 0' "$(called '-swb' || true)"
 check "notifications.toggle answers ok false" '.ok == false' "$(ipc notifications toggle)"

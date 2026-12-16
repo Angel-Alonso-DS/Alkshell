@@ -36,6 +36,10 @@ def player(args):
             {"PlaybackStatus": status, "Metadata": metadata, "CanControl": True, "CanPlay": True,
              "CanPause": True, "Position": dbus.Int64(0), "Rate": 1.0},
         )
+        # Quickshell's togglePlaying() calls Play or Pause (not PlayPause).
+        for method, result in (("Play", "Playing"), ("Pause", "Paused")):
+            mock.AddMethod(PLAYER, method, "", "",
+                           f"self.UpdateProperties('{PLAYER}', {{'PlaybackStatus': '{result}'}})")
     else:
         mock.UpdateProperties(PLAYER, {"PlaybackStatus": status, "Metadata": metadata})
 

@@ -50,6 +50,7 @@ pause "CLICK it again to unmute"
 echo "Media (mpris)"
 ask "With nothing playing and no player open, is the player module hidden?" "hidden without a player"
 ask "Play something. Icon, title and artist (cut with … if long), following changes of track and pause?" "player text"
+ask "LEFT click on the player: does it pause, and on another click resume? And do the keyboard's play/pause keys still work?" "left click play-pause"
 
 echo "Notifications"
 if has notifications; then
@@ -67,6 +68,8 @@ else
 fi
 
 echo "Network and Bluetooth"
+echo "  network: essid = $(jq -r '.config.modules.network.essid // false' <<<"$S") (with true and on Wi-Fi: icon and network name)"
+ask "Spacing around network, Bluetooth, player and bell as in Waybar (network: 4 px left, 6 px right)?" "margins"
 for m in network bluetooth; do
     if ! has "$m"; then info "$m is not loaded (see the lines above)"; continue; fi
     ask "Is the $m icon right for the present state? Change the state (Wi-Fi or adapter off, a device) and check that it follows" "$m icon"

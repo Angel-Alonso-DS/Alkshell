@@ -71,7 +71,10 @@
                 text: item ? _label(item).text : null,
                 level: item && item.look ? item.look.tone : null,
                 fontSize: item ? _label(item).font.pixelSize : null,
-                color: item ? String(_label(item).color) : null
+                color: item ? String(_label(item).color) : null,
+                // Space at each side of the label.
+                left: item ? Math.round(_label(item).x) : null,
+                right: item ? Math.round(item.width - _label(item).x - _label(item).width) : null
             });
         }
 
