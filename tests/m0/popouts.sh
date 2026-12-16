@@ -89,7 +89,7 @@ start gate - - harness || exit 1
 ready
 S=$(status)
 check "power is loaded next to the other modules" '.modules | index("power") != null and index("time") != null' "$S"
-check "no capability warning with ppd" '[.errors[] | select(.code == "capability-missing")] | length == 0' "$(errors_raw)"
+check "no capability warning with ppd" '[.errors[] | select(.code == "capability-missing" and .module == "power")] | length == 0' "$(errors_raw)"
 stop
 up none none
 start nogate - - harness || exit 1
@@ -318,7 +318,7 @@ ipc harness grabCleared >/dev/null
 sleep 0.5
 expect "grab-cleared closes with its reason" log_has "[popout] close id=power monitor=HEADLESS-1 reason=grab-cleared"
 expect "after 150 ms the restore step finds nothing saved and says so (info)" log_has "[focus] grab cleared; no saved window, nothing restored"
-check "no warning and no error in the shell log" '.log | length == 0' "$(errors_raw)"
+check "no warning and no error in the shell log" '.log | length == 0' "$(errors_raw | jq -c "$NO_SERVICES")"
 expect "the toplevel manager was initialised at startup" log_has "[focus] toplevel manager initialized"
 expect "...and the old once-per-boot note is gone" test "$(log_count '[focus] no focus grab was active')" -eq 0
 check "the focus capability is published, grab not active" '.capabilities.focus.available == true and .capabilities.focus.grabActive == false and .capabilities.focus.activeWindow == false' "$(ipc shell capabilities)"

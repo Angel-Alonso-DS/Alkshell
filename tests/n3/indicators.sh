@@ -144,7 +144,9 @@ stop
 
 echo "FR-BAR-02 / FR-MENU-11: default lists on a desktop (no battery, backlight) show no warning for it"
 EXTRA_ENV=(T_PROC="$F2/proc" T_SYS="$F2/sys")
-start desktop - - harness || exit 1
+# The default lists without the modules of services this environment lacks (media.sh has them).
+printf '%s\n' '{ "version": 1, "monitors": { "default": { "modules": { "right": ["backlight", "battery", "fade-out", "powermenu"], "center": ["cputemp", "memory", "cpu", "fade-out", "power", "fade-in", "time", "date"] } } } }' >"$WORK/config-desktop.json"
+start desktop "$WORK/config-desktop.json" - harness || exit 1
 ready || bad "the bar did not come up"
 sleep 2.5
 # `power` needs power-profiles-daemon, which this environment lacks: that warning (a missing

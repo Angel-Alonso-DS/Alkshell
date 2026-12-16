@@ -16,7 +16,7 @@ start defaults - - || exit 1
 S=$(status)
 check "monitors.default.height defaults to 42" '.config.monitors.default.height == 42' "$S"
 check "default module lists: the reference bar, in its order (FR-BAR-02)" \
-    '.config.monitors.default.modules == {left:["menu","workspaces","window"],center:["cputemp","memory","cpu","fade-out","power","fade-in","time","date"],right:["backlight","battery","fade-out","powermenu"]}' "$S"
+    '.config.monitors.default.modules == {left:["menu","workspaces","window"],center:["cputemp","memory","cpu","fade-out","power","fade-in","time","date","network","bluetooth"],right:["mpris","audio","backlight","battery","fade-out","notifications","powermenu"]}' "$S"
 check "theme.font defaults" '.config.theme.font == {family:"JetBrainsMono Nerd Font",size:16}' "$S"
 check "modules.<id>.tone has no schema default" '.config.modules == {}' "$S"
 stop
@@ -43,8 +43,8 @@ stop
 # =========================================================================
 echo "FR-BAR-01 (geometry only; FR-BAR-05 is a manual P test)"
 if [ "$COMPOSITOR" = sway ]; then
-    # No ppd in the test environment: the default centre zone would leave the power warning, so
-    # this test (no problems, no indicator) uses a centre zone without `power`.
+    # No ppd, SwayNC, PipeWire or NetworkManager in the test environment: the default lists would
+    # leave their warnings, so this test (no problems, no indicator) uses lists without those modules.
     start geometry config-nopower.json - || exit 1
     S=$(status)
     check "FR-CONF-07: without problems the indicator is not shown" '.bars[0].indicator.visible == false and .bars[0].indicator.count == 0' "$S"

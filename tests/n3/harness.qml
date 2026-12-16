@@ -118,6 +118,24 @@
             return JSON.stringify({ ok: true });
         }
 
+        // Stage C: a left and a right click.
+        function tap(id: string, monitor: string): string {
+            const bar = _bar(monitor);
+            const block = bar ? bar.block(id) : null;
+            if (!block)
+                return JSON.stringify({ ok: false, error: "no block " + id });
+            block.activate();
+            return JSON.stringify({ ok: true });
+        }
+        function secondary(id: string, monitor: string): string {
+            const bar = _bar(monitor);
+            const block = bar ? bar.block(id) : null;
+            if (!block)
+                return JSON.stringify({ ok: false, error: "no block " + id });
+            block.secondaryActivate();
+            return JSON.stringify({ ok: true });
+        }
+
         function _label(item: var): var {
             return Array.from(item.children).find(c => c.font !== undefined);
         }

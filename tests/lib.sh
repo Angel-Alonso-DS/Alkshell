@@ -158,8 +158,13 @@ status() { ipc shell status; }
 # The per-opening warning "the focus grab is not active 300 ms after opening" is expected under sway
 # (no hyprland_focus_grab_v1): the harness leaves it out of "no warnings"; the product has no code for it.
 NO_GRAB_WARN='.log |= map(select((.module == "popout" and (.message | test("focus grab is not active"))) | not))'
+# What the bar's default lists leave in an environment without SwayNC, PipeWire or NetworkManager:
+# their warnings, taken out of `shell errors`. media.sh, which provides them, uses `errors_raw`.
+NO_SERVICES='.errors |= map(select(.code != "capability-missing" or (.module | IN("audio","network","notifications") | not)))
+    | .log |= map(select(((.module | IN("module:audio","module:network","module:notifications","adapter:notifications"))
+        or (.module == "exec" and (.message | test("swaync-client")))) | not))'
 errors_raw() { ipc shell errors | jq -c "$NO_GRAB_WARN"; }
-errors() { ipc shell errors | jq -c "$NO_GRAB_WARN | .errors |= map(select(.code != \"capability-missing\" or .module != \"power\"))"; }
+errors() { ipc shell errors | jq -c "$NO_GRAB_WARN | $NO_SERVICES | .errors |= map(select(.code != \"capability-missing\" or .module != \"power\"))"; }
 sha() { sha256sum "$1" | cut -d' ' -f1; }
 # Waits until `jq -e <filter>` holds for the content of file $1 (up to 5 s).
 wait_file() {

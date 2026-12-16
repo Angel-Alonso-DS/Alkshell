@@ -1,0 +1,205 @@
+# Stage C: audio (FR-BAR-10), mpris, notifications, network and bluetooth (FR-BAR-04, FR-BAR-09,
+# FR-MENU-11, FR-SEC-03). Sourced by run.sh, after session.sh. PipeWire is private and real (wpctl
+# too); NetworkManager, BlueZ and the player are dbusmock; swaync-client is a stub.
+
+M=$WORK/media
+mkdir -p "$M/pw" "$M/stubs"
+chmod 700 "$M/pw"
+export PIPEWIRE_RUNTIME_DIR=$M/pw XDG_RUNTIME_DIR=$M/pw
+pipewire -c "$HERE/fixtures/pipewire.conf" >"$M/pipewire.log" 2>&1 &
+PIDS+=("$!")
+for _ in $(seq 1 50); do [ -S "$M/pw/pipewire-0" ] && break; sleep 0.1; done
+pw-metadata 0 default.audio.sink '{ "name": "test-sink" }' Spa:String:JSON >/dev/null 2>&1
+volume() { wpctl get-volume @DEFAULT_AUDIO_SINK@; }
+wpctl set-volume @DEFAULT_AUDIO_SINK@ 40%
+
+# One private bus, used as the system and as the session bus.
+N3_HERE=$HERE
+HERE=$N3_HERE/../m0
+up media none
+HERE=$N3_HERE
+export DBUS_SESSION_BUS_ADDRESS=$ADDR
+python3 -m dbusmock --system -t networkmanager >"$M/nm.log" 2>&1 &
+PIDS+=("$!")
+python3 -m dbusmock --system -t bluez5 >"$M/bluez.log" 2>&1 &
+PIDS+=("$!")
+python3 -m dbusmock org.mpris.MediaPlayer2.test /org/mpris/MediaPlayer2 org.mpris.MediaPlayer2 >"$M/mpris.log" 2>&1 &
+MPRIS_PID=$!
+PIDS+=("$MPRIS_PID")
+for name in org.freedesktop.NetworkManager org.bluez; do
+    poll 10 busctl --address="$ADDR" status "$name" || bad "mock $name did not register"
+done
+poll 10 busctl --address="$ADDR" status org.mpris.MediaPlayer2.test || bad "mock player did not register"
+mock() { python3 "$HERE/mock.py" "$@"; }
+# NetworkManager mock: an activated wired device (state 100).
+nm() { busctl --address="$ADDR" call org.freedesktop.NetworkManager /org/freedesktop/NetworkManager org.freedesktop.DBus.Mock "$@" >/dev/null; }
+# A wired and a Wi-Fi device, both connected, the latter to an access point at 60 % signal.
+# Quickshell asks for GetAllDevices, which the template lacks.
+DEV=/org/freedesktop/NetworkManager/Devices
+nm AddMethod sssss org.freedesktop.NetworkManager GetAllDevices "" ao "ret = self.Get('org.freedesktop.NetworkManager', 'Devices')"
+nm AddEthernetDevice ssu mock_eth eth0 100
+nm AddWiFiDevice ssu mock_wifi wlan0 100
+nm AddAccessPoint ssssuuuyu $DEV/mock_wifi ap1 home 00:11:22:33:44:55 2 2425 54000 60 256
+nm AddWiFiConnection ssss $DEV/mock_wifi conn1 home wpa-psk
+nm AddActiveConnection aoooss 1 $DEV/mock_wifi /org/freedesktop/NetworkManager/Settings/conn1 /org/freedesktop/NetworkManager/AccessPoint/ap1 ac1 2
+# set <object> <interface> <property> <signature> <value>
+nm_set() { busctl --address="$ADDR" call org.freedesktop.NetworkManager "$1" org.freedesktop.DBus.Mock UpdateProperties 'sa{sv}' "$2" 1 "$3" "$4" "$5" >/dev/null; }
+# The player exists before the shell starts; stopped, so hidden.
+mock player add Song Artist Stopped
+
+# swaync-client: state in $M/swaync.state, calls in $M/swaync.log; up while $M/swaync.up exists.
+cat >"$M/stubs/swaync-client" <<STUB
+#!$(command -v bash)
+echo "\$*" >>"$M/swaync.log"
+[ -e "$M/swaync.up" ] || exit 1
+line() { read -r count alt <"$M/swaync.state"; printf '{"text": "%s", "alt": "%s", "tooltip": "", "class": "%s"}\n' "\$count" "\$alt" "\$alt"; }
+case "\$*" in
+"-D -sw") echo false ;;
+-swb)
+    echo \$\$ >"$M/swaync.pid"
+    old=
+    while :; do
+        new=\$(cat "$M/swaync.state")
+        [ "\$new" != "\$old" ] && line && old=\$new
+        sleep 0.2
+    done
+    ;;
+"-d -sw")
+    read -r count alt <"$M/swaync.state"
+    case \$alt in dnd-*) echo "\$count \${alt#dnd-}" ;; *) echo "\$count dnd-\$alt" ;; esac >"$M/swaync.state"
+    ;;
+esac
+STUB
+chmod +x "$M/stubs/swaync-client"
+touch "$M/swaync.up"
+echo "0 none" >"$M/swaync.state"
+called() { grep -cxF -e "$1" "$M/swaync.log" 2>/dev/null; }
+
+STUB_BIN=$M/stubs
+MEDIA_ENV=(PIPEWIRE_RUNTIME_DIR="$M/pw" DBUS_SYSTEM_BUS_ADDRESS="$ADDR" DBUS_SESSION_BUS_ADDRESS="$ADDR")
+EXTRA_ENV=("${MEDIA_ENV[@]}")
+printf '%s\n' '{ "version": 1, "modules": { "network": { "action": { "type": "exec", "argv": ["touch", "'"$M"'/network-ran"] } }, "bluetooth": { "action": { "type": "exec", "argv": ["true"] } }, "mpris": { "action": { "type": "exec", "argv": ["true"] } } } }' >"$M/config.json"
+
+echo "FR-BAR-02 / 05: default lists, order, tones and cuts"
+start media "$M/config.json" - harness || exit 1
+ready || bad "the bar did not come up"
+check "default lists" '.config.monitors.default.modules | .center == ["cputemp","memory","cpu","fade-out","power","fade-in","time","date","network","bluetooth"] and .right == ["mpris","audio","backlight","battery","fade-out","notifications","powermenu"]' "$(status)"
+block() { ipc harness block "$1" ""; }
+wait_module audio '.shown' || bad "audio did not show"
+wait_module notifications '.shown' || bad "notifications did not show"
+wait_module network '.shown' || bad "network did not show"
+wait_module bluetooth '.shown == false' || bad "bluetooth shows without an adapter"
+check "network joins the date group, U+E0B4 closing it" ".open == \"$(printf '')\" and .close == \"$(printf '')\"" "$(block network)"
+check "audio opens the right group with U+E0B6 and closes it (no battery: its fade-out goes)" ".open == \"$(printf '')\" and .close == \"$(printf '')\"" "$(block audio)"
+for m in mpris notifications; do check "$m has no background" '.background == "#00000000" and .open == "" and .close == ""' "$(block $m)"; done
+
+echo "FR-BAR-10: audio"
+shows "volume and icon from the sink" audio ".text == \"$(glyph F0580) 40%\""
+wpctl set-volume @DEFAULT_AUDIO_SINK@ 80%
+shows "a change by another program shows (event, no poll)" audio ".text == \"$(glyph F057E) 80%\""
+ipc harness wheel audio 120 "" >/dev/null
+shows "one notch up: +5 %" audio '.text | endswith(" 85%")'
+for _ in 1 2 3 4; do ipc harness wheel audio 120 "" >/dev/null; sleep 0.2; done
+shows "never past 100 %" audio '.text | endswith(" 100%")'
+ipc harness wheel audio -120 "" >/dev/null
+shows "one notch down: -5 %" audio '.text | endswith(" 95%")'
+ipc harness tap audio "" >/dev/null
+shows "a click mutes: muted icon, volume kept" audio ".text == \"$(glyph F075F) 95%\""
+expect "with wpctl" grep -q MUTED <(volume)
+expect "the click is in the execution log" grep -qF 'run ["wpctl","set-mute","@DEFAULT_AUDIO_SINK@","toggle"]' "$LOG"
+ipc harness tap audio "" >/dev/null
+shows "and again unmutes" audio ".text == \"$(glyph F057E) 95%\""
+ipc harness pointer audio true "" >/dev/null
+check "hover changes the text only" '.color == "#bfcdedeb"' "$(module audio)"
+check "not the background" '.background == "#0a131d"' "$(block audio)"
+ipc harness pointer audio false "" >/dev/null
+
+echo "FR-BAR-04: mpris"
+check "hidden without a playing player" '.shown == false' "$(module mpris)"
+mock player set 'Song <b>x</b> $(touch '"$M"'/pwned)' 'Artist' Playing
+shows "icon, title and artist, as plain text" mpris ".shown and (.text | startswith(\"$(glyph F03E4) Song <b>x</b> \$(touch\"))"
+mock player set 'Song' 'Artist' Playing
+shows "playing" mpris ".text == \"$(glyph F03E4) Song - Artist\""
+mock player set 'Song' 'Artist' Paused
+shows "paused: its own icon" mpris ".text == \"$(glyph F040A) Song - Artist\""
+mock player set "$(printf 'x%.0s' $(seq 1 80))" '' Playing
+shows "cut at 60 characters with an ellipsis" mpris '(.text | length) <= 61 and (.text | endswith("…"))'
+mock player set 'Song' 'Artist' Stopped
+shows "a stopped player hides it" mpris '.shown == false'
+expect "nothing from the title was executed (FR-SEC-03)" test ! -e "$M/pwned"
+
+echo "FR-BAR-04 / 09: notifications"
+shows "a bell, no count" notifications ".text == \"$(glyph F009A)\""
+echo "3 notification" >"$M/swaync.state"
+shows "the count" notifications ".text == \"$(glyph F009A) 3\""
+ipc harness secondary notifications "" >/dev/null
+shows "a right click turns do-not-disturb on: struck bell" notifications ".text == \"$(glyph F009B) 3\""
+expect "with swaync-client -d -sw" test "$(called '-d -sw')" -eq 1
+check "toggleDnd over IPC" '. == {ok: true}' "$(ipc notifications toggleDnd)"
+shows "and off again" notifications ".text == \"$(glyph F009A) 3\""
+ipc harness tap notifications "" >/dev/null
+poll 3 test "$(called '-t -sw')" -ge 1
+expect "a click opens the panel (default action)" test "$(called '-t -sw')" -eq 1
+check "toggle over IPC does the same" '. == {ok: true}' "$(ipc notifications toggle)"
+poll 3 bash -c "[ \$(grep -cxF -e '-t -sw' '$M/swaync.log') -eq 2 ]" && ok "second -t -sw" || bad "toggle did not run -t -sw"
+first=$(cat "$M/swaync.pid")
+kill "$first"
+shows "if the subscription ends the module hides" notifications '.shown == false'
+poll 8 bash -c "[ \$(grep -cxF -e '-swb' '$M/swaync.log') -eq 2 ]" && ok "and it subscribes again" || bad "no second subscription"
+shows "and shows again" notifications '.shown'
+
+echo "FR-BAR-04 / 09: network"
+shows "wired (and Wi-Fi) connected: the ethernet icon" network ".text == \"$(glyph F0200)\""
+check "network.activate runs its action" '. == {ok: true}' "$(ipc network activate)"
+poll 3 test -e "$M/network-ran" && ok "the action ran" || bad "the network action did not run"
+ipc harness pointer network true "" >/dev/null
+check "hover changes the text only" '.color == "#bfcdedeb"' "$(module network)"
+ipc harness pointer network false "" >/dev/null
+
+nm_set $DEV/mock_eth org.freedesktop.NetworkManager.Device State u 30
+shows "Wi-Fi only: the icon of a 60 % signal (event, no poll)" network ".text == \"$(glyph F0925)\""
+nm_set $DEV/mock_wifi org.freedesktop.NetworkManager.Device State u 30
+shows "nothing connected" network ".text == \"$(glyph F092F)\""
+nm_set /org/freedesktop/NetworkManager org.freedesktop.NetworkManager WirelessEnabled b false
+shows "Wi-Fi switched off" network ".text == \"$(glyph F092E)\""
+
+echo "FR-BAR-04 / FR-MENU-11: bluetooth"
+check "without an adapter: hidden" '.shown == false' "$(module bluetooth)"
+check "and not a problem" '[.errors[] | select(.module == "bluetooth")] == []' "$(errors_raw)"
+expect "one info line" grep -q 'INFO.*\[module:bluetooth\] not loaded: this machine has no bluetooth' <(clean)
+mock bt add
+mock bt power false
+shows "adapter off" bluetooth ".shown and .text == \"$(glyph F00B2)\""
+mock bt power true
+shows "on, nothing connected" bluetooth ".text == \"$(glyph F00B0)\""
+mock bt connect
+shows "a device connected" bluetooth ".text == \"$(glyph F00B1)\""
+check "bluetooth.activate" '. == {ok: true}' "$(ipc bluetooth activate)"
+check "no [poll] line comes from these modules (FR-BAR-08)" '. == 0' "$(clean | grep -cE '\[poll\] (audio|mpris|notifications|network|bluetooth)')"
+check "no warnings or errors but the ended subscription and the grab" '[.errors[] | select(.module != "adapter:notifications" and .module != "power" and .code != "capability-missing")] == []' "$(errors)"
+# As the unit's ExecStop does (SIGTERM runs no QML; systemd then kills the rest of the cgroup).
+XDG_RUNTIME_DIR=$RUNTIME "$QUICKSHELL" kill --pid "$PID" >/dev/null 2>&1
+wait "$PID" 2>/dev/null
+sleep 0.5
+last=$(cat "$M/swaync.pid")
+expect "the second subscription is another process" test "$last" != "$first"
+expect "no swaync-client left running after the shell stops" bash -c "! kill -0 $last"
+
+echo "FR-MENU-11 / FR-BAR-09: without SwayNC, PipeWire or an action"
+rm -f "$M/swaync.up" "$M/swaync.log"
+EXTRA_ENV=(PIPEWIRE_RUNTIME_DIR="$M/nowhere" DBUS_SYSTEM_BUS_ADDRESS="$ADDR")
+start nosway - - harness || exit 1
+ready || bad "the bar did not come up"
+for _ in $(seq 1 150); do clean | grep -q '\[module:notifications\] not loaded' && break; sleep 0.1; done
+check "notifications is not loaded, with a warning" '[.errors[] | select(.code == "capability-missing") | .module] | contains(["notifications","audio"])' "$(errors_raw)"
+expect "SwayNC was asked a few times" test "$(called '-D -sw')" -eq 5
+check "and never subscribed to" '. == 0' "$(called '-swb' || true)"
+check "notifications.toggle answers ok false" '.ok == false' "$(ipc notifications toggle)"
+check "so does toggleDnd" '.ok == false' "$(ipc notifications toggleDnd)"
+for target in network bluetooth menu; do
+    check "$target.activate without an action: ok false" '.ok == false and (.error | test("not configured"))' "$(ipc $target activate)"
+done
+stop
+EXTRA_ENV=()
+STUB_BIN=
+unset DBUS_SYSTEM_BUS_ADDRESS DBUS_SESSION_BUS_ADDRESS

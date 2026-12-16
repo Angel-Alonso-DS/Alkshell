@@ -1,4 +1,4 @@
 {
   "version": 1,
-  "monitors": { "default": { "modules": { "center": ["time", "date"] } } }
+  "monitors": { "default": { "modules": { "center": ["time", "date"], "right": ["backlight", "battery", "powermenu"] } } }
 }

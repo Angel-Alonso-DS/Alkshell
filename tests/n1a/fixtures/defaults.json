@@ -29,12 +29,17 @@
           "power",
           "fade-in",
           "time",
-          "date"
+          "date",
+          "network",
+          "bluetooth"
         ],
         "right": [
+          "mpris",
+          "audio",
           "backlight",
           "battery",
           "fade-out",
+          "notifications",
           "powermenu"
         ]
       }

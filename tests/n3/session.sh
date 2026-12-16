@@ -39,7 +39,7 @@ HERE=$N3_HERE
 EXTRA_ENV+=(T_PROC="$F/proc" T_SYS="$F/sys")
 start session - - harness || exit 1
 ready || bad "the bar did not come up"
-check "default lists" '.config.monitors.default.modules | .left == ["menu","workspaces","window"] and .center == ["cputemp","memory","cpu","fade-out","power","fade-in","time","date"] and .right == ["backlight","battery","fade-out","powermenu"]' "$(status)"
+check "default lists" '.config.monitors.default.modules | .left == ["menu","workspaces","window"] and .center == ["cputemp","memory","cpu","fade-out","power","fade-in","time","date","network","bluetooth"] and .right == ["mpris","audio","backlight","battery","fade-out","notifications","powermenu"]' "$(status)"
 shows "menu shows its glyph" menu ".shown and .text == \"$(glyph F40E)\""
 shows "powermenu shows its glyph, in the accent colour" powermenu ".shown and .text == \"$(glyph 23FB)\" and .color == \"#68dddd\""
 shows "window says Desktop without a window" window '.shown and .text == "Desktop"'

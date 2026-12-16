@@ -81,6 +81,13 @@ done
 if [ -n "$T" ] && [ "$T" -ge 380 ] && [ "$T" -le 1500 ]; then ok "the tooltip is shown $T ms after the hover (>= 380, <= 1500 with IPC latency)"; else bad "the tooltip was shown after '$T' ms (expected 380-1500)"; fi
 sleep 0.6
 S=$(ipc harness state time "")
+# The harness forces the hover without a pointer, so a minute that changes while the tooltip is up
+# does not reach it (Block updates it only while really hovered): ask again.
+if ! jq -e '.text == .tooltipText' <<<"$S" >/dev/null; then
+    ipc harness hover time "" >/dev/null
+    sleep 0.2
+    S=$(ipc harness state time "")
+fi
 check "the tooltip text is the module's text" '.text == .tooltipText and (.text | test("^[0-9]{2}:[0-9]{2} (AM|PM)$"))' "$S"
 grab "$W/tip.ppm"
 BAR_H=$(jq -r .barHeight <<<"$S")
@@ -118,6 +125,8 @@ source "$HERE/../m0/bus.sh"
 source "$HERE/battery.sh"
 # shellcheck source=session.sh
 source "$HERE/session.sh"
+# shellcheck source=media.sh
+source "$HERE/media.sh"
 
 echo
 echo "N3: $PASS passed, $FAIL failed"
