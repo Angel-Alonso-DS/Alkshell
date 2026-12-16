@@ -51,6 +51,15 @@ Singleton {
         process.running = true;
     }
 
+    // Runs a long-lived `argv`, calling `onLine(line)` for each line of its output and `onEnd()`
+    // once it stops (or could not start). It dies with the shell.
+    function subscribe(argv: var, onLine: var, onEnd: var): void {
+        Log.info("exec", "subscribe " + JSON.stringify(argv));
+        const process = listener.createObject(root, { argv: argv, onLine: onLine, onEnd: onEnd });
+        process.command = argv;
+        process.running = true;
+    }
+
     // A module's `exec` action (FR-MENU-01, FR-MENU-10): a plain run, except that `hyprctl dispatch`
     // is interpreted by its stdout (see hyprDispatch).
     function runAction(argv: var, owner: string): void {
@@ -126,6 +135,31 @@ Singleton {
         if (workingDirectory)
             context.workingDirectory = workingDirectory;
         Quickshell.execDetached(context);
+    }
+
+    Component {
+        id: listener
+
+        Process {
+            id: subscription
+
+            property var argv: []
+            property var onLine: null
+            property var onEnd: null
+
+            stdout: SplitParser {
+                onRead: data => subscription.onLine(data)
+            }
+
+            // Also the case of a program that cannot be executed, which never emits `exited`.
+            onRunningChanged: {
+                if (subscription.running)
+                    return;
+                Log.info("exec", "subscription ended " + JSON.stringify(subscription.argv));
+                subscription.onEnd();
+                Qt.callLater(() => subscription.destroy());
+            }
+        }
     }
 
     Component {

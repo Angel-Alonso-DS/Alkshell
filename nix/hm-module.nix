@@ -16,11 +16,14 @@ let
   configFile = config.xdg.configFile."alkshell/config.json".source;
 
   # Declared PATH of the unit (FR-DIST-04). N0 only needs systemd-run (R7);
-  # the remaining runtime tools are added with the milestones that use them (N3: brightnessctl).
+  # the remaining runtime tools are added with the milestones that use them (N3: brightnessctl,
+  # wpctl and swaync-client; SwayNC itself is the session's)..
   runtimeDeps = [
     pkgs.coreutils
     pkgs.systemd
     pkgs.brightnessctl
+    pkgs.wireplumber
+    pkgs.swaynotificationcenter
   ];
 in
 {
