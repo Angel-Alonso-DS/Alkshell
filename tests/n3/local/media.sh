@@ -4,9 +4,11 @@
 #   media.sh
 #
 # It reads the IPC, the journal, wpctl and the unit's processes, and asks you to look at the bar and to
-# use audio, media, notifications, network and Bluetooth with your own hand. It changes nothing by
-# itself, except that it RESTARTS the alkshell unit once at the start. No sudo, no configuration
-# change. Needs the unit running THIS checkout.
+# use audio, media, notifications, network and Bluetooth with your own hand. By itself it only:
+# RESTARTS the alkshell unit (with ALKSHELL_DEBUG=1, set with systemctl --user set-environment and
+# unset on exit), starts a few short transient user units, and toggles the mute an even number of
+# times to measure latency, leaving it as it was. No sudo, no configuration change. Needs the unit
+# running THIS checkout.
 HERE_N3=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 OUT=${OUT:-/tmp/alkshell-n3-local-$(hostname)}
 # shellcheck source=../../m0/local/lib.sh
@@ -17,6 +19,14 @@ ask() { local a; read -r -p "  $1 [y/n] " a </dev/tty; [ "$a" = y ] && ok "$2" |
 pause() { read -r -p "  $1 (Enter) " _ </dev/tty; }
 wait_shell() { local _; for _ in $(seq 1 50); do ipc shell status 2>/dev/null | jq -e '.bars | length > 0' >/dev/null 2>&1 && return 0; sleepms 200; done; return 1; }
 
+WAS_MUTED=$(wpctl get-volume @DEFAULT_AUDIO_SINK@ | grep -c MUTED)
+restore() {
+    wpctl set-mute @DEFAULT_AUDIO_SINK@ "$WAS_MUTED"
+    systemctl --user unset-environment ALKSHELL_DEBUG
+    systemctl --user restart alkshell
+}
+trap 'restore; cleanup' EXIT
+systemctl --user set-environment ALKSHELL_DEBUG=1
 started=$(date '+%Y-%m-%d %H:%M:%S')
 systemctl --user restart alkshell
 wait_shell || { bad "the shell did not come back after the restart"; summary; exit 1; }
@@ -46,6 +56,38 @@ pause "CLICK the volume once"
 wpctl get-volume @DEFAULT_AUDIO_SINK@ | grep -q MUTED && ok "the click muted" || bad "the click did not mute"
 ask "Muted icon shown, percentage kept?" "muted look"
 pause "CLICK it again to unmute"
+
+echo "exec actions: systemd-run, with the PATH of the unit (FR-SEC-02, FR-CORE-09)"
+UNIT_PATH=$(systemctl --user show alkshell -p Environment --value | tr ' ' '\n' | sed -n 's/^PATH=//p')
+as_unit() { env -i PATH="$UNIT_PATH" XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" DBUS_SESSION_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS" systemd-run --user --quiet --collect --wait --expand-environment=no "$@"; }
+for t in lua rofi; do
+    if command -v $t >/dev/null; then
+        as_unit -- env -- $t -v >/dev/null 2>&1 && ok "$t (session PATH only) runs from the unit's PATH" || bad "$t does not run through systemd-run"
+    fi
+done
+out=$(as_unit --pipe -- env -- printf '%s' '$HOME ${PATH} a$$b')
+[ "$out" = '$HOME ${PATH} a$$b' ] && ok "arguments arrive as written, nothing expanded" || bad "arguments were expanded" "$out"
+as_unit -- env -- bash -c 'exit 7'; rc=$?
+[ "$rc" -eq 7 ] && ok "the exit code comes back" || bad "exit code $rc instead of 7"
+
+echo "Latency of an exec action (mute)"
+# Seconds from $1 until the shell saw the mute change (its debug line).
+effect_after() { journalctl --user -u alkshell --since "@$1" -o short-unix --no-pager | awk -v t0="$1" '/\[adapter:audio\] muted/ { printf "%.0f\n", ($1 - t0) * 1000; exit }'; }
+median() { sort -n | awk '{ a[NR] = $1 } END { if (NR) printf "%d ms (n=%d, min %d, max %d)", a[int((NR + 1) / 2)], NR, a[1], a[NR] }'; }
+: >"$OUT/lat-direct"; : >"$OUT/lat-run"
+for _ in $(seq 1 10); do
+    t0=$(date +%s.%N); wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle; sleepms 700; effect_after "$t0" >>"$OUT/lat-direct"
+    t0=$(date +%s.%N); systemd-run --user --quiet --collect --wait --expand-environment=no -- env -- wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle; sleepms 700; effect_after "$t0" >>"$OUT/lat-run"
+done
+info "same command launched by this script, until the shell sees it: direct $(median <"$OUT/lat-direct"); through systemd-run $(median <"$OUT/lat-run")"
+since=$(date +%s.%N)
+pause "Now CLICK the volume on the bar 10 times, about one per second (muted and unmuted alternate)"
+journalctl --user -u alkshell --since "@$since" -o short-unix --no-pager | awk '
+    /\[module:audio\] exec action/ { t0 = $1; next }
+    t0 && /\[adapter:audio\] muted/ { printf "%.0f\n", ($1 - t0) * 1000; t0 = 0 }' >"$OUT/lat-click"
+[ -s "$OUT/lat-click" ] && info "your clicks (through systemd-run), from the click to the effect in the shell: $(median <"$OUT/lat-click")" || bad "no click was found in the journal"
+journalctl --user -u alkshell --since "@$since" -o cat --no-pager | grep -qF '"systemd-run","--user"' && ok "journal: the click ran through systemd-run" || bad "journal: the click did not run through systemd-run"
+ask "Does a click on the volume feel immediate?" "latency is acceptable"
 
 echo "Media (mpris)"
 ask "With nothing playing and no player open, is the player module hidden?" "hidden without a player"

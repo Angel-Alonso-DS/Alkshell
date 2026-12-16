@@ -106,7 +106,7 @@ shows "one notch down: -5 %" audio '.text | endswith(" 95%")'
 ipc harness tap audio "" >/dev/null
 shows "a click mutes: muted icon, volume kept" audio ".text == \"$(glyph F075F) 95%\""
 expect "with wpctl" grep -q MUTED <(volume)
-expect "the click is in the execution log" grep -qF 'run ["wpctl","set-mute","@DEFAULT_AUDIO_SINK@","toggle"]' "$LOG"
+expect "the click is in the execution log" grep -qF 'run ["systemd-run","--user","--quiet","--collect","--wait","--expand-environment=no","--","env","--","wpctl","set-mute","@DEFAULT_AUDIO_SINK@","toggle"]' "$LOG"
 ipc harness tap audio "" >/dev/null
 shows "and again unmutes" audio ".text == \"$(glyph F057E) 95%\""
 ipc harness pointer audio true "" >/dev/null
@@ -208,6 +208,27 @@ nm_set $DEV/mock_wifi org.freedesktop.NetworkManager.Device State u 100
 start noessid - - harness || exit 1
 ready || bad "the bar did not come up"
 shows "Wi-Fi: the icon alone" network ".text == \"$(glyph F0925)\""
+stop
+
+echo "FR-MENU-01 / FR-SEC-02 / FR-CORE-09: exec actions run through systemd-run"
+# A program only the "user manager" has (T_MANAGER_BIN, which the unit's PATH does not include).
+mkdir -p "$M/manager"
+printf '#!/bin/sh\nprintf "%%s\\n" "$@" >"%s"\n' "$M/manager-ran" >"$M/manager/only-in-session"
+printf '#!/bin/sh\nexit 7\n' >"$M/manager/fails-with-7"
+chmod +x "$M/manager/only-in-session" "$M/manager/fails-with-7"
+printf '%s\n' '{ "version": 1, "modules": { "network": { "action": { "type": "exec", "argv": ["only-in-session", "$HOME and ${PATH}", "a;b"] } }, "bluetooth": { "action": { "type": "exec", "argv": ["X=1", "true"] } }, "menu": { "action": { "type": "exec", "argv": ["fails-with-7"] } } } }' >"$M/actions.json"
+EXTRA_ENV=("${MEDIA_ENV[@]}" T_MANAGER_BIN="$M/manager")
+start actions "$M/actions.json" - harness || exit 1
+ready || bad "the bar did not come up"
+check "network.activate" '. == {ok: true}' "$(ipc network activate)"
+poll 3 test -s "$M/manager-ran" && ok "a program only in the manager's PATH runs" || bad "the program did not run"
+expect "with its arguments as written: no expansion, no shell" test "$(cat "$M/manager-ran" 2>/dev/null)" = "$(printf '%s\n' '$HOME and ${PATH}' 'a;b')"
+check "argv[0] with \"=\" is rejected by the schema" '[.errors[] | select(.path == "modules.bluetooth.action" and (.message | contains("must not contain")))] | length == 1' "$(errors_raw)"
+check "so bluetooth has no action" '.ok == false' "$(ipc bluetooth activate)"
+check "menu.activate" '. == {ok: true}' "$(ipc menu activate)"
+poll 3 grep -q 'ERROR.*\[module:menu\].*"fails-with-7"\] exited with code 7' <(clean)
+expect "a non-zero exit code is recorded for the module" grep -q 'ERROR.*\[module:menu\].*"fails-with-7"\] exited with code 7' <(clean)
+check "and listed by shell errors" '[.log[] | select(.module == "module:menu" and .level == "error" and (.message | contains("code 7")))] | length == 1' "$(errors_raw)"
 stop
 
 echo "FR-MENU-11 / FR-BAR-09: without SwayNC, PipeWire or an action"

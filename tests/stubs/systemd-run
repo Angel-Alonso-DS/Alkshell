@@ -1,0 +1,9 @@
+#!/bin/sh
+# TEST ONLY: stands for systemd-run in the exec actions (there is no user manager in the sandbox).
+# It demands the exact form and runs the rest with T_MANAGER_BIN in front of PATH, which plays the
+# PATH of the user manager.
+form="--user --quiet --collect --wait --expand-environment=no --"
+[ "$1 $2 $3 $4 $5 $6" = "$form" ] || { echo "unexpected systemd-run form: $*" >&2; exit 99; }
+shift 6
+[ -n "$T_MANAGER_BIN" ] && PATH=$T_MANAGER_BIN:$PATH
+exec "$@"

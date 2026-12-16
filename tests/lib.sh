@@ -119,7 +119,7 @@ start() {
         platform=wayland
         compositor=(WAYLAND_DISPLAY="$WAYLAND_SOCK" QT_QUICK_BACKEND=software ${FONTCONFIG_FILE:+FONTCONFIG_FILE="$FONTCONFIG_FILE"})
     fi
-    local -a envv=(env -i PATH="${STUB_BIN:+$STUB_BIN:}$PATH" HOME="$W/home" XDG_CONFIG_HOME="$W/config"
+    local -a envv=(env -i PATH="${STUB_BIN:+$STUB_BIN:}$ROOT/tests/stubs:$PATH" HOME="$W/home" XDG_CONFIG_HOME="$W/config"
         XDG_STATE_HOME="$W/state" XDG_CACHE_HOME="$W/cache" XDG_RUNTIME_DIR="$W/run"
         XDG_DATA_DIRS="$W/data" QT_QPA_PLATFORM="$platform" ALKSHELL_DEBUG=1 "${compositor[@]}"
         DBUS_SYSTEM_BUS_ADDRESS="${DBUS_SYSTEM_BUS_ADDRESS:-unix:path=$W/no-system-bus}" "${EXTRA_ENV[@]}")

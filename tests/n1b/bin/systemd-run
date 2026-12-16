@@ -1,4 +1,6 @@
 #!/bin/sh
+# Exec actions (--quiet) run through the common double.
+[ "$2" = --quiet ] && exec "$(dirname "$0")/../../stubs/systemd-run" "$@"
 # Stub: records `app -- ...` launches in $STUB_LOG, one tab-separated line each.
 printf '%s\t' "$(basename "$0")" "$@" >>"$STUB_LOG"
 echo >>"$STUB_LOG"

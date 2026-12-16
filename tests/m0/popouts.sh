@@ -126,7 +126,7 @@ start exec "$C" - harness || exit 1
 ready
 tap power >/dev/null
 sleep 0.5
-expect "exec action: run is in the execution log" log_has '[exec] run ["echo","hello"]'
+expect "exec action: run is in the execution log" log_has '[exec] run ["systemd-run","--user","--quiet","--collect","--wait","--expand-environment=no","--","env","--","echo","hello"]'
 check "exec action: no popout" '. == null' "$(popout)"
 expect "exec action: no open event" test -z "$(events)"
 stop
@@ -362,7 +362,7 @@ start act-plain "$C" - harness || exit 1
 ready
 tap power >/dev/null
 sleep 0.5
-expect "any other exec action goes through Exec.run (no hyprctl rule)" log_has '[exec] run ["false"]'
+expect "any other exec action goes through systemd-run (no hyprctl rule)" log_has '[exec] run ["systemd-run","--user","--quiet","--collect","--wait","--expand-environment=no","--","env","--","false"]'
 stop
 STUB_BIN=
 
