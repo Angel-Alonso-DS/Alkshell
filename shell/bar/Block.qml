@@ -11,6 +11,8 @@ import "../theme"
 //   property string monitorName            set by the bar to its connector
 //   readonly property string defaultAction "popout" when a click on the module opens its popout
 //   property color textColor               set by the bar: text colour that reads on the block's tone
+//   readonly property real fullWidth       elastic module: its width with no limit; it must not
+//   property real widthLimit               be wider than `widthLimit` (set by the bar), eliding
 //   function primary()                     left click when there is no action (FR-MENU-01)
 //   function secondary()                   what a right click does
 //   readonly property string hoverStyle    what a hover changes, as in style.css: "text" or "background"
@@ -33,6 +35,11 @@ Item {
     property string closing: ""
     // Whether the bar is shown (FR-BAR-06).
     property bool barVisible: true
+    // What an elastic block may take; see Zone.
+    property real widthLimit: Infinity
+    readonly property bool elastic: loader.item !== null && loader.item.fullWidth !== undefined
+    readonly property real fullWidth: root.elastic ? loader.item.fullWidth : 0
+    readonly property real fixedWidth: openingDivider.width + closingDivider.width + (root.elastic ? 0 : body.width)
     // The bar's tooltip (FR-BAR-11); null in tests that build a block alone.
     property var tooltip: null
     readonly property string tooltipText: loader.item && loader.item.tooltipText !== undefined ? loader.item.tooltipText : ""
@@ -135,6 +142,13 @@ Item {
         property: "barVisible"
         value: root.barVisible
         when: loader.item !== null && loader.item.barVisible !== undefined
+    }
+
+    Binding {
+        target: loader.item
+        property: "widthLimit"
+        value: root.widthLimit
+        when: root.elastic
     }
 
     Rectangle {

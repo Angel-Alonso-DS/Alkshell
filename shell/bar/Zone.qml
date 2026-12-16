@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import "../core/Groups.js" as Groups
+import "Fit.js" as Fit
 
 // A bar zone: blocks in groups, with the dividers of the reference bar (FR-BAR-05). A group opens
 // with U+E0B6 (or ▒▓ after a "fade-in") and closes with U+E0B4 (or ▓▒ before a "fade-out").
@@ -9,6 +10,9 @@ import "../core/Groups.js" as Groups
 // the same tone. A block with tone "none"
 // has no dividers and belongs to no group. Blocks that are not shown drop out, and a "fade-out" and
 // a "fade-in" with no shown block between them are both ignored: the groups join.
+//
+// A zone is never wider than `maxWidth`: its elastic blocks (text of varying length) shrink first;
+// if that is not enough the zone is cut at its inner end, so no block is drawn over another zone.
 Item {
     id: root
 
@@ -20,6 +24,28 @@ Item {
     // The bar's tooltip, passed on to the blocks.
     property var tooltip: null
 
+    property real maxWidth: Infinity
+    // Which end stays when the zone is cut: the right one for the right zone.
+    property bool keepRight: false
+
+    // The width the zone would take with no limit.
+    readonly property real naturalWidth: root._measure.fixed + root._measure.wants.reduce((sum, w) => sum + w, 0)
+    // Neither figure depends on the limit, so there is no loop.
+    readonly property var _measure: {
+        let fixed = 0;
+        const wants = [];
+        for (let i = 0; i < repeater.count; i++) {
+            const block = repeater.itemAt(i) as Block;
+            if (!block || !block.shown)
+                continue;
+            fixed += block.fixedWidth;
+            if (block.elastic)
+                wants.push(block.fullWidth);
+        }
+        return { fixed: fixed, wants: wants };
+    }
+    readonly property real _elasticLimit: Fit.limit(root.maxWidth - root._measure.fixed, root._measure.wants)
+
     // Blocks in order, for the tests.
     function blocks(): var {
         const out = [];
@@ -28,7 +54,9 @@ Item {
         return out;
     }
 
-    implicitWidth: row.implicitWidth
+    implicitWidth: Math.min(row.implicitWidth, root.maxWidth)
+    // Only when it does not fit: nothing changes otherwise.
+    clip: row.implicitWidth > root.maxWidth
     implicitHeight: parent ? parent.height : 0
 
     // Tells each shown block how to open and whether it closes its group.
@@ -64,6 +92,7 @@ Item {
     Row {
         id: row
 
+        x: root.keepRight ? root.width - row.implicitWidth : 0
         height: root.height
 
         Repeater {
@@ -82,6 +111,7 @@ Item {
                 screenName: root.screenName
                 tooltip: root.tooltip
                 barVisible: root.barVisible
+                widthLimit: root._elasticLimit
                 onShownChanged: root.refresh()
                 onToneChanged: root.refresh()
             }

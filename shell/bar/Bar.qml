@@ -15,6 +15,11 @@ PanelWindow {
 
     // Problems indicator state, read by the tests through shell status.
     readonly property var indicatorState: indicator.severity
+    // Where each zone is, in the bar's coordinates, and whether it had to be cut (shell status).
+    readonly property var zoneState: {
+        const box = zone => ({ x: content.x + zone.x, width: zone.width, cut: zone.clip });
+        return { left: box(zoneLeft), center: box(zoneCenter), right: box(zoneRight) };
+    }
 
     // The block of module `id`, or null; for the tests.
     function block(id: string): var {
@@ -188,6 +193,11 @@ PanelWindow {
     Item {
         id: content
 
+        // Between the centre zone and each side one.
+        readonly property int zoneGap: zoneCenter.width > 0 ? 8 : 0
+        // Right edge available to the zones (the problems indicator takes its own).
+        readonly property real end: width - indicator.width
+
         x: Theme.borderWidth + Theme.paddingSide
         y: Theme.paddingTop
         width: parent.width - 2 * (Theme.borderWidth + Theme.paddingSide)
@@ -197,6 +207,8 @@ PanelWindow {
             id: zoneLeft
 
             anchors.left: parent.left
+            // With no centre zone each side has half, or whatever the other one leaves free.
+            maxWidth: zoneCenter.width > 0 ? Math.max(0, zoneCenter.x - content.zoneGap) : Math.max(content.width / 2, content.end - zoneRight.naturalWidth)
             ids: root.settings.modules.left
             screenName: root.connector
             tooltip: barTooltip
@@ -206,7 +218,9 @@ PanelWindow {
         Zone {
             id: zoneCenter
 
-            anchors.horizontalCenter: parent.horizontalCenter
+            // Centred on the screen; it has priority over the side zones.
+            x: Math.max(0, Math.min(Math.round((content.width - width) / 2), content.end - width))
+            maxWidth: content.end
             ids: root.settings.modules.center
             screenName: root.connector
             tooltip: barTooltip
@@ -223,6 +237,8 @@ PanelWindow {
             id: zoneRight
 
             anchors.right: indicator.left
+            keepRight: true
+            maxWidth: Math.max(0, content.end - (zoneCenter.width > 0 ? zoneCenter.x + zoneCenter.width + content.zoneGap : zoneLeft.width))
             ids: root.settings.modules.right
             screenName: root.connector
             tooltip: barTooltip
