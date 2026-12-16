@@ -14,6 +14,8 @@ Singleton {
     readonly property bool available: root.sink !== null && root.sink.ready && root.sink.audio !== null
     readonly property int percent: root.available ? Math.round(root.sink.audio.volume * 100) : 0
     readonly property bool muted: root.available && root.sink.audio.muted
+    // For the latency measurement of tests/n3/local/media.sh.
+    onMutedChanged: Log.debug("adapter:audio", "muted " + root.muted)
 
     property bool _timedOut: false
     property bool _started: false

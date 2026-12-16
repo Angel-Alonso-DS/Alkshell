@@ -37,6 +37,9 @@ const MODULE_KEYS = {
                 return "type is required";
             if (action.type === "exec" && action.argv === undefined)
                 return "type exec requires a non-empty argv";
+            // `env` runs it (Exec.runAction) and would read "name=value" as an assignment.
+            if (action.argv !== undefined && action.argv.length > 0 && String(action.argv[0]).indexOf("=") >= 0)
+                return "argv[0] must not contain \"=\"";
             return null;
         }
     },

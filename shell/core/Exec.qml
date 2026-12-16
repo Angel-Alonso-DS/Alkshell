@@ -60,13 +60,19 @@ Singleton {
         process.running = true;
     }
 
-    // A module's `exec` action (FR-MENU-01, FR-MENU-10): a plain run, except that `hyprctl dispatch`
-    // is interpreted by its stdout (see hyprDispatch).
+    // Runs `argv` in a transient service of the user manager: it gets the session's environment (the
+    // unit's PATH is reduced) and is outside the shell's cgroup, so restarting the shell does not stop
+    // it. `env --` looks the program up in that PATH. Nothing is expanded, and the exit code comes
+    // back (`--wait`); its output goes to the journal of the transient unit.
+    readonly property var _actionPrefix: ["systemd-run", "--user", "--quiet", "--collect", "--wait", "--expand-environment=no", "--", "env", "--"]
+
+    // A module's `exec` action (FR-MENU-01, FR-MENU-10), except that `hyprctl dispatch` runs directly,
+    // because it is interpreted by its stdout (see hyprDispatch).
     function runAction(argv: var, owner: string): void {
         if (argv.length >= 2 && argv[0] === "hyprctl" && argv[1] === "dispatch")
             root.hyprDispatch(argv.slice(2), null);
         else
-            root.run(argv, null, owner);
+            root.run(root._actionPrefix.concat(argv), null, owner);
     }
 
     // `hyprctl dispatch <args>`. The result is read from stdout, not from the exit code
