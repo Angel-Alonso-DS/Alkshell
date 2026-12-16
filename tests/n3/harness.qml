@@ -105,6 +105,34 @@
             });
         }
 
+        // Where the zones and the shown blocks are, in the bar's coordinates. `visible` is the
+        // part of a block its zone draws; `whole` whether that is all of it.
+        function layout(monitor: string): string {
+            const bar = _bar(monitor);
+            if (!bar)
+                return JSON.stringify({ ok: false, error: "no bar" });
+            const zones = [];
+            const blocks = [];
+            for (const name of ["menu", "workspaces", "window", "cputemp", "memory", "cpu", "power", "time", "date", "network", "bluetooth", "mpris", "audio", "backlight", "battery", "notifications", "powermenu"]) {
+                const block = bar.block(name);
+                if (!block || !block.shown)
+                    continue;
+                const zone = block.parent.parent;
+                const z = zone.mapToItem(bar.contentItem, 0, 0);
+                if (!zones.some(o => o.x === z.x && o.width === zone.width))
+                    zones.push({ x: z.x, width: zone.width });
+                const x = block.mapToItem(bar.contentItem, 0, 0).x;
+                const from = Math.max(x, z.x);
+                const to = Math.min(x + block.width, z.x + zone.width);
+                const item = _item(block);
+                const label = item ? _label(item) : null;
+                blocks.push({ id: name, x: x, width: block.width, visible: Math.max(0, to - from), from: from, to: to,
+                    whole: to - from >= block.width - 0.5,
+                    elided: label && label.truncated !== undefined ? label.truncated : false });
+            }
+            return JSON.stringify({ ok: true, width: bar.width, zones: zones.sort((a, b) => a.x - b.x), blocks: blocks });
+        }
+
         // Sway headless has no pointer: say it is over a block, the bar or the top edge.
         function pointer(target: string, over: bool, monitor: string): string {
             const bar = _bar(monitor);

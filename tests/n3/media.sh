@@ -210,6 +210,50 @@ ready || bad "the bar did not come up"
 shows "Wi-Fi: the icon alone" network ".text == \"$(glyph F0925)\""
 stop
 
+echo "FR-BAR-01 / 05: the zones never overlap (1920 and 1280 px)"
+# Nothing drawn over anything: zones and the drawn part of the blocks, left to right.
+APART='([.zones | range(1; length) as $i | .[$i].x >= .[$i-1].x + .[$i-1].width - 0.5] | all)
+    and ([.blocks | map(select(.visible > 0)) | sort_by(.from) | range(1; length) as $i | .[$i].from >= .[$i-1].to - 0.5] | all)
+    and ([.blocks[] | .from >= 0] | all) and ([.width as $w | .blocks[] | .to <= $w + 0.5] | all)'
+CLOCK='[.blocks[] | select(.id == "time" or .id == "date")] | length == 2 and all(.whole and (.elided | not))'
+printf '%s\n' '{ "version": 1 }' >"$M/long.json"
+EXTRA_ENV=("${MEDIA_ENV[@]}")
+LONG=$(printf 'Imagine Dragons x J.I.D - Enemy %.0s' $(seq 1 7) | cut -c1-200)
+mock player set "$LONG" "" Playing
+window "$(printf 'A very long window title %.0s' $(seq 1 8))"
+start long "$M/long.json" - harness || exit 1
+ready || bad "the bar did not come up"
+wait_module mpris '.shown' || bad "mpris did not show"
+for width in 1280 1920; do
+    sway output HEADLESS-1 mode ${width}x720 >/dev/null
+    poll 5 bash -c "[ \$(XDG_RUNTIME_DIR=$RUNTIME '$QUICKSHELL' ipc --pid $PID call harness layout '' | jq .width) -eq $((width - 8)) ]" || bad "the bar did not take the ${width} px output"
+    sleep 0.5
+    L=$(ipc harness layout "")
+    check "$width px: no zone or block over another" "$APART" "$L"
+    check "$width px: time and date are whole" "$CLOCK" "$L"
+    # What mechabar.sh checks in the real session, from shell status.
+    check "$width px: shell status reports three zones apart, the centre whole" \
+        '.bars[0] | .zones.left.x + .zones.left.width <= .zones.center.x and .zones.center.x + .zones.center.width <= .zones.right.x and (.zones.center.cut | not)' "$(status)"
+    [ "$width" = 1280 ] && check "1280 px: the window title is elided" '.blocks[] | select(.id == "window") | .elided' "$L"
+    check "$width px: the centre stays centred" '(.zones[1].x + .zones[1].width / 2 - .width / 2) | fabs <= 4' "$L"
+    echo "       $(jq -c '[.blocks[] | select(.id == "window" or .id == "mpris") | {id, width: (.width | round), visible: (.visible | round), elided}]' <<<"$L")"
+    grab "$W/long-$width.ppm" && [ -n "${KEEP_SHOTS:-}" ] && cp "$W/long-$width.ppm" "$KEEP_SHOTS/"
+done
+check "1920 px: the window title fits whole (its 50 characters are a maximum, not a width)" '.blocks[] | select(.id == "window") | .elided | not' "$L"
+check "1920 px: the media title is elided too" '.blocks[] | select(.id == "mpris") | .elided' "$L"
+# Too narrow for the fixed blocks: the sides are cut at their inner end, never drawn over.
+sway output HEADLESS-1 mode 800x720 >/dev/null
+sleep 1
+L=$(ipc harness layout "")
+check "800 px: still nothing over anything" "$APART" "$L"
+[ -n "${KEEP_SHOTS:-}" ] && grab "$KEEP_SHOTS/long-800.ppm"
+check "800 px: time and date are whole" "$CLOCK" "$L"
+check "800 px: the outermost blocks stay" '[.blocks[] | select(.id == "menu" or .id == "powermenu")] | length == 2 and all(.whole)' "$L"
+sway output HEADLESS-1 mode 1280x720 >/dev/null
+close_window
+stop
+mock player set Song Artist Stopped
+
 echo "FR-MENU-01 / FR-SEC-02 / FR-CORE-09: exec actions run through systemd-run"
 # A program only the "user manager" has (T_MANAGER_BIN, which the unit's PATH does not include).
 mkdir -p "$M/manager"
