@@ -4,6 +4,7 @@ Zone 1.0 Zone.qml
 Indicator 1.0 Indicator.qml
 Tooltip 1.0 Tooltip.qml
 BarIpc 1.0 BarIpc.qml
-MenuIpc 1.0 MenuIpc.qml
 singleton BarVisibility 1.0 BarVisibility.qml
 Divider 1.0 Divider.qml
+ActivateIpc 1.0 ActivateIpc.qml
+NotificationsIpc 1.0 NotificationsIpc.qml

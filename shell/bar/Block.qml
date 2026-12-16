@@ -11,6 +11,7 @@ import "../theme"
 //   property string monitorName            set by the bar to its connector
 //   readonly property string defaultAction "popout" when a click on the module opens its popout
 //   property color textColor               set by the bar: text colour that reads on the block's tone
+//   function secondary()                   what a right click does
 //   readonly property string hoverStyle    what a hover changes, as in style.css: "text" or "background"
 //                                          (absent: nothing)
 //   property bool barVisible               set by the bar: false while it is hidden (stop polling)
@@ -78,6 +79,12 @@ Item {
             Modules.runAction(root.moduleId, action);
         else
             PopoutController.toggle(root.moduleId, root.screenName, root.button);
+    }
+
+    // A right click, for the modules that declare `secondary()`.
+    function secondaryActivate(): void {
+        if (loader.item && loader.item.secondary !== undefined)
+            loader.item.secondary();
     }
 
     readonly property bool shown: loader.status === Loader.Ready && loader.item.available !== false
@@ -150,6 +157,11 @@ Item {
         TapHandler {
             enabled: root.action !== null
             onTapped: root.activate()
+        }
+
+        TapHandler {
+            acceptedButtons: Qt.RightButton
+            onTapped: root.secondaryActivate()
         }
 
         Loader {

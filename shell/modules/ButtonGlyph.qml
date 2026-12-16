@@ -11,7 +11,9 @@ Item {
     property color glyphColor: root.textColor
     property int glyphSize: Theme.fontSize
 
-    implicitWidth: label.implicitWidth + 24
+    property int padding: 24
+
+    implicitWidth: label.implicitWidth + root.padding
 
     Text {
         id: label

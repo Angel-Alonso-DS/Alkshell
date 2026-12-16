@@ -23,7 +23,16 @@ ShellRoot {
     PowerIpc {}
     PopoutIpc {}
     BarIpc {}
-    MenuIpc {}
+    ActivateIpc {
+        moduleId: "menu"
+    }
+    ActivateIpc {
+        moduleId: "network"
+    }
+    ActivateIpc {
+        moduleId: "bluetooth"
+    }
+    NotificationsIpc {}
     PopoutHost {}
 
     Variants {
@@ -53,6 +62,10 @@ ShellRoot {
         Exec.init();
         PowerProfiles.init();
         Backlight.init();
+        Audio.init();
+        NetworkStatus.init();
+        BluetoothStatus.init();
+        SwayNc.init();
         Focus.init();
         Modules.start();
         Monitors.init();

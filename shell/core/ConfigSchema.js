@@ -54,8 +54,8 @@ const monitor = {
             type: "object",
             props: {
                 left: { type: "list", items: { type: "string", minLength: 1 }, default: ["menu", "workspaces", "window"] },
-                center: { type: "list", items: { type: "string", minLength: 1 }, default: ["cputemp", "memory", "cpu", "fade-out", "power", "fade-in", "time", "date"] },
-                right: { type: "list", items: { type: "string", minLength: 1 }, default: ["backlight", "battery", "fade-out", "powermenu"] }
+                center: { type: "list", items: { type: "string", minLength: 1 }, default: ["cputemp", "memory", "cpu", "fade-out", "power", "fade-in", "time", "date", "network", "bluetooth"] },
+                right: { type: "list", items: { type: "string", minLength: 1 }, default: ["mpris", "audio", "backlight", "battery", "fade-out", "notifications", "powermenu"] }
             }
         }
     }

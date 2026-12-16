@@ -12,7 +12,18 @@ const GLYPH = {
     menu: String.fromCodePoint(0xF40E),
     powermenu: String.fromCodePoint(0x23FB),
     monitor: String.fromCodePoint(0xF0379),
-    usb: String.fromCodePoint(0xF02CA)
+    usb: String.fromCodePoint(0xF02CA),
+    volumeMuted: String.fromCodePoint(0xF075F),
+    mediaPlaying: String.fromCodePoint(0xF03E4),
+    mediaPaused: String.fromCodePoint(0xF040A),
+    notifications: String.fromCodePoint(0xF009A),
+    notificationsOff: String.fromCodePoint(0xF009B),
+    networkEthernet: String.fromCodePoint(0xF0200),
+    networkDisconnected: String.fromCodePoint(0xF092F),
+    networkDisabled: String.fromCodePoint(0xF092E),
+    bluetoothOff: String.fromCodePoint(0xF00B2),
+    bluetoothOn: String.fromCodePoint(0xF00B0),
+    bluetoothConnected: String.fromCodePoint(0xF00B1)
 };
 
 // Polled indicators: icons per level, as the reference waybar.nix.
@@ -109,4 +120,40 @@ function windowTitle(title) {
         return "Desktop";
     const chars = Array.from(text);
     return chars.length > 50 ? chars.slice(0, 49).join("") + "…" : text;
+}
+
+// Volume from quiet to loud, and Wi-Fi signal from weak to strong (waybar.nix).
+const VOLUME_ICONS = [0xF057F, 0xF0580, 0xF057E].map(c => String.fromCodePoint(c));
+const WIFI_ICONS = [0xF091F, 0xF0922, 0xF0925, 0xF0928].map(c => String.fromCodePoint(c));
+
+// The icon for `percent` in a list ordered from low to high, in equal steps.
+function levelIcon(icons, percent) {
+    return icons[Math.max(0, Math.min(icons.length - 1, Math.floor(percent * icons.length / 100)))];
+}
+
+// "<icon> NN%"; muted has its own icon (FR-BAR-10).
+function audio(percent, muted) {
+    return (muted ? GLYPH.volumeMuted : levelIcon(VOLUME_ICONS, percent)) + " " + percent + "%";
+}
+
+// "<icon> title - artist" on one line, at most 60 characters (the last one an ellipsis).
+function media(title, artist, paused) {
+    const track = [title, artist].filter(t => t !== "").join(" - ").replace(/\s*[\r\n]+\s*/g, " ");
+    const chars = Array.from((paused ? GLYPH.mediaPaused : GLYPH.mediaPlaying) + " " + track);
+    return chars.length > 60 ? chars.slice(0, 59).join("") + "…" : chars.join("");
+}
+
+function network(state, signalStrength) {
+    if (state === "wifi")
+        return levelIcon(WIFI_ICONS, signalStrength);
+    return state === "ethernet" ? GLYPH.networkEthernet : state === "disabled" ? GLYPH.networkDisabled : GLYPH.networkDisconnected;
+}
+
+function bluetooth(state) {
+    return state === "connected" ? GLYPH.bluetoothConnected : state === "on" ? GLYPH.bluetoothOn : GLYPH.bluetoothOff;
+}
+
+// A bell, struck through with "do not disturb", and the count when there is any.
+function notifications(count, dnd) {
+    return (dnd ? GLYPH.notificationsOff : GLYPH.notifications) + (count > 0 ? " " + count : "");
 }

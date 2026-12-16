@@ -9,20 +9,15 @@ Readout {
 
     readonly property string defaultTone: "b"
     readonly property bool available: Backlight.ready
-    // Wheel angle not yet turned into a step (120 per notch).
-    property real angle: 0
-
     // One step per whole notch of `delta`; also called by the tests.
     function wheel(delta: real): void {
-        root.angle += delta;
-        while (root.angle >= 120) {
-            root.angle -= 120;
-            Backlight.step(1);
-        }
-        while (root.angle <= -120) {
-            root.angle += 120;
-            Backlight.step(-1);
-        }
+        steps.turn(delta);
+    }
+
+    WheelSteps {
+        id: steps
+
+        onStep: direction => Backlight.step(direction)
     }
 
     look: Format.backlight(Backlight.percent)

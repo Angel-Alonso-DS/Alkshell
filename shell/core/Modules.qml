@@ -98,12 +98,14 @@ Singleton {
     }
 
     // What a click on the module does: `{ type: "exec", argv }`, `{ type: "popout" }` or null.
-    // The configured action wins unless it was discarded; otherwise the module's own default
-    // (`defaultAction`, "popout" or ""), which needs a popout to exist.
+    // The configured action wins unless it was discarded; otherwise the fixed `exec` default of the
+    // registry, or the module's own (`defaultAction`, "popout" or ""), which needs a popout to exist.
     function actionFor(id: string, defaultAction: string): var {
         const configured = Config.effective.modules[id] ? Config.effective.modules[id].action : undefined;
         if (configured && !(configured.type === "popout" && !root.hasPopout(id)))
             return configured;
+        if (Object.prototype.hasOwnProperty.call(Registry.DEFAULT_ACTIONS, id))
+            return { type: "exec", argv: Registry.DEFAULT_ACTIONS[id] };
         return defaultAction === "popout" && root.hasPopout(id) ? { type: "popout" } : null;
     }
 
