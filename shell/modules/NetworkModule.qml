@@ -1,12 +1,18 @@
 import QtQuick
+import "../core"
 import "../services"
 import "Format.js" as Format
 
-// Network state: an icon (FR-BAR-04). Its action has no default.
+// Network state: an icon (FR-BAR-04), followed by the ESSID on Wi-Fi with `modules.network.essid`.
+// Its action has no default.
 ButtonGlyph {
     readonly property string defaultTone: "a"
     readonly property string hoverStyle: "text"
 
+    readonly property bool _essid: Config.effective.modules.network !== undefined && Config.effective.modules.network.essid === true
+
+    // 4 px at the left, 6 px at the right (style.css).
     padding: 10
-    glyph: Format.network(NetworkStatus.state, NetworkStatus.signalStrength)
+    offset: -1
+    glyph: Format.network(NetworkStatus.state, NetworkStatus.signalStrength, _essid ? NetworkStatus.essid : "")
 }

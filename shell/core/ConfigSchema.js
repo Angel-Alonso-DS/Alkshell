@@ -127,6 +127,11 @@ const SCHEMA = {
                             check: sensor => (sensor.chip === undefined) !== (sensor.label === undefined) ? "chip and label go together" : null
                         }
                     }, MODULE_KEYS)
+                },
+                network: {
+                    type: "object",
+                    // On Wi-Fi, show the network name after the icon (absent: false).
+                    props: Object.assign({ essid: { type: "bool" } }, MODULE_KEYS)
                 }
             },
             additional: { type: "object", props: MODULE_KEYS }

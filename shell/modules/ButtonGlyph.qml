@@ -11,7 +11,9 @@ Item {
     property color glyphColor: root.textColor
     property int glyphSize: Theme.fontSize
 
+    // Both sides together; `offset` shifts the glyph when the two sides are not equal.
     property int padding: 24
+    property int offset: 0
 
     implicitWidth: label.implicitWidth + root.padding
 
@@ -19,6 +21,7 @@ Item {
         id: label
 
         anchors.centerIn: parent
+        anchors.horizontalCenterOffset: root.offset
         text: root.glyph
         textFormat: Text.PlainText
         color: root.glyphColor

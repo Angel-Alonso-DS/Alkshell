@@ -143,9 +143,11 @@ function media(title, artist, paused) {
     return chars.length > 60 ? chars.slice(0, 59).join("") + "…" : chars.join("");
 }
 
-function network(state, signalStrength) {
-    if (state === "wifi")
-        return levelIcon(WIFI_ICONS, signalStrength);
+function network(state, signalStrength, essid) {
+    if (state === "wifi") {
+        const icon = levelIcon(WIFI_ICONS, signalStrength);
+        return essid ? icon + " " + essid.replace(/\s*[\r\n]+\s*/g, " ") : icon;
+    }
     return state === "ethernet" ? GLYPH.networkEthernet : state === "disabled" ? GLYPH.networkDisabled : GLYPH.networkDisconnected;
 }
 

@@ -16,6 +16,8 @@ Singleton {
     readonly property var _network: root._wifi ? root._wifi.networks.values.find(n => n.connected) || null : null
     // "ethernet", "wifi", "disabled" (Wi-Fi switched off) or "disconnected".
     readonly property string state: root._wired ? "ethernet" : root._wifi ? "wifi" : !Networking.wifiEnabled ? "disabled" : "disconnected"
+    // Name of the connected Wi-Fi network; empty without one.
+    readonly property string essid: root._network ? root._network.name : ""
     // Wi-Fi signal, 0 to 100.
     readonly property int signalStrength: root._network ? Math.round(root._network.signalStrength * 100) : 0
 
