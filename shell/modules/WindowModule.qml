@@ -11,10 +11,19 @@ Item {
     property color textColor: Theme.foreground
 
     // Elastic (Block.qml): the text is elided to the room the bar has for it.
-    readonly property real fullWidth: label.implicitWidth + 24
+    readonly property real fullWidth: Math.ceil(measure.advanceWidth) + 24
     property real widthLimit: Infinity
 
     implicitWidth: Math.min(root.fullWidth, root.widthLimit)
+
+    // The whole text is measured apart: an elided Text changes its own implicit width while it is
+    // being resized, and reading it lays it out inside the binding (a binding loop).
+    TextMetrics {
+        id: measure
+
+        text: label.text
+        font: label.font
+    }
 
     Text {
         id: label

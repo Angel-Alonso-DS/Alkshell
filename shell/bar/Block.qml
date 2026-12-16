@@ -38,8 +38,12 @@ Item {
     // What an elastic block may take; see Zone.
     property real widthLimit: Infinity
     readonly property bool elastic: loader.item !== null && loader.item.fullWidth !== undefined
-    readonly property real fullWidth: root.elastic ? loader.item.fullWidth : 0
-    readonly property real fixedWidth: openingDivider.width + closingDivider.width + (root.elastic ? 0 : body.width)
+    // Its body with no limit (the zone decides what fits from this).
+    // It reads the module itself, never `body.width`: for an elastic module that one follows the
+    // limit, and depending on it even while the module loads closes a binding loop.
+    readonly property real bodyWidth: loader.item === null ? 0 : loader.item.fullWidth !== undefined ? loader.item.fullWidth : loader.item.implicitWidth
+    // Hidden by the zone for lack of room.
+    property bool squeezed: false
     // The bar's tooltip (FR-BAR-11); null in tests that build a block alone.
     property var tooltip: null
     readonly property string tooltipText: loader.item && loader.item.tooltipText !== undefined ? loader.item.tooltipText : ""
@@ -98,7 +102,9 @@ Item {
             loader.item.secondary();
     }
 
-    readonly property bool shown: loader.status === Loader.Ready && loader.item.available !== false
+    // Whether the module has something to show, and whether it is shown.
+    readonly property bool present: loader.status === Loader.Ready && loader.item.available !== false
+    readonly property bool shown: root.present && !root.squeezed
 
     // The dividers as drawn (read by the tests): glyph, glyph colour and the colour behind it.
     // U+E0B6 is the next tone over the previous one, U+E0B4 the previous one over the next.

@@ -197,6 +197,8 @@ PanelWindow {
         readonly property int zoneGap: zoneCenter.width > 0 ? 8 : 0
         // Right edge available to the zones (the problems indicator takes its own).
         readonly property real end: width - indicator.width
+        // A bar that is not shown has no width to fit into: nothing is limited or hidden then.
+        readonly property bool laidOut: root.shown && width > 0
 
         x: Theme.borderWidth + Theme.paddingSide
         y: Theme.paddingTop
@@ -207,8 +209,9 @@ PanelWindow {
             id: zoneLeft
 
             anchors.left: parent.left
+            canHide: true
             // With no centre zone each side has half, or whatever the other one leaves free.
-            maxWidth: zoneCenter.width > 0 ? Math.max(0, zoneCenter.x - content.zoneGap) : Math.max(content.width / 2, content.end - zoneRight.naturalWidth)
+            maxWidth: content.laidOut ? zoneCenter.width > 0 ? Math.max(0, zoneCenter.x - content.zoneGap) : Math.max(content.width / 2, content.end - zoneRight.naturalWidth) : Infinity
             ids: root.settings.modules.left
             screenName: root.connector
             tooltip: barTooltip
@@ -220,7 +223,7 @@ PanelWindow {
 
             // Centred on the screen; it has priority over the side zones.
             x: Math.max(0, Math.min(Math.round((content.width - width) / 2), content.end - width))
-            maxWidth: content.end
+            maxWidth: content.laidOut ? content.end : Infinity
             ids: root.settings.modules.center
             screenName: root.connector
             tooltip: barTooltip
@@ -238,7 +241,8 @@ PanelWindow {
 
             anchors.right: indicator.left
             keepRight: true
-            maxWidth: Math.max(0, content.end - (zoneCenter.width > 0 ? zoneCenter.x + zoneCenter.width + content.zoneGap : zoneLeft.width))
+            canHide: true
+            maxWidth: content.laidOut ? Math.max(0, content.end - (zoneCenter.width > 0 ? zoneCenter.x + zoneCenter.width + content.zoneGap : zoneLeft.width)) : Infinity
             ids: root.settings.modules.right
             screenName: root.connector
             tooltip: barTooltip

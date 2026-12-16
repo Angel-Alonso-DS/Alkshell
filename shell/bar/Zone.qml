@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import "../core"
 import "../core/Groups.js" as Groups
 import "Fit.js" as Fit
 
@@ -11,8 +12,9 @@ import "Fit.js" as Fit
 // has no dividers and belongs to no group. Blocks that are not shown drop out, and a "fade-out" and
 // a "fade-in" with no shown block between them are both ignored: the groups join.
 //
-// A zone is never wider than `maxWidth`: its elastic blocks (text of varying length) shrink first;
-// if that is not enough the zone is cut at its inner end, so no block is drawn over another zone.
+// A zone is never wider than `maxWidth`: its elastic blocks (text of varying length) shrink first.
+// A side zone (`canHide`) then hides whole blocks (Fit.hidden), and the dividers follow as with any
+// block that is not shown. What still does not fit is cut at the zone's inner end.
 Item {
     id: root
 
@@ -27,24 +29,59 @@ Item {
     property real maxWidth: Infinity
     // Which end stays when the zone is cut: the right one for the right zone.
     property bool keepRight: false
+    // Whether whole blocks may be hidden for lack of room (the side zones).
+    property bool canHide: false
 
-    // The width the zone would take with no limit.
-    readonly property real naturalWidth: root._measure.fixed + root._measure.wants.reduce((sum, w) => sum + w, 0)
-    // Neither figure depends on the limit, so there is no loop.
-    readonly property var _measure: {
-        let fixed = 0;
-        const wants = [];
+    // The blocks that have something to show, with their width. Nothing here depends on what is
+    // hidden or limited, so there is no loop.
+    readonly property var _items: {
+        const out = [];
         for (let i = 0; i < repeater.count; i++) {
             const block = repeater.itemAt(i) as Block;
-            if (!block || !block.shown)
-                continue;
-            fixed += block.fixedWidth;
-            if (block.elastic)
-                wants.push(block.fullWidth);
+            if (block && block.present)
+                out.push({ id: block.moduleId, tone: block.tone, fadeIn: block.fadeIn, fadeOut: block.fadeOut, elastic: block.elastic, body: block.bodyWidth });
         }
-        return { fixed: fixed, wants: wants };
+        return out;
     }
-    readonly property real _elasticLimit: Fit.limit(root.maxWidth - root._measure.fixed, root._measure.wants)
+    readonly property var _glyphs: ({ capOpen: capOpen.width, capClose: capClose.width, fadeOpen: fadeOpen.width, fadeClose: fadeClose.width })
+    readonly property var _hidden: root.canHide ? Fit.hidden(root._items, root.maxWidth, root.keepRight, root._glyphs) : []
+    readonly property var _kept: root._items.filter(b => root._hidden.indexOf(b.id) < 0)
+
+    // The width the zone would take with no limit.
+    readonly property real naturalWidth: Fit.width(root._items, b => b.body, root._glyphs)
+    readonly property real _elasticLimit: {
+        const elastic = root._kept.filter(b => b.elastic).map(b => b.body);
+        return Fit.limit(root.maxWidth - Fit.width(root._kept, b => b.elastic ? 0 : b.body, root._glyphs), elastic);
+    }
+
+    readonly property string hiddenIds: root._hidden.join(",")
+    onHiddenIdsChanged: Log.debug("bar", root.screenName + " " + (root.keepRight ? "right" : "left") + " zone, hidden for lack of room: " + (root.hiddenIds || "none"))
+
+    // To measure the dividers.
+    Divider {
+        id: capOpen
+
+        visible: false
+        glyph: "\uE0B6"
+    }
+    Divider {
+        id: capClose
+
+        visible: false
+        glyph: "\uE0B4"
+    }
+    Divider {
+        id: fadeOpen
+
+        visible: false
+        glyph: "\u2592\u2593"
+    }
+    Divider {
+        id: fadeClose
+
+        visible: false
+        glyph: "\u2593\u2592"
+    }
 
     // Blocks in order, for the tests.
     function blocks(): var {
@@ -62,30 +99,11 @@ Item {
     // Tells each shown block how to open and whether it closes its group.
     function refresh(): void {
         const shown = root.blocks().filter(b => b && b.shown);
-        const fadeIn = shown.map(b => b.fadeIn);
-        const fadeOut = shown.map(b => b.fadeOut);
-        // Where a pair of cuts is dropped the groups join with the divider, even between equal tones.
-        const joined = shown.map(() => false);
-        for (let i = 1; i < shown.length; i++) {
-            if (fadeOut[i - 1] && fadeIn[i]) {
-                fadeOut[i - 1] = fadeIn[i] = false;
-                joined[i] = true;
-            }
-        }
-        let previous = null;
-        let fadedIn = false;
+        const dividers = Fit.dividers(shown);
         for (let i = 0; i < shown.length; i++) {
-            const block = shown[i];
-            const flat = block.tone === "none";
-            const starts = previous === null || previous.tone === "none" || fadeOut[i - 1] || fadeIn[i];
-            if (starts)
-                fadedIn = fadeIn[i];
-            block.opening = flat ? "" : starts ? (fadeIn[i] ? "fade" : "cap") : previous.tone === block.tone && !joined[i] ? "" : fadedIn ? "after" : "before";
-            block.prevTone = !starts && !flat ? previous.tone : "";
-            const next = i + 1 < shown.length ? shown[i + 1] : null;
-            const ends = next === null || next.tone === "none" || fadeIn[i + 1] || fadeOut[i];
-            block.closing = flat || !ends ? "" : fadeOut[i] ? "fade" : "cap";
-            previous = block;
+            shown[i].opening = dividers[i].opening;
+            shown[i].prevTone = dividers[i].prevTone;
+            shown[i].closing = dividers[i].closing;
         }
     }
 
@@ -112,6 +130,7 @@ Item {
                 tooltip: root.tooltip
                 barVisible: root.barVisible
                 widthLimit: root._elasticLimit
+                squeezed: root._hidden.indexOf(modelData.id) >= 0
                 onShownChanged: root.refresh()
                 onToneChanged: root.refresh()
             }
