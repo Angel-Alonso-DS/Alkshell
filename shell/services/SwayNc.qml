@@ -56,6 +56,7 @@ Singleton {
                 Log.warn("adapter:notifications", "unexpected line from swaync-client: " + line);
                 return;
             }
+            Log.debug("adapter:notifications", "event " + line);
             root.count = state.count;
             root.dnd = state.dnd;
             root.ready = true;
