@@ -133,6 +133,14 @@
             return JSON.stringify({ ok: true, width: bar.width, zones: zones.sort((a, b) => a.x - b.x), blocks: blocks });
         }
 
+        // What the bar knows about a real pointer (tests/pointer.py).
+        function seen(monitor: string): string {
+            const bar = _bar(monitor);
+            if (!bar)
+                return JSON.stringify({ ok: false, error: "no bar" });
+            return JSON.stringify({ ok: true, bar: bar.barHovered, edge: bar.edgeHovered, shown: bar.shown });
+        }
+
         // Sway headless has no pointer: say it is over a block, the bar or the top edge.
         function pointer(target: string, over: bool, monitor: string): string {
             const bar = _bar(monitor);

@@ -128,8 +128,18 @@ evidence() {
     echo "       cursor $(hyprctl cursorpos), layers $(hyprctl -j layers | jq -c --arg m "$MON" '[.[$m].levels[][] | select(.namespace | startswith("alkshell")) | [.namespace, .x, .y, .w, .h]]')"
     sed 's/\x1b\[[0-9;]*m//g' "$OUT/auto.log" | grep -E "\[bar\] (pointer|shown|hidden)" | tail -12 | sed 's/^/       /'
 }
-move $((X0 + W / 2)) $((Y0 + 20)); sleepms 1500
-[ "$(shown)" = true ] && ok "and with the pointer over the bar" || { bad "it hid with the pointer over the bar"; evidence; }
+# The pointer resting (longer than hideDelay) over the bar at many points: 15 evenly spaced, the middle of
+# each zone and the space between zones. Over a block counts as over the bar, and so does every gap.
+zones=$(ipc shell status | jq -c --arg m "$MON" '.bars[] | select(.screen == $m) | .zones')
+points=$( { for k in $(seq 1 15); do echo $((X0 + W * k / 16)); done
+    jq -r --argjson x "$X0" '[.left, .center, .right] as $z | ($z[] | (.x + .width / 2)), ($z | [range(1; length) as $i | (($z[$i-1].x + $z[$i-1].width + $z[$i].x) / 2)][]) | . + $x | floor' <<<"$zones"; } | sort -n | uniq)
+lost=()
+for x in $points; do
+    move "$x" $((Y0 + 20)); sleepms 1300
+    [ "$(shown)" = true ] || { lost+=("$x"); evidence; move "$x" "$Y0"; sleepms 500; }
+done
+[ ${#lost[@]} -eq 0 ] && ok "and with the pointer resting over the bar, on blocks and between them ($(wc -w <<<"$points") points)" || bad "it hid with the pointer over the bar at x = ${lost[*]} (zones: $zones)"
+move $((X0 + W / 2)) $((Y0 + 20)); sleepms 300
 away; sleepms 500
 [ "$(shown)" = true ] && ok "still shown 0.5 s after leaving" || bad "it hid at once"
 sleepms 1200

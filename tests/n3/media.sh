@@ -315,6 +315,61 @@ check "shell status lists what each zone hides" '.bars[0].zones | .left.hidden =
 sway output HEADLESS-1 mode 1280x720 >/dev/null
 stop
 
+echo "FR-BAR-06: auto — a real pointer anywhere on the bar keeps it shown"
+EXTRA_ENV=("${MEDIA_ENV[@]}")
+sway output HEADLESS-1 mode 1920x720 >/dev/null
+printf '%s\n' '{ "version": 1, "monitors": { "default": { "visibility": "auto", "hideDelay": 300 } } }' >"$M/auto.json"
+start pointer "$M/auto.json" - harness || exit 1
+ready || true
+mkfifo "$M/ptr"
+python3 "$ROOT/tests/pointer.py" "$WAYLAND_SOCK" 1920 720 <"$M/ptr" >"$M/ptr.log" 2>&1 &
+PTR_PID=$!
+PIDS+=("$PTR_PID")
+exec 7>"$M/ptr"
+moves=0
+move() {
+    echo "$1 $2" >&7
+    moves=$((moves + 1))
+    for _ in $(seq 1 100); do [ "$(grep -c '^ok' "$M/ptr.log")" -ge "$moves" ] && break; sleep 0.02; done
+    sleep 0.05
+}
+seen() { ipc harness seen ""; }
+move 960 400
+sleep 0.6
+check "starts hidden" '.shown == false' "$(seen)"
+move 960 0
+poll 3 bash -c "XDG_RUNTIME_DIR=$RUNTIME '$QUICKSHELL' ipc --pid $PID call harness seen '' | jq -e .shown >/dev/null"
+check "the top edge shows it" '.shown' "$(seen)"
+LOST=()
+for x in $(seq 6 8 1914); do
+    move "$x" 20
+    seen | jq -e '.bar and .shown' >/dev/null || { LOST+=("$x"); move "$x" 0; sleep 0.2; }
+done
+if [ ${#LOST[@]} -eq 0 ]; then ok "every 8 px across the bar: the pointer is seen and the bar stays"
+else bad "the pointer is lost at ${#LOST[@]} points of the bar" "x = ${LOST[*]:0:20}"; fi
+# Longer than hideDelay on each block and on the free space between zones.
+move 960 0
+L=$(ipc harness layout "")
+FREE=$(jq -r '.zones | [range(1; length) as $i | ((.[$i-1].x + .[$i-1].width + .[$i].x) / 2 | floor)] | .[]' <<<"$L")
+LOST=()
+for x in $(jq -r '.blocks[] | (.x + .width / 2 | floor)' <<<"$L") $FREE; do
+    move $((x + 4)) 20
+    sleep 0.45
+    seen | jq -e '.shown' >/dev/null || { LOST+=("$x"); move 960 0; }
+done
+if [ ${#LOST[@]} -eq 0 ]; then ok "resting on every block and between zones: it does not hide"
+else bad "it hid with the pointer resting on the bar" "x = ${LOST[*]}"; fi
+DATE=$(ipc harness layout "" | jq -r '.blocks[] | select(.id == "date") | (.x + .width / 2 | floor) + 4')
+move "$DATE" 20
+check "and the block under it still gets its hover" '.highlighted' "$(ipc harness block date "")"
+move 960 400
+sleep 0.8
+check "away from the bar: hidden again" '.shown == false' "$(seen)"
+exec 7>&-
+kill "$PTR_PID" 2>/dev/null
+stop
+sway output HEADLESS-1 mode 1280x720 >/dev/null
+
 echo "FR-MENU-01 / FR-SEC-02 / FR-CORE-09: exec actions run through systemd-run"
 # A program only the "user manager" has (T_MANAGER_BIN, which the unit's PATH does not include).
 mkdir -p "$M/manager"
