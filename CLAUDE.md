@@ -81,7 +81,7 @@ tests/, docs/
 - ppd se activa por D-Bus en los dos equipos (ppd 0.30).
 - CLI de Quickshell 0.3.0: una función IPC llamada `show` choca con el subcomando `ipc show`; `ipc call bar show X` falla. Solo se puede llamar con `--`; por eso el target `bar` usa `open`/`close` (verificado el 2026-12-13).
 - qmllint: `nix flake check` no falla por avisos, pero quedan 34 conocidos (N3, etapa C; etapa B 24, M0 17, N2 11, main 51). Todos son limitaciones de qmllint, no accesos a algo inexistente:
-  - `bar/Bar.qml:13` `uncreatable-type` (`PanelWindow`), `bar/Bar.qml:114` `unqualified` y `unresolved-type` (`margins`): qmllint no resuelve el tipo de Quickshell; la sintaxis con punto da lo mismo.
+  - `bar/Bar.qml:13` `uncreatable-type` (`PanelWindow`), `bar/Bar.qml:131` `unqualified` y `unresolved-type` (`margins`): qmllint no resuelve el tipo de Quickshell; la sintaxis con punto da lo mismo.
   - `core/Exec.qml:199` `signal-handler-parameters` (`QProcess::ExitStatus` de `exited`): tipo de Quickshell no resuelto; ya estaba en main.
   - `bar/Block.qml:40:73`, `:44:78` y `:44:116` (`fullWidth`), `:44:140` y `:164:42` (`implicitWidth`), `:49:70` y `:49:110` (`tooltipText`), `:59:47` (`defaultTone`), `:80:95` y `:80:123` (`defaultAction`), `:89:44`, `:90:29` y `:123:100` (`primary`), `:101:40` y `:102:25` (`secondary`), `:106:83` (`available`), `:121:69` y `:121:94` (`hoverStyle`), `:143:51` (`textColor`), `:150:51` (`barVisible`) y `:200:26` (`monitorName`) `missing-property` sobre `QObject`: `Loader.item` es `QObject` y el módulo se carga por ruta, así que qmllint no conoce su tipo. El contrato de módulo (cabecera de `Block.qml`) hace opcionales estas propiedades y el código lo tiene en cuenta (`!== undefined`, `&&`). No se corrige porque exigiría un tipo base común de módulo, que el contrato evita a propósito.
   - `services/BluetoothStatus.qml:13` (`BluetoothAdapter` de `defaultAdapter` no encontrado): a qmllint le falta ese tipo de Quickshell; en ejecución funciona (lo prueba `n3`).
@@ -106,7 +106,7 @@ shell.status/errors/capabilities/config · menu/network/bluetooth.activate · no
 
 Patrón de IPC: el target vive en la capa que posee lo que maneja (`PowerIpc` en `services/`, `PopoutIpc` en `popouts/`) y lo instancia `shell.qml`. Solo los servicios registran capacidades en `core/Capabilities.qml`.
 
-`shell.status` devuelve `ok`, `modules` (ids cargados), `failedModules`, `profile`, `config`, `monitors` (asignación por conector) y `bars`: una entrada `{screen, width, height}` por barra existente, con el tamaño en píxeles que dio el compositor (lista vacía si no se pudo crear ninguna) y `zones` {left, center, right}: `{x, width, cut}` en coordenadas de la barra. Las pruebas la sondean para saber que la barra existe.
+`shell.status` devuelve `ok`, `modules` (ids cargados), `failedModules`, `profile`, `config`, `monitors` (asignación por conector) y `bars`: una entrada `{screen, width, height}` por barra existente, con el tamaño en píxeles que dio el compositor (lista vacía si no se pudo crear ninguna) y `zones` {left, center, right}: `{x, width, cut, hidden}` (coordenadas de la barra; `hidden`: ids ocultos por falta de sitio). Las pruebas la sondean para saber que la barra existe.
 
 ## Esquemas v1 (etapa 4, aprobada)
 
@@ -192,6 +192,8 @@ Reglas y criterios: especificación rev 292 (FR-BAR-04 detalle de N3, FR-BAR-08 
 - `mpris`: oculto sin reproductor sonando o en pausa. El clic izquierdo pausa o reanuda con el servicio Mpris (`primary()` del contrato de módulo; una acción configurada tiene prioridad). Sin IPC (excepción de FR-BAR-09).
 - Márgenes (style.css): network 4 px izquierda y 6 px derecha; bluetooth 5 px; mpris y notifications 12 px.
 - Un módulo elástico mide su texto con `TextMetrics`, y su ancho natural no lee nunca el recortado: con `Text.implicitWidth` o `body.width` hay bucle de bindings (2026-12-16).
+- La posición de la central y el hueco de cada lado se calculan en un solo binding (`Bar.qml`, `content.room`): por separado, un lado usaba durante un instante el ancho nuevo con la posición antigua y ocultaba bloques (medido el 2026-12-16).
+- Qt avisa «Unable to determine system time zone» si falta `TZDIR` (NixOS): la unidad lo hereda del gestor de usuario; una instancia a mano desde un terminal puede no tenerlo.
 - `modules.network.essid` (booleano, por defecto `false`): con Wi-Fi, «{icono} {essid}», como el `waybar.nix` del desktop. El desktop va por cable y no la activa.
 - Diferencia deliberada con la referencia (decisión del usuario, 2026-12-16): `notifications` muestra campana o campana tachada más el número, no los iconos vacíos con punto de `waybar.nix`.
 - IPC: `network.activate`, `bluetooth.activate`, `menu.activate`, `notifications.toggle` y `notifications.toggleDnd`; targets en `bar/`.
