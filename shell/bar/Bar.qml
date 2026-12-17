@@ -17,7 +17,7 @@ PanelWindow {
     readonly property var indicatorState: indicator.severity
     // Where each zone is, in the bar's coordinates, and whether it had to be cut (shell status).
     readonly property var zoneState: {
-        const box = zone => ({ x: content.x + zone.x, width: zone.width, cut: zone.clip });
+        const box = zone => ({ x: content.x + zone.x, width: zone.width, cut: zone.clip, hidden: zone.hidden });
         return { left: box(zoneLeft), center: box(zoneCenter), right: box(zoneRight) };
     }
 
@@ -62,8 +62,20 @@ PanelWindow {
 
     onShownChanged: root.countDown()
     onHeldChanged: root.countDown()
-    onBarHoveredChanged: root.reveal()
-    onEdgeHoveredChanged: root.reveal()
+    onBarHoveredChanged: {
+        root.logPointer();
+        root.reveal();
+    }
+    onEdgeHoveredChanged: {
+        root.logPointer();
+        root.reveal();
+    }
+
+    // Debug: what an "auto" bar knows about the pointer.
+    function logPointer(): void {
+        if (root.autoHide)
+            Log.debug("bar", "pointer " + root.connector + " bar=" + root.barHovered + " edge=" + root.edgeHovered);
+    }
 
     Timer {
         id: hideTimer
@@ -193,12 +205,24 @@ PanelWindow {
     Item {
         id: content
 
-        // Between the centre zone and each side one.
-        readonly property int zoneGap: zoneCenter.width > 0 ? 8 : 0
-        // Right edge available to the zones (the problems indicator takes its own).
-        readonly property real end: width - indicator.width
-        // A bar that is not shown has no width to fit into: nothing is limited or hidden then.
-        readonly property bool laidOut: root.shown && width > 0
+        // Where the centre zone goes (centred on the screen; it has priority) and the room left to
+        // each side. In one binding, from the current width: apart, a side would be computed for
+        // a moment with the new width and the old position of the centre, and hide blocks.
+        readonly property var room: {
+            const full = content.width;
+            const centre = zoneCenter.width;
+            // The problems indicator takes its own space at the right.
+            const end = full - indicator.width;
+            const x = Math.max(0, Math.min(Math.round((full - centre) / 2), end - centre));
+            // A bar that is not shown has no width to fit into: nothing is limited or hidden then.
+            if (!root.shown || full <= 0)
+                return { centerX: x, center: Infinity, left: Infinity, right: Infinity };
+            // With no centre zone each side has half, or whatever the other one leaves free.
+            if (centre <= 0)
+                return { centerX: x, center: end, left: Math.max(full / 2, end - zoneRight.naturalWidth), right: Math.max(0, end - zoneLeft.width) };
+            // 8 px between the centre zone and each side one.
+            return { centerX: x, center: end, left: Math.max(0, x - 8), right: Math.max(0, end - x - centre - 8) };
+        }
 
         x: Theme.borderWidth + Theme.paddingSide
         y: Theme.paddingTop
@@ -210,8 +234,7 @@ PanelWindow {
 
             anchors.left: parent.left
             canHide: true
-            // With no centre zone each side has half, or whatever the other one leaves free.
-            maxWidth: content.laidOut ? zoneCenter.width > 0 ? Math.max(0, zoneCenter.x - content.zoneGap) : Math.max(content.width / 2, content.end - zoneRight.naturalWidth) : Infinity
+            maxWidth: content.room.left
             ids: root.settings.modules.left
             screenName: root.connector
             tooltip: barTooltip
@@ -221,9 +244,8 @@ PanelWindow {
         Zone {
             id: zoneCenter
 
-            // Centred on the screen; it has priority over the side zones.
-            x: Math.max(0, Math.min(Math.round((content.width - width) / 2), content.end - width))
-            maxWidth: content.laidOut ? content.end : Infinity
+            x: content.room.centerX
+            maxWidth: content.room.center
             ids: root.settings.modules.center
             screenName: root.connector
             tooltip: barTooltip
@@ -242,7 +264,7 @@ PanelWindow {
             anchors.right: indicator.left
             keepRight: true
             canHide: true
-            maxWidth: content.laidOut ? Math.max(0, content.end - (zoneCenter.width > 0 ? zoneCenter.x + zoneCenter.width + content.zoneGap : zoneLeft.width)) : Infinity
+            maxWidth: content.room.right
             ids: root.settings.modules.right
             screenName: root.connector
             tooltip: barTooltip

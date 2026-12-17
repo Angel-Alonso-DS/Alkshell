@@ -54,6 +54,8 @@ Item {
         return Fit.limit(root.maxWidth - Fit.width(root._kept, b => b.elastic ? 0 : b.body, root._glyphs), elastic);
     }
 
+    // For shell status.
+    readonly property var hidden: root._hidden
     readonly property string hiddenIds: root._hidden.join(",")
     onHiddenIdsChanged: Log.debug("bar", root.screenName + " " + (root.keepRight ? "right" : "left") + " zone, hidden for lack of room: " + (root.hiddenIds || "none"))
 
