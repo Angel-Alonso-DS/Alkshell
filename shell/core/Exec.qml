@@ -52,7 +52,9 @@ Singleton {
     }
 
     // Runs a long-lived `argv`, calling `onLine(line)` for each line of its output and `onEnd()`
-    // once it stops (or could not start). It dies with the shell.
+    // once it stops (or could not start). It ends with the shell in the unit (the cgroup) and on an
+    // orderly exit (`quickshell kill`); a signal runs no QML, so run by hand and killed by signal its
+    // child is left running until it next writes (a script that kills an instance must kill the tree).
     function subscribe(argv: var, onLine: var, onEnd: var): void {
         Log.info("exec", "subscribe " + JSON.stringify(argv));
         const process = listener.createObject(root, { argv: argv, onLine: onLine, onEnd: onEnd });
