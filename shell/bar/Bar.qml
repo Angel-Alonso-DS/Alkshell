@@ -193,82 +193,84 @@ PanelWindow {
         bar: root
     }
 
+    // The whole surface. The bar's hover is on an ancestor of the content: on a sibling below it,
+    // the HoverHandler of each block takes the pointer and the bar saw it only between blocks.
     Item {
         anchors.fill: parent
 
         HoverHandler {
             id: barHover
         }
-    }
 
-    // Content area inside the border and the padding.
-    Item {
-        id: content
+        // Content area inside the border and the padding.
+        Item {
+            id: content
 
-        // Where the centre zone goes (centred on the screen; it has priority) and the room left to
-        // each side. In one binding, from the current width: apart, a side would be computed for
-        // a moment with the new width and the old position of the centre, and hide blocks.
-        readonly property var room: {
-            const full = content.width;
-            const centre = zoneCenter.width;
-            // The problems indicator takes its own space at the right.
-            const end = full - indicator.width;
-            const x = Math.max(0, Math.min(Math.round((full - centre) / 2), end - centre));
-            // A bar that is not shown has no width to fit into: nothing is limited or hidden then.
-            if (!root.shown || full <= 0)
-                return { centerX: x, center: Infinity, left: Infinity, right: Infinity };
-            // With no centre zone each side has half, or whatever the other one leaves free.
-            if (centre <= 0)
-                return { centerX: x, center: end, left: Math.max(full / 2, end - zoneRight.naturalWidth), right: Math.max(0, end - zoneLeft.width) };
-            // 8 px between the centre zone and each side one.
-            return { centerX: x, center: end, left: Math.max(0, x - 8), right: Math.max(0, end - x - centre - 8) };
-        }
+            // Where the centre zone goes (centred on the screen; it has priority) and the room left to
+            // each side. In one binding, from the current width: apart, a side would be computed for
+            // a moment with the new width and the old position of the centre, and hide blocks.
+            readonly property var room: {
+                const full = content.width;
+                const centre = zoneCenter.width;
+                // The problems indicator takes its own space at the right.
+                const end = full - indicator.width;
+                const x = Math.max(0, Math.min(Math.round((full - centre) / 2), end - centre));
+                // A bar that is not shown has no width to fit into: nothing is limited or hidden then.
+                if (!root.shown || full <= 0)
+                    return { centerX: x, center: Infinity, left: Infinity, right: Infinity };
+                // With no centre zone each side has half, or whatever the other one leaves free.
+                if (centre <= 0)
+                    return { centerX: x, center: end, left: Math.max(full / 2, end - zoneRight.naturalWidth), right: Math.max(0, end - zoneLeft.width) };
+                // 8 px between the centre zone and each side one.
+                return { centerX: x, center: end, left: Math.max(0, x - 8), right: Math.max(0, end - x - centre - 8) };
+            }
 
-        x: Theme.borderWidth + Theme.paddingSide
-        y: Theme.paddingTop
-        width: parent.width - 2 * (Theme.borderWidth + Theme.paddingSide)
-        height: parent.height - Theme.paddingTop - Theme.paddingBottom - Theme.borderWidth
+            x: Theme.borderWidth + Theme.paddingSide
+            y: Theme.paddingTop
+            width: parent.width - 2 * (Theme.borderWidth + Theme.paddingSide)
+            height: parent.height - Theme.paddingTop - Theme.paddingBottom - Theme.borderWidth
 
-        Zone {
-            id: zoneLeft
+            Zone {
+                id: zoneLeft
 
-            anchors.left: parent.left
-            canHide: true
-            maxWidth: content.room.left
-            ids: root.settings.modules.left
-            screenName: root.connector
-            tooltip: barTooltip
-            barVisible: root.shown
-        }
+                anchors.left: parent.left
+                canHide: true
+                maxWidth: content.room.left
+                ids: root.settings.modules.left
+                screenName: root.connector
+                tooltip: barTooltip
+                barVisible: root.shown
+            }
 
-        Zone {
-            id: zoneCenter
+            Zone {
+                id: zoneCenter
 
-            x: content.room.centerX
-            maxWidth: content.room.center
-            ids: root.settings.modules.center
-            screenName: root.connector
-            tooltip: barTooltip
-            barVisible: root.shown
-        }
+                x: content.room.centerX
+                maxWidth: content.room.center
+                ids: root.settings.modules.center
+                screenName: root.connector
+                tooltip: barTooltip
+                barVisible: root.shown
+            }
 
-        Indicator {
-            id: indicator
+            Indicator {
+                id: indicator
 
-            anchors.right: parent.right
-        }
+                anchors.right: parent.right
+            }
 
-        Zone {
-            id: zoneRight
+            Zone {
+                id: zoneRight
 
-            anchors.right: indicator.left
-            keepRight: true
-            canHide: true
-            maxWidth: content.room.right
-            ids: root.settings.modules.right
-            screenName: root.connector
-            tooltip: barTooltip
-            barVisible: root.shown
+                anchors.right: indicator.left
+                keepRight: true
+                canHide: true
+                maxWidth: content.room.right
+                ids: root.settings.modules.right
+                screenName: root.connector
+                tooltip: barTooltip
+                barVisible: root.shown
+            }
         }
     }
 }
