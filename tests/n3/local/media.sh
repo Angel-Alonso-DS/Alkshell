@@ -98,7 +98,21 @@ echo "Notifications"
 if has notifications; then
     n=$(cat "/sys/fs/cgroup$(systemctl --user show alkshell -p ControlGroup --value)/cgroup.procs" | while read -r p; do tr '\0' ' ' <"/proc/$p/cmdline" 2>/dev/null; echo; done | grep -c 'swaync-client -swb')
     [ "$n" -eq 1 ] && ok "one swaync-client -swb in the unit" || bad "$n swaync-client -swb processes in the unit"
-    ask "Send one (notify-send test hello). Does the count rise at once?" "count"
+    # The notification goes over D-Bus (notify-send is not installed), as FR-PROF-07 does. The event
+    # the shell received is checked in the journal; only the drawing is asked.
+    before=$(swaync-client -c -sw)
+    mark
+    sent=$(busctl --user call org.freedesktop.Notifications /org/freedesktop/Notifications org.freedesktop.Notifications Notify 'susssasa{sv}i' alkshell-test 0 '' 'Alkshell test' 'hello' 0 0 0 2>&1)
+    want=$((before + 1))
+    got=false
+    for _ in $(seq 1 50); do
+        logs | grep -qF "[adapter:notifications] event" && logs | grep -F "[adapter:notifications] event" | grep -qF "\"text\": \"$want\"" && { got=true; break; }
+        sleepms 100
+    done
+    $got && ok "the shell received the event with count $want" || bad "no [adapter:notifications] event with count $want in the journal" "busctl: $sent" "events: $(logs | grep -F '[adapter:notifications] event' | tail -3)"
+    ask "Does the bell show $want, as soon as the notification appeared?" "count drawn"
+    id=$(awk '{print $2}' <<<"$sent")
+    [ -n "$id" ] && busctl --user call org.freedesktop.Notifications /org/freedesktop/Notifications org.freedesktop.Notifications CloseNotification u "$id" >/dev/null 2>&1
     ask "LEFT click on the bell: does the SwayNC panel open and close?" "left click"
     ask "RIGHT click: do-not-disturb on (struck bell), and again off?" "right click"
     ipc notifications toggle | jq -e '.ok' >/dev/null && ok "notifications.toggle over IPC" || bad "notifications.toggle failed"
