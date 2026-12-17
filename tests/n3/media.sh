@@ -52,7 +52,7 @@ cat >"$M/stubs/swaync-client" <<STUB
 #!$(command -v bash)
 echo "\$*" >>"$M/swaync.log"
 [ -e "$M/swaync.up" ] || exit 1
-line() { read -r count alt <"$M/swaync.state"; printf '{"text": "%s", "alt": "%s", "tooltip": "", "class": "%s"}\n' "\$count" "\$alt" "\$alt"; }
+line() { read -r count alt <"$M/swaync.state"; printf '{"text": "%s", "alt": "%s", "tooltip": "%s Notification(s)", "class": "%s"}\n' "\$count" "\$alt" "\$count" "\$alt"; }
 case "\$*" in
 "-D -sw") echo false ;;
 -swb)
@@ -146,6 +146,7 @@ echo "FR-BAR-04 / 09: notifications"
 shows "a bell, no count" notifications ".text == \"$(glyph F009A)\""
 echo "3 notification" >"$M/swaync.state"
 shows "the count" notifications ".text == \"$(glyph F009A) 3\""
+expect "and the shell logs the event it received" bash -c 'clean() { sed "s/\x1b\[[0-9;]*m//g" "$0"; }; clean | grep -q "adapter:notifications.*event .*\"text\": \"3\""' "$LOG"
 ipc harness secondary notifications "" >/dev/null
 shows "a right click turns do-not-disturb on: struck bell" notifications ".text == \"$(glyph F009B) 3\""
 expect "with swaync-client -d -sw" test "$(called '-d -sw')" -eq 1
@@ -369,6 +370,26 @@ exec 7>&-
 kill "$PTR_PID" 2>/dev/null
 stop
 sway output HEADLESS-1 mode 1280x720 >/dev/null
+
+echo "The shell leaves nothing running: swaync-client -swb ends with it"
+gone() { poll 5 bash -c "! kill -0 $1 2>/dev/null"; }
+EXTRA_ENV=("${MEDIA_ENV[@]}")
+start leave - - harness || exit 1
+ready || true
+wait_module notifications '.shown' || bad "notifications did not show"
+SUB=$(cat "$M/swaync.pid")
+expect "the subscription is running" kill -0 "$SUB"
+XDG_RUNTIME_DIR=$RUNTIME "$QUICKSHELL" kill --pid "$PID" >/dev/null 2>&1
+poll 10 bash -c "! kill -0 $PID 2>/dev/null"
+gone "$SUB" && ok "an orderly exit (quickshell kill) ends it" || bad "the subscription outlived an orderly exit"
+wait "$PID" 2>/dev/null
+start leave2 - - harness || exit 1
+ready || true
+wait_module notifications '.shown' || bad "notifications did not show"
+SUB=$(cat "$M/swaync.pid")
+stop
+gone "$SUB" && ok "stopping the instance by signal (the tests' stop) ends it too" || bad "the subscription outlived the instance"
+sleep 1
 
 echo "FR-MENU-01 / FR-SEC-02 / FR-CORE-09: exec actions run through systemd-run"
 # A program only the "user manager" has (T_MANAGER_BIN, which the unit's PATH does not include).

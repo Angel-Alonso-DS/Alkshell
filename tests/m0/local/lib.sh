@@ -25,6 +25,15 @@ fi
 for t in hyprctl jq grim python3 journalctl; do command -v "$t" >/dev/null || { echo "$t not found" >&2; exit 2; }; done
 hyprctl version >/dev/null 2>&1 || { echo "no running Hyprland" >&2; exit 2; }
 
+# Ends `$1` and everything it started (a signal runs no QML: `swaync-client -swb` would be left running).
+kill_tree() {
+    local kids kid
+    kids=$(awk -v p="$1" '$4 == p { print $1 }' /proc/[0-9]*/stat 2>/dev/null)
+    kill "$1" 2>/dev/null
+    for kid in $kids; do kill_tree "$kid"; done
+    return 0
+}
+
 ok() { PASS=$((PASS + 1)); echo "  ok   $1"; }
 bad() { FAIL=$((FAIL + 1)); echo "  FAIL $1"; shift; for l in "$@"; do echo "       $l"; done; }
 info() { INFO=$((INFO + 1)); echo "  INFO $*"; }

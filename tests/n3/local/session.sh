@@ -23,7 +23,7 @@ fi
 wait_shell() { local _; for _ in $(seq 1 50); do ipc shell status 2>/dev/null | jq -e '.bars | length > 0' >/dev/null 2>&1 && return 0; sleepms 200; done; return 1; }
 debug_off() { systemctl --user unset-environment ALKSHELL_DEBUG; systemctl --user restart alkshell; }
 AUTO=""
-stop_auto() { [ -n "$AUTO" ] && kill "$AUTO" 2>/dev/null && wait "$AUTO" 2>/dev/null; AUTO=""; }
+stop_auto() { [ -n "$AUTO" ] && kill_tree "$AUTO" && wait "$AUTO" 2>/dev/null; AUTO=""; }
 trap 'stop_auto; debug_off; cleanup' EXIT
 systemctl --user set-environment ALKSHELL_DEBUG=1
 systemctl --user restart alkshell

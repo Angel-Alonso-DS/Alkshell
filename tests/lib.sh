@@ -29,7 +29,7 @@ WAYLAND_SOCK=
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/alkshell-test.XXXXXX")
 PIDS=()
 cleanup() {
-    for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null; done
+    for p in "${PIDS[@]}"; do kill_tree "$p"; done
     chmod -R u+w "$WORK" 2>/dev/null
     rm -rf "$WORK"
 }
@@ -149,7 +149,24 @@ start() {
     return 1
 }
 ipc() { XDG_RUNTIME_DIR=$RUNTIME "$QUICKSHELL" ipc --pid "$PID" call "$@"; }
-stop() { kill "$PID" 2>/dev/null; wait "$PID" 2>/dev/null; }
+# Children of `$1`, all levels (a signal runs no QML: what the shell started would outlive it).
+descendants() {
+    local kid
+    for kid in $(awk -v p="$1" '$4 == p { print $1 }' /proc/[0-9]*/stat 2>/dev/null); do
+        echo "$kid"
+        descendants "$kid"
+    done
+}
+# Ends `$1` and everything it started.
+kill_tree() {
+    local kids
+    kids=$(descendants "$1")
+    kill "$1" 2>/dev/null
+    # shellcheck disable=SC2086
+    [ -n "$kids" ] && kill $kids 2>/dev/null
+    return 0
+}
+stop() { kill_tree "$PID"; wait "$PID" 2>/dev/null; }
 alive() { kill -0 "$PID" 2>/dev/null; }
 status() { ipc shell status; }
 # `shell errors` without the warning the `power` module leaves when the environment has no
