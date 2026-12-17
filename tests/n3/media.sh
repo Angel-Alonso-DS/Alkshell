@@ -277,6 +277,7 @@ check "900 px: every block drawn is whole" '.blocks | all(.whole)' "$L"
 check "900 px: the centre is complete" '[.blocks[].id] | contains(["cputemp","memory","power","time","date","network","bluetooth"])' "$L"
 check "900 px: menu and powermenu stay" '[.blocks[].id] | contains(["menu","powermenu"])' "$L"
 check "900 px: mpris, the first to go, is hidden" '[.blocks[].id] | index("mpris") == null' "$L"
+check "900 px: shell status names the hidden blocks" '.bars[0].zones.right.hidden | index("mpris") != null' "$(status)"
 expect "a debug line lists what is hidden" grep -qE 'DEBUG.*\[bar\] HEADLESS-1 right zone, hidden for lack of room: mpris' <(clean)
 check "the dividers follow: powermenu flat, nothing opens a group of hidden blocks" '.open == "" and .close == "" ' "$(ipc harness block powermenu "")"
 sway output HEADLESS-1 mode 1920x720 >/dev/null
@@ -291,6 +292,28 @@ stop
 kill "$PPD_PID" 2>/dev/null
 EXTRA_ENV=("${MEDIA_ENV[@]}")
 mock player set Song Artist Stopped
+
+echo "FR-BAR-01: widening the screen or reopening the bar hides nothing, not even for an instant"
+EXTRA_ENV=("${MEDIA_ENV[@]}")
+sway output HEADLESS-1 mode 1920x720 >/dev/null
+start steady - - harness || exit 1
+ready || bad "the bar did not come up"
+wait_module notifications '.shown' || bad "notifications did not show"
+wait_module network '.shown' || bad "network did not show"
+sleep 1
+hides() { clean | grep 'hidden for lack of room' | grep -vc ': none$'; }
+BEFORE=$(hides)
+sway output HEADLESS-1 mode 2560x720 >/dev/null
+sleep 1
+expect "a wider output: no block is hidden on the way" test "$(hides)" -eq "$BEFORE"
+ipc bar close "" >/dev/null
+sleep 0.5
+ipc bar open "" >/dev/null
+sleep 1
+expect "closing and opening the bar: none either" test "$(hides)" -eq "$BEFORE"
+check "shell status lists what each zone hides" '.bars[0].zones | .left.hidden == [] and .center.hidden == [] and .right.hidden == []' "$(status)"
+sway output HEADLESS-1 mode 1280x720 >/dev/null
+stop
 
 echo "FR-MENU-01 / FR-SEC-02 / FR-CORE-09: exec actions run through systemd-run"
 # A program only the "user manager" has (T_MANAGER_BIN, which the unit's PATH does not include).

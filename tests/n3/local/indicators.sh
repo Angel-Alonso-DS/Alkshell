@@ -12,7 +12,16 @@ HERE_N3=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 OUT=${OUT:-/tmp/alkshell-n3-local-$(hostname)}
 # shellcheck source=../../m0/local/lib.sh
 . "$HERE_N3/../../m0/local/lib.sh"
+exec > >(tee "$OUT/indicators.log") 2>&1
 preflight || { summary; exit 1; }
+# Another bar on top of ours would take the wheel and the eyes.
+hyprctl -j layers | jq -e '[.[].levels[][] | select(.namespace == "waybar")] | length > 0' >/dev/null && { echo "  Waybar is running: close it for this test."; exit 1; }
+# What the shell says it shows, and the bar as it is, for a failure.
+evidence() {
+    echo "       $(date +%T) zones: $(ipc shell status | jq -c --arg m "$MON" '.bars[] | select(.screen == $m) | .zones')"
+    echo "       capabilities: $(ipc shell capabilities | jq -c '.capabilities.backlight')"
+    hyprctl -j layers | jq -r --arg m "$MON" '.[$m].levels[][] | select(.namespace == "alkshell-bar") | "\(.x),\(.y) \(.w)x\(.h)"' | { read -r geo && grim -g "$geo" "$OUT/indicators-$1.png" && echo "       screenshot: $OUT/indicators-$1.png"; }
+}
 # Waits until the restarted shell answers and its bar exists.
 wait_shell() { local _; for _ in $(seq 1 50); do ipc shell status 2>/dev/null | jq -e '.bars | length > 0' >/dev/null 2>&1 && return 0; sleepms 200; done; return 1; }
 if systemctl --user show alkshell -p Environment --value | grep -q 'ALKSHELL_DEBUG=1'; then
@@ -57,7 +66,9 @@ BAT=$(ls -d /sys/class/power_supply/BAT* 2>/dev/null | head -1)
 if [ -n "$BAT" ]; then
     jq -e '.modules | index("battery")' <<<"$S" >/dev/null && ok "module battery is loaded" || bad "module battery is not loaded"
     grep -q 'no battery on this machine' <<<"$J" && bad "the log says there is no battery, on a machine with one" || ok "no \"no battery\" line in the journal"
+    f=$FAIL
     ask "Is the battery shown on the bar, with about $(cat "$BAT/capacity") %?" "the battery module is shown"
+    [ "$FAIL" = "$f" ] || evidence battery
 fi
 
 echo "FR-BAR-08: the polls in the journal (12 s)"
@@ -86,7 +97,8 @@ if [ -n "$BL" ]; then
     mark
     ask "Scroll the wheel (or two fingers) UP and then DOWN over the brightness module. Does it go up and down, and the bar follow?" "the wheel changes the brightness"
     W=$(logs | grep -F 'brightnessctl')
-    grep -q '5%+' <<<"$W" && grep -q '5%-' <<<"$W" && ok "journal: brightnessctl ran with 5%+ and 5%-" || bad "journal: brightnessctl did not run in both directions" "$(head -4 <<<"$W")"
+    grep -q '5%+' <<<"$W" && grep -q '5%-' <<<"$W" && ok "journal: brightnessctl ran with 5%+ and 5%-" || bad "journal: brightnessctl did not run in both directions ($(grep -c . <<<"$W") brightnessctl lines since the question)" "$(head -4 <<<"$W")"
+    grep -q '5%+' <<<"$W" && grep -q '5%-' <<<"$W" || evidence backlight
     echo "  brightness after the wheel: $(pct) %"
 fi
 summary

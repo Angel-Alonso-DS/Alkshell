@@ -89,7 +89,10 @@ echo "FR-BAR-06: auto (hand-run instance with its own config.json)"
 mkdir -p "$OUT/auto-config/alkshell" "$OUT/auto-state"
 printf '%s\n' '{ "version": 1, "monitors": { "default": { "visibility": "auto" } } }' >"$OUT/auto-config/alkshell/config.json"
 systemctl --user stop alkshell
-XDG_CONFIG_HOME="$OUT/auto-config" XDG_STATE_HOME="$OUT/auto-state" "$pkg_bin" >"$OUT/auto.log" 2>&1 &
+# As the unit: TZDIR from the user manager (a terminal may lack it, and Qt then warns about the time
+# zone). ALKSHELL_DEBUG: the pointer and hidden-block lines.
+tzdir=$(systemctl --user show-environment | sed -n 's/^TZDIR=//p')
+env ${tzdir:+TZDIR="$tzdir"} ALKSHELL_DEBUG=1 XDG_CONFIG_HOME="$OUT/auto-config" XDG_STATE_HOME="$OUT/auto-state" "$pkg_bin" >"$OUT/auto.log" 2>&1 &
 AUTO=$!
 wait_shell || bad "the hand-run instance did not start: the checks below fail" "$(tail -5 "$OUT/auto.log")"
 shown() { ipc shell status | jq --arg m "$MON" '.bars[] | select(.screen == $m) | .visible'; }
@@ -120,8 +123,13 @@ move $((X0 + W / 2)) "$Y0"; sleepms 300
 [ "$(reserved)" = 0 ] && ok "still reserves no space" || bad "reserved top is $(reserved)"
 sleepms 1500
 [ "$(shown)" = true ] && ok "it stays while the pointer is there (no flicker expected: watch it)" || bad "it hid with the pointer on the edge"
+# Where the pointer and the surfaces are, and what the bar saw, for a failure here.
+evidence() {
+    echo "       cursor $(hyprctl cursorpos), layers $(hyprctl -j layers | jq -c --arg m "$MON" '[.[$m].levels[][] | select(.namespace | startswith("alkshell")) | [.namespace, .x, .y, .w, .h]]')"
+    sed 's/\x1b\[[0-9;]*m//g' "$OUT/auto.log" | grep -E "\[bar\] (pointer|shown|hidden)" | tail -12 | sed 's/^/       /'
+}
 move $((X0 + W / 2)) $((Y0 + 20)); sleepms 1500
-[ "$(shown)" = true ] && ok "and with the pointer over the bar" || bad "it hid with the pointer over the bar"
+[ "$(shown)" = true ] && ok "and with the pointer over the bar" || { bad "it hid with the pointer over the bar"; evidence; }
 away; sleepms 500
 [ "$(shown)" = true ] && ok "still shown 0.5 s after leaving" || bad "it hid at once"
 sleepms 1200

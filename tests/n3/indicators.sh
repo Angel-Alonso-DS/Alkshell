@@ -97,6 +97,7 @@ shows "a whole notch up: 5%+, and the new value is shown at once" backlight '.te
 ipc harness wheel backlight -120 "" >/dev/null
 shows "one notch down: 5%-" backlight '.text | endswith(" 50%")'
 expect "the commands are those of the reference" test "$(cat "$WORK/brightnessctl.log")" = "$(printf -- '-e4 -n2 set 5%%+\n-e4 -n2 set 5%%-')"
+expect "FR-MENU-10: and the shell logs program and arguments of both" bash -c 'grep -qF "run [\"brightnessctl\",\"-e4\",\"-n2\",\"set\",\"5%+\"]" "$0" && grep -qF "run [\"brightnessctl\",\"-e4\",\"-n2\",\"set\",\"5%-\"]" "$0"' "$LOG"
 
 echo "FR-BAR-04: a write by another program is picked up (file watch)"
 t0=$(nowms)
