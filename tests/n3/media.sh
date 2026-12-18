@@ -22,7 +22,8 @@ export DBUS_SESSION_BUS_ADDRESS=$ADDR
 python3 -m dbusmock --system -t networkmanager >"$M/nm.log" 2>&1 &
 PIDS+=("$!")
 python3 -m dbusmock --system -t bluez5 >"$M/bluez.log" 2>&1 &
-PIDS+=("$!")
+BLUEZ_PID=$!
+PIDS+=("$BLUEZ_PID")
 python3 -m dbusmock org.mpris.MediaPlayer2.test /org/mpris/MediaPlayer2 org.mpris.MediaPlayer2 >"$M/mpris.log" 2>&1 &
 MPRIS_PID=$!
 PIDS+=("$MPRIS_PID")
@@ -440,6 +441,21 @@ check "menu.activate" '. == {ok: true}' "$(ipc menu activate)"
 poll 3 grep -q 'ERROR.*\[module:menu\].*"fails-with-7"\] exited with code 7' <(clean)
 expect "a non-zero exit code is recorded for the module" grep -q 'ERROR.*\[module:menu\].*"fails-with-7"\] exited with code 7' <(clean)
 check "and listed by shell errors" '[.log[] | select(.module == "module:menu" and .level == "error" and (.message | contains("code 7")))] | length == 1' "$(errors_raw)"
+stop
+
+echo "FR-MENU-11: no Bluetooth hardware (nobody owns org.bluez on the bus): no warning of any kind"
+kill "$BLUEZ_PID" 2>/dev/null
+wait "$BLUEZ_PID" 2>/dev/null
+poll 10 bash -c "! busctl --address='$ADDR' status org.bluez >/dev/null 2>&1" || bad "the bluez mock did not leave the bus"
+EXTRA_ENV=("${MEDIA_ENV[@]}")
+start nobt - - harness || exit 1
+ready || bad "the bar did not come up"
+for _ in $(seq 1 80); do clean | grep -q '\[module:bluetooth\] not loaded' && break; sleep 0.1; done
+sleep 1
+check "bluetooth is hidden" '.shown == false' "$(module bluetooth)"
+expect "one info line: no bluetooth" grep -q 'INFO.*\[module:bluetooth\] not loaded: this machine has no bluetooth' <(clean)
+expect "no warning about org.bluez (Quickshell logs one when it cannot create its object manager)" bash -c "! grep -q 'WARN.*org.bluez' <(sed 's/\x1b\[[0-9;]*m//g' '$LOG')"
+check "and no problem for the shell" '[.errors[] | select(.module == "bluetooth")] == []' "$(errors_raw)"
 stop
 
 echo "FR-MENU-11 / FR-BAR-09: without SwayNC, PipeWire or an action"
