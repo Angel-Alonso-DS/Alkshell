@@ -25,9 +25,11 @@ OUT=${OUT:-/tmp/alkshell-n3-local-$(hostname)}
 # shellcheck source=../../m0/local/lib.sh
 . "$HERE_N3/../../m0/local/lib.sh"
 CYCLES=${1:-300}
+preflight || { summary; exit 1; }
+# The monitor whose bar has a `time` block (MON=<connector> to choose another one).
+MON=${MON:-$(ipc shell status | jq -r '[.bars[] | select(.blocks | map(.id) | index("time"))][0].screen // empty')}
 MON=${MON:-$(monitors | head -1 | cut -d' ' -f1)}
 read -r _ MX MY MW MH SC _ <<<"$(monitors | awk -v n="$MON" '$1 == n')"
-preflight || { summary; exit 1; }
 PID=$(systemctl --user show alkshell -p MainPID --value)
 pss() { awk '/^Pss:/ { print $2 }' "/proc/$PID/smaps_rollup"; }
 rss() { awk '/^Rss:/ { print $2 }' "/proc/$PID/smaps_rollup"; }
@@ -42,32 +44,25 @@ trace "script monitor $MON: x=$MX y=$MY logical ${MW}x${MH} scale $SC"
 HY=$((MY + 21))        # inside the bar, vertically centred
 AWAY_Y=$((MY + 420))   # well below the bar
 
-# Logical x (global) of the block painted in colour $2 whose centre is nearest to the monitor's centre
-# ($1 only labels the trace). `module_x` of the M0 lib takes the LONGEST run of the colour, which on the laptop
-# is the battery block (same tone as `time`): it hovered on the battery at x=1861 and the region fell outside
-# the 1920 px screen. All runs go to the trace.
+# Logical x (global) of the centre of block $1, from the box the shell reports (`shell status`, `blocks`:
+# the screen's own coordinates, so the monitor's offset is added here). Colours are not used: with
+# the blocks of stage C, several blocks share a tone and the nearest one of that colour was not `time`.
 block_x() {
-    shot "$MON" "$OUT/bar.ppm"
-    python3 -I "$SHOTPY" runs "$OUT/bar.ppm" "$(python3 -I -c "print(int(10*$SC))")" "$2" 3 | python3 -I -c "
-import json, sys
-runs = [r for r in json.load(sys.stdin) if r[1] - r[0] >= 30]
-centre = $MW * $SC / 2
-print('runs of $1 ($2), screenshot px:', runs, file=sys.stderr)
-if not runs: sys.exit(1)
-r = min(runs, key=lambda r: abs((r[0] + r[1]) / 2 - centre))
-print(round($MX + (r[0] + r[1]) / 2 / $SC))" 2>>"$TRACE"
+    ipc shell status | jq -r --arg m "$MON" --arg id "$1" --argjson mx "$MX" '.bars[] | select(.screen == $m) | .blocks[] | select(.id == $id) | ($mx + .x + .width / 2 | round)'
 }
-TX=$(block_x time 1C2D3E) || { echo "could not find the time block on $MON (is the bar visible?)"; exit 1; }
-DX=$(block_x date 122131) || { echo "could not find the date block on $MON"; exit 1; }
-trace "time block centre x=$TX, date block centre x=$DX"
+trace "shell status blocks of $MON: $(ipc shell status | jq -c --arg m "$MON" '.bars[] | select(.screen == $m) | [.blocks[] | [.id, (.x | round), (.width | round)]]')"
+TX=$(block_x time); DX=$(block_x date)
+[ -n "$TX" ] && [ -n "$DX" ] || { echo "the shell reports no time or date block on $MON (is the bar visible?): see $TRACE"; exit 1; }
+trace "time block centre x=$TX, date block centre x=$DX (global logical; monitor offset $MX,$MY)"
+shot "$MON" "$OUT/bar.ppm"
 SHOT_W=$(python3 -I -c "
 d = open('$OUT/bar.ppm', 'rb').read(); print(d.split(None, 4)[1].decode())")
 # Region (screenshot pixels) under the bar over the time block, where the tooltip appears.
-RX0=$(python3 -I -c "print(max(0, round(($TX - $MX - 120) * $SC)))")
+RX0=$(python3 -I -c "print(round(($TX - $MX - 120) * $SC))")
 RX1=$(python3 -I -c "print(round(($TX - $MX + 120) * $SC))")
 RY0=$(python3 -I -c "print(round(46 * $SC))")
 RY1=$(python3 -I -c "print(round(100 * $SC))")
-[ "$RX1" -lt "$SHOT_W" ] && [ "$TX" -gt $((MX + MW / 4)) ] && [ "$TX" -lt $((MX + 3 * MW / 4)) ] || { echo "the time block (x=$TX) is not in the middle half of $MON (${SHOT_W} px wide): see $TRACE"; exit 1; }
+[ "$RX0" -ge 0 ] && [ "$RX1" -lt "$SHOT_W" ] || { echo "the region under the time block (x=$TX) is not inside $MON (${SHOT_W} px wide): see $TRACE"; exit 1; }
 
 # Moves the cursor and checks where it ended up (hyprctl cursorpos), tracing both.
 hover() { # x y label

@@ -363,6 +363,17 @@ else bad "it hid with the pointer resting on the bar" "x = ${LOST[*]}"; fi
 DATE=$(ipc harness layout "" | jq -r '.blocks[] | select(.id == "date") | (.x + .width / 2 | floor) + 4')
 move "$DATE" 20
 check "and the block under it still gets its hover" '.highlighted' "$(ipc harness block date "")"
+# The boxes of shell status are where the blocks are (the scripts find them there, not by colour).
+BOXES=$(status | jq -c '.bars[0].blocks')
+LAY=$(ipc harness layout "")
+check "shell status: a box per shown block, inside the harness's block (which includes the dividers; screen x = bar x + side margin)" \
+    ". as \$b | ($LAY) as \$lay | (\$lay.blocks | map(.id)) == (\$b | map(.id)) and ([range(0; (\$b | length)) as \$i | (\$b[\$i].x - 4 >= \$lay.blocks[\$i].x - 0.5) and (\$b[\$i].x - 4 + \$b[\$i].width <= \$lay.blocks[\$i].x + \$lay.blocks[\$i].width + 0.5)] | all)" "$BOXES"
+TIME_X=$(jq -r '.[] | select(.id == "time") | (.x + .width / 2) | round' <<<"$BOXES")
+TIME_Y=$(jq -r '.[] | select(.id == "time") | (.y + .height / 2) | round' <<<"$BOXES")
+move 960 0
+sleep 0.4
+move "$TIME_X" "$TIME_Y"
+poll 4 bash -c "sed 's/\x1b\[[0-9;]*m//g' '$LOG' | grep -q '\[tooltip\] shown'" && ok "the pointer at the centre of the reported time box gets its tooltip" || bad "no tooltip with the pointer at the time box ($TIME_X,$TIME_Y)"
 move 960 400
 sleep 0.8
 check "away from the bar: hidden again" '.shown == false' "$(seen)"
