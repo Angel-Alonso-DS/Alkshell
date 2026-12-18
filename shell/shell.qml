@@ -20,6 +20,7 @@ ShellRoot {
     Ipc {
         popout: PopoutController.status
     }
+    DebugIpc {}
     PowerIpc {}
     PopoutIpc {}
     BarIpc {}

@@ -143,6 +143,7 @@ check "warns about the version" '.errors | length == 1 and .[0].code == "version
 stop
 
 echo "FR-SEC-07: the IPC exposes only named, read-only actions"
+EXTRA_ENV=(ALKSHELL_DEBUG=0)
 start sec config-valid.json - || exit 1
 SHOW=$(XDG_RUNTIME_DIR=$RUNTIME "$QUICKSHELL" ipc --pid "$PID" show)
 expect "ipc show lists only the named catalogue: targets bar, bluetooth, menu, network, notifications, popout, power, profile and shell" \
@@ -152,6 +153,16 @@ expect "an argument is data: extra argument rejected, nothing executed" test ! -
 out=$(ipc shell exec "touch $W/pwned2" 2>&1)
 expect "an unknown function is refused (no exec endpoint) and nothing runs" bash -c 'test ! -e "$0/pwned2" && ! jq -e .ok <<<"$1"' "$W" "$out"
 alive && ok "shell still alive" || bad "process died"
+stop
+EXTRA_ENV=()
+
+echo "ALKSHELL_DEBUG=1 adds only the target debug (garbage collection, no argument)"
+start dbg config-valid.json - || exit 1
+SHOW=$(XDG_RUNTIME_DIR=$RUNTIME "$QUICKSHELL" ipc --pid "$PID" show)
+expect "ipc show has the target debug with collect() and no other function in it" \
+    bash -c 'grep -qx "target debug" <<<"$0" && sed -n "/^target debug/,/^target /p" <<<"$0" | grep -c function | grep -qx 1 && grep -qx "  function collect(): string" <<<"$0"' "$SHOW"
+check "collect() runs the collector and answers ok" '.ok == true' "$(ipc debug collect)"
+alive && ok "shell still alive after collect" || bad "process died"
 stop
 
 # ------------------------------------------------------- state.json (harness)
