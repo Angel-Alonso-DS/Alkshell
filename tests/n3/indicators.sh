@@ -99,6 +99,18 @@ shows "one notch down: 5%-" backlight '.text | endswith(" 50%")'
 expect "the commands are those of the reference" test "$(cat "$WORK/brightnessctl.log")" = "$(printf -- '-e4 -n2 set 5%%+\n-e4 -n2 set 5%%-')"
 expect "FR-MENU-10: and the shell logs program and arguments of both" bash -c 'grep -qF "run [\"brightnessctl\",\"-e4\",\"-n2\",\"set\",\"5%+\"]" "$0" && grep -qF "run [\"brightnessctl\",\"-e4\",\"-n2\",\"set\",\"5%-\"]" "$0"' "$LOG"
 
+# Small deltas (a touchpad): the angle is accumulated, a step per 120 in the direction of the sum.
+: >"$WORK/brightnessctl.log"
+for _ in $(seq 1 7); do ipc harness wheel backlight 15 "" >/dev/null; done
+sleep 0.3
+expect "7 events of 15 up: no command yet" test ! -s "$WORK/brightnessctl.log"
+ipc harness wheel backlight 15 "" >/dev/null
+sleep 0.3
+expect "the 8th completes 120: exactly one 5%+" test "$(cat "$WORK/brightnessctl.log")" = "-e4 -n2 set 5%+"
+for _ in $(seq 1 8); do ipc harness wheel backlight -15 "" >/dev/null; done
+sleep 0.3
+expect "8 events of 15 down: exactly one 5%- more" test "$(cat "$WORK/brightnessctl.log")" = "$(printf -- '-e4 -n2 set 5%%+\n-e4 -n2 set 5%%-')"
+
 echo "FR-BAR-04: a write by another program is picked up (file watch)"
 t0=$(nowms)
 echo 180 >"$F/sys/class/backlight/acme_bl/brightness"

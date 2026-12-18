@@ -413,24 +413,50 @@ move 960 0
 sleep 0.4
 move "$TIME_X" "$TIME_Y"
 poll 4 bash -c "sed 's/\x1b\[[0-9;]*m//g' '$LOG' | grep -q '\[tooltip\] shown'" && ok "the pointer at the centre of the reported time box gets its tooltip" || bad "no tooltip with the pointer at the time box ($TIME_X,$TIME_Y)"
-# The wheel as the compositor delivers it (the harness's `wheel` skips that path): up to the cap, then down twice.
+# The wheel as the compositor delivers it (the harness's `wheel` skips that path). A wheel notch is an
+# angle of 120; Qt turns 1 px of a finger scroll into 12, so `scroll 1.25` is an event of delta 15.
 AUDIO_X=$(jq -r '.[] | select(.id == "audio") | (.x + .width / 2) | round' <<<"$BOXES")
 AUDIO_Y=$(jq -r '.[] | select(.id == "audio") | (.y + .height / 2) | round' <<<"$BOXES")
 wpctl set-volume @DEFAULT_AUDIO_SINK@ 80%
 sleep 0.5
 move "$AUDIO_X" "$AUDIO_Y"
-wheel() { move_raw "wheel $1"; }
 move_raw() {
     echo "$1" >&7
     moves=$((moves + 1))
     for _ in $(seq 1 100); do [ "$(grep -c '^ok' "$M/ptr.log")" -ge "$moves" ] && break; sleep 0.02; done
-    sleep 0.25
+    sleep 0.05
 }
-for _ in 1 2 3 4 5 6; do wheel -1; done
-expect "the wheel up (real axis events) reaches the cap and stops there" bash -c "wpctl get-volume @DEFAULT_AUDIO_SINK@ | grep -qx 'Volume: 1.00'"
+# `wheel n`: notches (n > 0 down); `fine n sign`: n events of delta 15 (sign < 0 up, > 0 down).
+wheel() { move_raw "wheel $1"; sleep 0.25; }
+fine() { local _; for _ in $(seq 1 "$1"); do move_raw "scroll $(python3 -I -c "print(1.25 * $2)")"; done; sleep 0.3; }
+runs() { sed 's/\x1b\[[0-9;]*m//g' "$LOG" | grep -cE "run .*wpctl.*set-volume.*5%$1"; }
+vol() { wpctl get-volume @DEFAULT_AUDIO_SINK@ | awk '{ print $2 }'; }
+U0=$(runs '\+')
+wheel -1
+expect "one event of 120 up: one step (+5 %)" test "$(vol)" = 0.85 -a "$(($(runs '\+') - U0))" -eq 1
+U0=$(runs '\+')
+fine 7 -1
+expect "7 events of 15 up: no step yet" test "$(vol)" = 0.85 -a "$(($(runs '\+') - U0))" -eq 0
+fine 1 -1
+expect "the 8th completes 120: exactly one step" test "$(vol)" = 0.90 -a "$(($(runs '\+') - U0))" -eq 1
+fine 40 -1
+expect "up with small deltas reaches the cap and stops there" test "$(vol)" = 1.00
+D0=$(runs '-')
+fine 16 1
+expect "and 16 events of 15 down (two steps) leave 0.90" test "$(vol)" = 0.90 -a "$(($(runs '-') - D0))" -eq 2
+# The direction is that of the sum, with the rest kept: +150 -60 = 90 is one step up (when 120 was reached).
+U0=$(runs '\+'); D0=$(runs '-')
+wpctl set-volume @DEFAULT_AUDIO_SINK@ 50%
+sleep 0.4
+fine 10 -1
+fine 4 1
+expect "10 events up and 4 down: one step up and none down (the rest, 90, stays)" test "$(vol)" = 0.55 -a "$(($(runs '\+') - U0))" -eq 1 -a "$(($(runs '-') - D0))" -eq 0
+fine 2 -1
+fine 8 1
+expect "then +30 +... -120: the sum crosses -120 once: one step down" test "$(vol)" = 0.50 -a "$(($(runs '-') - D0))" -eq 1
 wheel 1
 wheel 1
-expect "and two notches down leave 0.90" bash -c "wpctl get-volume @DEFAULT_AUDIO_SINK@ | grep -qx 'Volume: 0.90'"
+expect "two notches down (real wheel) leave 0.40" test "$(vol)" = 0.40
 expect "the shell logs the deltas it received: up positive, down negative" bash -c "sed 's/\\x1b\\[[0-9;]*m//g' '$LOG' | grep -q '\\[wheel\\] delta 120' && sed 's/\\x1b\\[[0-9;]*m//g' '$LOG' | grep -q '\\[wheel\\] delta -120'"
 move 960 400
 sleep 0.8

@@ -4,6 +4,7 @@ goes away with each call). Speaks the Wayland wire protocol with the standard li
 pointer.py <wayland socket> <width> <height>
 Reads lines from stdin, prints "ok" after each:
   "x y"       moves there (layout coordinates)
+  "scroll v"  one continuous event of v pixels (a touchpad's finger scroll: no notch); v > 0 down
   "wheel n"   n notches of the wheel at the pointer: n > 0 down, n < 0 up (as a mouse reports it)
 """
 
@@ -76,7 +77,10 @@ def main(path, width, height):
     for line in sys.stdin:
         words = line.split()
         now = int(time.monotonic() * 1000) & 0xFFFFFFFF
-        if words[0] == "wheel":
+        if words[0] == "scroll":
+            wl.send(pointer, 5, struct.pack("=I", 1))  # axis_source: finger
+            wl.send(pointer, 3, struct.pack("=IIi", now, 0, int(float(words[1]) * 256)))  # axis, vertical
+        elif words[0] == "wheel":
             notches = int(words[1])
             value = notches * 15 * 256  # wl_fixed: 15 px per notch
             wl.send(pointer, 5, struct.pack("=I", 0))  # axis_source: wheel
