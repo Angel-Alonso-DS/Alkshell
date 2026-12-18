@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import "../core"
 import "../theme"
+import "Place.js" as Place
 
 // Bar tooltip (FR-BAR-11): one instance per bar, reused for every block. A popup with no focus
 // grab and an empty input region, so it takes neither keyboard focus nor pointer events (and a
@@ -22,9 +23,7 @@ PopupWindow {
     function request(item: Item, text: string): void {
         root.target = item;
         root.text = text;
-        if (root.visible)
-            root.place();
-        else
+        if (!root.visible)
             timer.restart();
     }
 
@@ -46,14 +45,11 @@ PopupWindow {
         }
     }
 
-    // Anchors the popup centred under the target, in the bar window's coordinates. The rect is the
-    // bar's last row: the popup hangs from the rect's bottom edge, which is the bar's bottom edge.
-    function place(): void {
-        const p = root.target.mapToItem(null, 0, 0);
-        root.anchor.rect = Qt.rect(p.x, root.bar.height - 1, root.target.width, 1);
-    }
-
     anchor.window: root.bar
+    // Centred under the target, in the bar window's coordinates, and following it when it moves
+    // (the zone changes width). The rect is the bar's last row: the popup hangs from the rect's
+    // bottom edge, which is the bar's bottom edge.
+    anchor.rect: root.target ? Qt.rect(Place.left(root.target), root.bar.height - 1, root.target.width, 1) : Qt.rect(0, 0, 1, 1)
     anchor.edges: Edges.Bottom
     anchor.gravity: Edges.Bottom
     anchor.adjustment: PopupAdjustment.SlideX
@@ -71,7 +67,6 @@ PopupWindow {
         onTriggered: {
             if (!root.target)
                 return;
-            root.place();
             root.visible = true;
             Log.info("tooltip", "shown");
         }

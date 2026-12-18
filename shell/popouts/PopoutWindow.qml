@@ -3,6 +3,7 @@ import Quickshell
 import "../core"
 import "../services"
 import "../theme"
+import "../bar/Place.js" as Place
 import "registry.js" as Registry
 
 // The popout window (FR-MENU-02): a popup anchored to the bar, with a focus grab whose window
@@ -52,8 +53,20 @@ PopupWindow {
         return "";
     }
 
+    // Left edge in the bar window's coordinates: centred under the button, moved in from the bar's
+    // edges, and following the button when its zone changes width. A button that is gone leaves it
+    // where it was (`request.left`).
+    readonly property real left: {
+        const r = root.request;
+        if (!r)
+            return 0;
+        if (!r.item)
+            return r.left;
+        return Math.max(0, Math.min(Place.centre(r.item) - r.width / 2, r.window.width - r.width));
+    }
+
     anchor.window: root.request ? root.request.window : null
-    anchor.rect: root.request ? Qt.rect(root.request.left, root.request.window.height, 1, 1) : Qt.rect(0, 0, 1, 1)
+    anchor.rect: root.request ? Qt.rect(root.left, root.request.window.height, 1, 1) : Qt.rect(0, 0, 1, 1)
     anchor.edges: Edges.Top | Edges.Left
     anchor.gravity: Edges.Bottom | Edges.Right
     anchor.adjustment: PopupAdjustment.None
@@ -87,7 +100,7 @@ PopupWindow {
             if (root.request) {
                 const r = root.request;
                 const m = r.module ? r.module.join(",") : "none";
-                Log.info("popout", "geometry id=" + r.id + " monitor=" + r.monitor + " module=" + m + " popout=" + [r.originX + r.left, r.originY + r.window.height, root.width, root.height].join(","));
+                Log.info("popout", "geometry id=" + r.id + " monitor=" + r.monitor + " module=" + m + " popout=" + [r.originX + root.left, r.originY + r.window.height, root.width, root.height].join(","));
             }
         }
     }

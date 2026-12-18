@@ -15,7 +15,8 @@ Singleton {
     // Distance kept to the screen edges when a popout is near one (FR-MENU-08).
     readonly property int edgeMargin: 4
 
-    // The open popout, or null: { id, monitor, window (the bar), left (px, in window coordinates),
+    // The open popout, or null: { id, monitor, window (the bar), item (the button, or null), left (px, in window
+    // coordinates, when it opened; the window follows the button after that),
     // width, originX/originY (the bar window's origin, global), module ([x, y, w, h] global, or null) }.
     // Replaced as a whole, never edited.
     property var current: null
@@ -109,7 +110,7 @@ Singleton {
         if (!first)
             root._close("replaced");
         Focus.opened(first);
-        root.current = { id: id, monitor: chosen.monitor, window: bar, left: left, width: width, originX: originX, originY: originY, module: module };
+        root.current = { id: id, monitor: chosen.monitor, window: bar, item: item, left: left, width: width, originX: originX, originY: originY, module: module };
         Log.info("popout", "open id=" + id + " monitor=" + chosen.monitor);
         grabCheck.restart();
         return { ok: true, id: id, monitor: chosen.monitor };
