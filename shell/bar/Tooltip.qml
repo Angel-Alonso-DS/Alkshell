@@ -23,8 +23,10 @@ PopupWindow {
     function request(item: Item, text: string): void {
         root.target = item;
         root.text = text;
-        if (!root.visible)
+        if (!root.visible) {
             timer.restart();
+            Log.debug("tooltip", "request");
+        }
     }
 
     // The text of the hovered block changed.
@@ -37,6 +39,8 @@ PopupWindow {
     function release(item: Item): void {
         if (root.target !== item)
             return;
+        if (timer.running)
+            Log.debug("tooltip", "cancelled");
         timer.stop();
         root.target = null;
         if (root.visible) {

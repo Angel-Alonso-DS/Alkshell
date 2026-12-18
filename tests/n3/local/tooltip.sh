@@ -206,6 +206,36 @@ for name, i in (("Pss", 1), ("RSS", 2)):
     sl = sum((r[0] - mx) * (r[i] - my) for r in h) / sum((r[0] - mx) ** 2 for r in h)
     print(f"  INFO {name}: slope over cycles {n // 2 + 1}-{n}: {sl:.2f} kB/cycle")
 PY
+# A cycle with no tooltip: was there a request (the pointer entered) and was it cancelled before the delay (the
+# pointer left too early: the script's timing), or no request at all (the component or the compositor)?
+journalctl --user -u alkshell --after-cursor "$CURSOR" -o short-unix --no-pager 2>/dev/null | sed 's/\x1b\[[0-9;]*m//g' |
+    python3 -I -c '
+import sys, re
+ev = [(float(m.group(1)), m.group(2)) for m in (re.match(r"(\d+\.\d+) .*\[tooltip\] (request|cancelled|shown|hidden)", l) for l in sys.stdin) if m]
+if not any(k == "request" for _, k in ev):
+    print("  INFO no [tooltip] request lines: the unit has no ALKSHELL_DEBUG=1, so misses cannot be classified"); sys.exit()
+cyc, cur = [], None
+for t, k in ev:
+    if k == "request": cur = {"req": t, "end": None, "shown": False}; cyc.append(cur)
+    elif cur and k == "shown": cur["shown"] = True
+    elif cur and k == "cancelled": cur["end"] = t
+miss = [c for c in cyc if not c["shown"]]
+print(f"  INFO {len(cyc)} requests, {len(miss)} without shown")
+for c in miss[:10]:
+    print("  INFO miss: request at %.3f, cancelled %s" % (c["req"], "after %d ms" % round((c["end"] - c["req"]) * 1000) if c["end"] else "never"))
+'
+# Garbage not yet collected or a leak: force the JavaScript collector (target `debug`, only with ALKSHELL_DEBUG=1
+# in the unit) and read the Pss again. Back near the idle level: garbage. Still up: retained by something.
+sleepms 1000
+P0=$(pss); R0=$(rss)
+if ipc debug collect 2>/dev/null | jq -e '.ok == true' >/dev/null 2>&1; then
+    ipc debug collect >/dev/null 2>&1; sleepms 1500
+    IDLE_P=$(awk '$1 == "idle" { print $3 }' "$OUT/mem-summary.txt")
+    info "after the series: Pss $P0 kB, RSS $R0 kB; after two collections: Pss $(pss) kB, RSS $(rss) kB (idle was Pss $IDLE_P kB)"
+    echo "afterseries $R0 $P0" >>"$OUT/mem-summary.txt"; echo "aftergc $(rss) $(pss)" >>"$OUT/mem-summary.txt"
+else
+    info "no gc: the target debug does not answer (the unit needs ALKSHELL_DEBUG=1)"
+fi
 echo "idle/after1 in $OUT/mem-summary.txt; series in $F"
 probs=$(log_problems); [ -z "$probs" ] && ok "no warnings or errors in the log since the last mark" || bad "log has problems" "$(echo "$probs" | head -5)"
 kill_sentinels
