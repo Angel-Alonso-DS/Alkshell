@@ -185,6 +185,44 @@ echo "FR-BAR-04 / FR-MENU-11: bluetooth"
 check "without an adapter: hidden" '.shown == false' "$(module bluetooth)"
 check "and not a problem" '[.errors[] | select(.module == "bluetooth")] == []' "$(errors_raw)"
 expect "one info line" grep -q 'INFO.*\[module:bluetooth\] not loaded: this machine has no bluetooth' <(clean)
+echo "FR-BAR-11 / FR-MENU-08: the tooltip and the popout follow their block when the centre zone changes width (+-1.5 px)"
+tip_error() { # centre of the tooltip box against the centre of the button of block $1 -> JSON
+    local st; st=$(ipc harness state "$1" "")
+    grab "$M/tip.ppm"
+    python3 -I "$HERE/tooltip_shot.py" "$M/tip.ppm" "$(jq -r .barHeight <<<"$st")" "$(jq -r '.barX + .button.x + .button.width / 2' <<<"$st")" "$(jq -r .width <<<"$st")" "$(jq -r .height <<<"$st")" 6E8A86 0A131D
+}
+pop_error() { # centre of the popout box against the centre of the button of block $1 -> number of px
+    local st; st=$(ipc harness state "$1" "")
+    grab "$M/pop.ppm"
+    python3 -I "$HERE/../m0/shot.py" bbox "$M/pop.ppm" 42 | jq -r --argjson c "$(jq '.barX + .button.x + .button.width / 2' <<<"$st")" '((.x0 + .x1) / 2 - $c) | fabs'
+}
+X0=$(ipc harness state time "" | jq -r '.button.x')
+ipc harness hover time "" >/dev/null
+poll 5 bash -c "XDG_RUNTIME_DIR=$RUNTIME $QUICKSHELL ipc --pid $PID call harness state time '' | jq -e .shown >/dev/null"
+sleep 0.3
+check "tooltip: centred under the time block" '.centre_error <= 1.5' "$(tip_error time)"
+HID=$(log_count '[tooltip] hidden')
+mock bt add
+wait_module bluetooth '.shown' || bad "bluetooth did not show"
+sleep 0.5
+check "the centre zone grew: the time block moved" ".button.x < $X0 - 5" "$(ipc harness state time "")"
+check "tooltip: still shown, and centred under the block where it is now" '.centre_error <= 1.5' "$(tip_error time)"
+expect "tooltip: it was not hidden and shown again" test "$(log_count '[tooltip] hidden')" -eq "$HID"
+ipc harness leave time "" >/dev/null
+sleep 0.3
+ipc harness tap date "" >/dev/null
+poll 5 bash -c "XDG_RUNTIME_DIR=$RUNTIME $QUICKSHELL ipc --pid $PID call popout status 2>/dev/null | head -c1 >/dev/null; [ \$(grep -c 'open id=date' <(sed 's/\x1b\[[0-9;]*m//g' '$LOG')) -ge 1 ]"
+sleep 0.5
+check "popout: centred under the date block" '. <= 1.5' "$(pop_error date)"
+OPENS=$(log_count '[popout] open id=date')
+X1=$(ipc harness state date "" | jq -r '.button.x')
+mock bt remove
+wait_module bluetooth '.shown == false' || bad "bluetooth did not hide"
+sleep 0.5
+check "the centre zone shrank: the date block moved" ".button.x > $X1 + 5" "$(ipc harness state date "")"
+check "popout: centred under the block where it is now" '. <= 1.5' "$(pop_error date)"
+expect "popout: still the same one (not closed, not opened again)" bash -c "[ $OPENS -eq 1 ] && ! grep -q 'close id=date' <(sed 's/\x1b\[[0-9;]*m//g' '$LOG')"
+ipc popout close >/dev/null
 mock bt add
 mock bt power false
 shows "adapter off" bluetooth ".shown and .text == \"$(glyph F00B2)\""

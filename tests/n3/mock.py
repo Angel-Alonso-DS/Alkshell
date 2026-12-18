@@ -2,7 +2,7 @@
 
 mock.py player add|set <title> <artist> <Playing|Paused|Stopped>
 mock.py nm ethernet|wifi <strength>|wifi-off|none
-mock.py bt add|power <true|false>|connect
+mock.py bt add|remove|power <true|false>|connect
 """
 
 import sys
@@ -49,6 +49,8 @@ def bt(args):
     root = dbus.Interface(bus.get_object("org.bluez", "/"), "org.bluez.Mock")
     if args[0] == "add":
         root.AddAdapter("hci0", "test")
+    elif args[0] == "remove":
+        root.RemoveAdapter("hci0")
     elif args[0] == "power":
         adapter = dbus.Interface(bus.get_object("org.bluez", "/org/bluez/hci0"), MOCK)
         adapter.UpdateProperties("org.bluez.Adapter1", {"Powered": args[1] == "true"})
