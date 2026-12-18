@@ -106,7 +106,7 @@ shell.status/errors/capabilities/config · menu/network/bluetooth.activate · no
 
 Patrón de IPC: el target vive en la capa que posee lo que maneja (`PowerIpc` en `services/`, `PopoutIpc` en `popouts/`) y lo instancia `shell.qml`. Solo los servicios registran capacidades en `core/Capabilities.qml`.
 
-`shell.status` devuelve `ok`, `modules` (ids cargados), `failedModules`, `profile`, `config`, `monitors` (asignación por conector) y `bars`: una entrada `{screen, width, height}` por barra existente, con el tamaño en píxeles que dio el compositor (lista vacía si no se pudo crear ninguna) y `zones` {left, center, right}: `{x, width, cut, hidden}` (coordenadas de la barra; `hidden`: ids ocultos por falta de sitio). Las pruebas la sondean para saber que la barra existe.
+`shell.status` devuelve `ok`, `modules` (ids cargados), `failedModules`, `profile`, `config`, `monitors` (asignación por conector) y `bars`: una entrada `{screen, width, height}` por barra existente, con el tamaño en píxeles que dio el compositor (lista vacía si no se pudo crear ninguna) y `zones` {left, center, right}: `{x, width, cut, hidden}` (coordenadas de la barra; `hidden`: ids ocultos por falta de sitio). Cada barra lleva además `blocks`: `{id, x, y, width, height}` del cuerpo de cada bloque mostrado, en coordenadas de la pantalla en que está la barra (sin el desplazamiento del monitor en el layout); los scripts P buscan los bloques ahí, no por color. Las pruebas la sondean para saber que la barra existe.
 
 ## Esquemas v1 (etapa 4, aprobada)
 
