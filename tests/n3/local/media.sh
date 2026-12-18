@@ -51,7 +51,8 @@ mark
 pause "Scroll UP over the volume several times past 100 %, then DOWN twice"
 v=$(wpctl get-volume @DEFAULT_AUDIO_SINK@ | awk '{ print $2 }')
 python3 -I -c "import sys; sys.exit(float(sys.argv[1]) > 1.0)" "$v" && ok "volume $v: not above 100 %" || bad "volume $v is above 100 %"
-log_has 'wpctl.*5%\+' && log_has 'wpctl.*5%-' && ok "journal: wpctl ran in both directions" || bad "journal: wpctl did not run in both directions"
+if log_has 'wpctl.*5%\+' && log_has 'wpctl.*5%-'; then ok "journal: wpctl ran in both directions"
+else bad "journal: wpctl did not run in both directions" "wheel deltas the shell received: $(logs | grep -c '\[wheel\] delta') (positive up, negative down); first and last:" "$(logs | grep '\[wheel\] delta' | sed -n '1,4p;$p')" "wpctl runs: up $(logs | grep -c 'run .*wpctl.*5%+'), down $(logs | grep -c 'run .*wpctl.*5%-')"; fi
 pause "CLICK the volume once"
 wpctl get-volume @DEFAULT_AUDIO_SINK@ | grep -q MUTED && ok "the click muted" || bad "the click did not mute"
 ask "Muted icon shown, percentage kept?" "muted look"

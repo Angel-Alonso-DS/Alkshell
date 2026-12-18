@@ -374,6 +374,25 @@ move 960 0
 sleep 0.4
 move "$TIME_X" "$TIME_Y"
 poll 4 bash -c "sed 's/\x1b\[[0-9;]*m//g' '$LOG' | grep -q '\[tooltip\] shown'" && ok "the pointer at the centre of the reported time box gets its tooltip" || bad "no tooltip with the pointer at the time box ($TIME_X,$TIME_Y)"
+# The wheel as the compositor delivers it (the harness's `wheel` skips that path): up to the cap, then down twice.
+AUDIO_X=$(jq -r '.[] | select(.id == "audio") | (.x + .width / 2) | round' <<<"$BOXES")
+AUDIO_Y=$(jq -r '.[] | select(.id == "audio") | (.y + .height / 2) | round' <<<"$BOXES")
+wpctl set-volume @DEFAULT_AUDIO_SINK@ 80%
+sleep 0.5
+move "$AUDIO_X" "$AUDIO_Y"
+wheel() { move_raw "wheel $1"; }
+move_raw() {
+    echo "$1" >&7
+    moves=$((moves + 1))
+    for _ in $(seq 1 100); do [ "$(grep -c '^ok' "$M/ptr.log")" -ge "$moves" ] && break; sleep 0.02; done
+    sleep 0.25
+}
+for _ in 1 2 3 4 5 6; do wheel -1; done
+expect "the wheel up (real axis events) reaches the cap and stops there" bash -c "wpctl get-volume @DEFAULT_AUDIO_SINK@ | grep -qx 'Volume: 1.00'"
+wheel 1
+wheel 1
+expect "and two notches down leave 0.90" bash -c "wpctl get-volume @DEFAULT_AUDIO_SINK@ | grep -qx 'Volume: 0.90'"
+expect "the shell logs the deltas it received: up positive, down negative" bash -c "sed 's/\\x1b\\[[0-9;]*m//g' '$LOG' | grep -q '\\[wheel\\] delta 120' && sed 's/\\x1b\\[[0-9;]*m//g' '$LOG' | grep -q '\\[wheel\\] delta -120'"
 move 960 400
 sleep 0.8
 check "away from the bar: hidden again" '.shown == false' "$(seen)"

@@ -1,4 +1,5 @@
 import QtQuick
+import "../core"
 
 // Turns wheel angle into whole notches (120 each).
 QtObject {
@@ -11,6 +12,7 @@ QtObject {
 
     function turn(delta: real): void {
         root.angle += delta;
+        Log.debug("wheel", "delta " + delta + ", angle " + root.angle);
         while (root.angle >= 120) {
             root.angle -= 120;
             root.step(1);

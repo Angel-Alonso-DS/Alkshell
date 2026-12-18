@@ -2,7 +2,9 @@
 goes away with each call). Speaks the Wayland wire protocol with the standard library alone.
 
 pointer.py <wayland socket> <width> <height>
-Reads "x y" lines (layout coordinates) from stdin and moves there; prints "ok" after each.
+Reads lines from stdin, prints "ok" after each:
+  "x y"       moves there (layout coordinates)
+  "wheel n"   n notches of the wheel at the pointer: n > 0 down, n < 0 up (as a mouse reports it)
 """
 
 import socket
@@ -72,9 +74,17 @@ def main(path, width, height):
     wl.events()
     print("ready", flush=True)
     for line in sys.stdin:
-        x, y = (int(v) for v in line.split())
+        words = line.split()
         now = int(time.monotonic() * 1000) & 0xFFFFFFFF
-        wl.send(pointer, 1, struct.pack("=IIIII", now, x, y, width, height))  # motion_absolute
+        if words[0] == "wheel":
+            notches = int(words[1])
+            value = notches * 15 * 256  # wl_fixed: 15 px per notch
+            wl.send(pointer, 5, struct.pack("=I", 0))  # axis_source: wheel
+            wl.send(pointer, 3, struct.pack("=IIi", now, 0, value))  # axis, vertical
+            wl.send(pointer, 7, struct.pack("=IIii", now, 0, value, notches))  # axis_discrete
+        else:
+            x, y = (int(v) for v in words)
+            wl.send(pointer, 1, struct.pack("=IIIII", now, x, y, width, height))  # motion_absolute
         wl.send(pointer, 4)  # frame
         wl.events()
         print("ok", flush=True)
