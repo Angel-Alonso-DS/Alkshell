@@ -21,6 +21,21 @@ PanelWindow {
         return { left: box(zoneLeft), center: box(zoneCenter), right: box(zoneRight) };
     }
 
+    // Where each shown block's body is, in the coordinates of the screen the bar is on (for shell
+    // status: the tests and the scripts find a block by its id, not by its colour).
+    function boxes(): var {
+        const out = [];
+        for (const zone of [zoneLeft, zoneCenter, zoneRight]) {
+            for (const b of zone.blocks()) {
+                if (!b || !b.shown)
+                    continue;
+                const p = b.button.mapToItem(null, 0, 0);
+                out.push({ id: b.moduleId, x: p.x + Theme.sideMargin, y: p.y, width: b.button.width, height: b.button.height });
+            }
+        }
+        return out;
+    }
+
     // The block of module `id`, or null; for the tests.
     function block(id: string): var {
         for (const zone of [zoneLeft, zoneCenter, zoneRight]) {
