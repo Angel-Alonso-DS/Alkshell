@@ -50,8 +50,13 @@ AWAY_Y=$((MY + 420))   # well below the bar
 block_x() {
     ipc shell status | jq -r --arg m "$MON" --arg id "$1" --argjson mx "$MX" '.bars[] | select(.screen == $m) | .blocks[] | select(.id == $id) | ($mx + .x + .width / 2 | round)'
 }
+# A second x inside the same block, a quarter of its width to the right of the centre: the memory cycles
+# alternate the two (in sway, entering again at exactly the same point did not show the tooltip).
+block_x2() {
+    ipc shell status | jq -r --arg m "$MON" --arg id "$1" --argjson mx "$MX" '.bars[] | select(.screen == $m) | .blocks[] | select(.id == $id) | ($mx + .x + .width * 0.75 | round)'
+}
 trace "shell status blocks of $MON: $(ipc shell status | jq -c --arg m "$MON" '.bars[] | select(.screen == $m) | [.blocks[] | [.id, (.x | round), (.width | round)]]')"
-TX=$(block_x time); DX=$(block_x date)
+TX=$(block_x time); DX=$(block_x date); TX2=$(block_x2 time); DX2=$(block_x2 date)
 [ -n "$TX" ] && [ -n "$DX" ] || { echo "the shell reports no time or date block on $MON (is the bar visible?): see $TRACE"; exit 1; }
 trace "time block centre x=$TX, date block centre x=$DX (global logical; monitor offset $MX,$MY)"
 shot "$MON" "$OUT/bar.ppm"
@@ -176,10 +181,12 @@ echo "d) memory"
 away; sleepms 1500; mark
 echo "idle $(rss) $(pss)" >"$OUT/mem-summary.txt"
 info "idle: RSS $(rss) kB, Pss $(pss) kB"
-MEMX=$TX; [ "${MEM_BLOCK:-time}" = date ] && MEMX=$DX   # control: the same movement where there is no tooltip
+MEMX=$TX; MEMX2=$TX2
+[ "${MEM_BLOCK:-time}" = date ] && { MEMX=$DX; MEMX2=$DX2; }   # control: the same movement where there is no tooltip
 F=$OUT/tooltip-series${MEM_BLOCK:+-$MEM_BLOCK}.txt; : >"$F"
 for n in $(seq 1 "$CYCLES"); do
-    hover_fast "$MEMX" "$HY"; sleepms 560; hover_fast "$MEMX" "$AWAY_Y"; sleepms 200
+    X=$MEMX; [ $((n % 2)) -eq 0 ] && X=$MEMX2   # two x inside the block, alternating
+    hover_fast "$X" "$HY"; sleepms 560; hover_fast "$X" "$AWAY_Y"; sleepms 200
     echo "$n $(pss) $(rss)" >>"$F"
     [ "$n" -eq 1 ] && { info "after 1 appearance: RSS $(rss) kB, Pss $(pss) kB"; echo "after1 $(rss) $(pss)" >>"$OUT/mem-summary.txt"; }
 done

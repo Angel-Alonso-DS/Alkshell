@@ -7,6 +7,8 @@ import "Place.js" as Place
 // Bar tooltip (FR-BAR-11): one instance per bar, reused for every block. A popup with no focus
 // grab and an empty input region, so it takes neither keyboard focus nor pointer events (and a
 // popout's grab is not touched). It appears `delay` ms after `request` and goes away on `release`.
+// The popup is mapped once, with the bar, and stays mapped: hiding only stops drawing (transparent
+// window, nothing inside), so no surface is created and destroyed at each appearance.
 PopupWindow {
     id: root
 
@@ -16,14 +18,16 @@ PopupWindow {
     // The block body the tooltip belongs to, and its text; empty while nothing is requested.
     property Item target: null
     property string text: ""
-    // Whether the popup is mapped (read by the tests).
-    readonly property bool shown: root.visible
+    // Whether the tooltip is up (read by the tests). The popup itself stays mapped: only what it draws
+    // changes.
+    property bool open: false
+    readonly property bool shown: root.open
 
     // The pointer entered `item`: show `text` after the delay.
     function request(item: Item, text: string): void {
         root.target = item;
         root.text = text;
-        if (!root.visible) {
+        if (!root.open) {
             timer.restart();
             Log.debug("tooltip", "request");
         }
@@ -43,8 +47,8 @@ PopupWindow {
             Log.debug("tooltip", "cancelled");
         timer.stop();
         root.target = null;
-        if (root.visible) {
-            root.visible = false;
+        if (root.open) {
+            root.open = false;
             Log.info("tooltip", "hidden");
         }
     }
@@ -59,7 +63,9 @@ PopupWindow {
     anchor.adjustment: PopupAdjustment.SlideX
     implicitWidth: label.implicitWidth + 2 * (Theme.tooltipPaddingX + Theme.tooltipBorderWidth)
     implicitHeight: label.implicitHeight + 2 * Theme.tooltipBorderWidth
-    visible: false
+    // Mapped once with the bar and kept: no unmap and map at each appearance. Transparent, with an empty
+    // input region, so while hidden it neither covers nor receives anything.
+    visible: root.bar.visible
     color: "transparent"
     // Empty input region: the pointer goes through to whatever is below.
     mask: Region {}
@@ -71,13 +77,14 @@ PopupWindow {
         onTriggered: {
             if (!root.target)
                 return;
-            root.visible = true;
+            root.open = true;
             Log.info("tooltip", "shown");
         }
     }
 
     Rectangle {
         anchors.fill: parent
+        visible: root.open
         radius: Theme.tooltipRadius
         color: Theme.background
         border.width: Theme.tooltipBorderWidth
@@ -87,7 +94,10 @@ PopupWindow {
             id: label
 
             anchors.centerIn: parent
-            text: root.text
+            // Empty while hidden: the text and the size change when it appears, which is what makes the
+            // mapped popup draw again (hiding or showing the rectangle alone is not repainted: measured in
+            // sway).
+            text: root.open ? root.text : ""
             textFormat: Text.PlainText
             color: Theme.foreground
             font.family: Theme.fontFamily

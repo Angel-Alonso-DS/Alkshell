@@ -42,6 +42,7 @@
             return JSON.stringify({
                 ok: true,
                 shown: t.shown,
+                mapped: t.visible,
                 text: t.text,
                 tooltipText: block.tooltipText,
                 width: t.width,

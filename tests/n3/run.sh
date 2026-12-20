@@ -61,6 +61,7 @@ ready || bad "the bar did not come up"
 S=$(ipc harness state time "")
 check "the time block exposes a tooltip text" '.ok == true and (.tooltipText | test("^(0[1-9]|1[0-2]):[0-5][0-9] (AM|PM)$"))' "$S"
 check "the tooltip is not shown before any hover" '.shown == false' "$S"
+check "its popup is mapped from the start (transparent, nothing drawn)" '.mapped == true' "$S"
 # The 12 h text, as Waybar's {:%I:%M %p}: zero-padded hour, 12 for midnight and noon.
 check "19:55 -> 07:55 PM" '. == "07:55 PM"' "$(ipc harness format12 2026 12 11 19 55)"
 check "00:05 -> 12:05 AM" '. == "12:05 AM"' "$(ipc harness format12 2026 12 11 0 5)"
@@ -107,6 +108,7 @@ check "one '[tooltip] shown' line in the log" '. == 1' "$(log_count '[tooltip] s
 check "leave is accepted" '.ok == true' "$(ipc harness leave time "")"
 sleep 0.5
 check "the tooltip is hidden after the pointer leaves" '.shown == false' "$(ipc harness state time "")"
+check "and its popup stays mapped" '.mapped == true' "$(ipc harness state time "")"
 grab "$W/gone.ppm"
 check "nothing is drawn under the bar any more" '.empty == true' "$(python3 -I "$HERE/tooltip_shot.py" "$W/gone.ppm" "$BAR_H" "$CX" "$TW" "$TH" 6E8A86 0A131D)"
 check "the one tooltip is reused: a second hover shows it again" '.ok == true' "$(ipc harness hover time "")"
