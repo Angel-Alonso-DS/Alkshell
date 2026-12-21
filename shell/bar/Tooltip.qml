@@ -56,13 +56,16 @@ PopupWindow {
     anchor.window: root.bar
     // Centred under the target, in the bar window's coordinates, and following it when it moves
     // (the zone changes width). The rect is the bar's last row: the popup hangs from the rect's
-    // bottom edge, which is the bar's bottom edge.
-    anchor.rect: root.target ? Qt.rect(Place.left(root.target), root.bar.height - 1, root.target.width, 1) : Qt.rect(0, 0, 1, 1)
+    // bottom edge, which is the bar's bottom edge. Without a target it rests under the left end of the
+    // bar, never over a block.
+    anchor.rect: root.target ? Qt.rect(Place.left(root.target), root.bar.height - 1, root.target.width, 1) : Qt.rect(0, root.bar.height - 1, 1, 1)
     anchor.edges: Edges.Bottom
     anchor.gravity: Edges.Bottom
     anchor.adjustment: PopupAdjustment.SlideX
-    implicitWidth: label.implicitWidth + 2 * (Theme.tooltipPaddingX + Theme.tooltipBorderWidth)
-    implicitHeight: label.implicitHeight + 2 * Theme.tooltipBorderWidth
+    // 1 x 1 while hidden: the mapped popup is not repainted when its content goes away (it kept the last
+    // frame, cropped, in sway), so what is left of it must be a single transparent corner pixel.
+    implicitWidth: root.open ? label.implicitWidth + 2 * (Theme.tooltipPaddingX + Theme.tooltipBorderWidth) : 1
+    implicitHeight: root.open ? label.implicitHeight + 2 * Theme.tooltipBorderWidth : 1
     // Mapped once with the bar and kept: no unmap and map at each appearance. Transparent, with an empty
     // input region, so while hidden it neither covers nor receives anything.
     visible: root.bar.visible

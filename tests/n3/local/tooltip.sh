@@ -5,7 +5,7 @@
 #   MEM_ONLY=1 tooltip.sh 1000   only part d) (memory), e.g. to see whether the series levels off
 #   MEM_ONLY=1 MEM_BLOCK=date tooltip.sh 1000   the same cursor movement over `date` (no tooltip): the control
 #
-# DO NOT USE THE MACHINE while it runs (~6 min with 300 cycles): it moves the cursor and activates a
+# DO NOT USE THE MACHINE while it runs (~6 min with 300 cycles; ~45 min with 3000): it moves the cursor and activates a
 # popout. It restores the cursor, the workspace and the active window at the end. No sudo, no config change;
 # only sentinel windows (class alkshell-sentinel-*) are created, and only those are closed.
 #
@@ -18,7 +18,10 @@
 #   c) with the power popout open the grab holds while the pointer is over the bar: three cases (no hover,
 #      hover on `date` = no tooltip, hover on `time` = tooltip) read the shell's own grab status, the popout's
 #      pixels and the log; and what is active after the close is compared between them
-#   d) RSS and Pss of the shell: idle, after 1 appearance, after N; median of the last 10 vs cycles 141-150
+#   e) the tooltip's popup stays mapped while hidden: it covers nothing (a click under the bar reaches the window below,
+#      the zone is identical to the baseline) and every appearance draws the same box as the first
+#   d) RSS and Pss of the shell: idle, after 1 appearance, after N (3000 is accepted); median per block of 50 cycles,
+#      slope over the second half, and the last 10 vs cycles 141-150
 #      (the FR-MENU-09 method). No pass/fail on memory: the threshold is proposed from both machines' data.
 HERE_N3=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 OUT=${OUT:-/tmp/alkshell-n3-local-$(hostname)}
@@ -117,7 +120,7 @@ if [ -n "$WS" ]; then
     trace "a) [tooltip] shown in the journal $DL ms after the move"
     [ "$DL" -ge 380 ] && [ "$DL" -le 700 ] && ok "log: [tooltip] shown $DL ms after the cursor move (400 ms delay; 380-700 accepted)" || bad "log: [tooltip] shown $DL ms after the cursor move (expected 380-700)"
 else bad "no [tooltip] shown line with a timestamp in the journal"; fi
-cp "$OUT/now.ppm" "$OUT/tooltip-visible.ppm"
+cp "$OUT/now.ppm" "$OUT/tooltip-visible.ppm"; REF_MIN=$(date +%M)   # the first appearance: the reference box
 [ "$(shown_count)" -ge 1 ] && ok "log: [tooltip] shown" || bad "no [tooltip] shown line in the log"
 A1=$(active_addr)
 [ "$A1" = "$A0" ] && ok "b) active window unchanged while the tooltip is visible ($A0)" || bad "b) active window changed: $A0 -> $A1"
@@ -174,6 +177,54 @@ c_case hover-date "$DX"
 c_case hover-time "$TX"
 info "c) active window after each IPC close: ${C_ACTIVE[*]}"
 [ "$(printf '%s\n' "${C_ACTIVE[@]}" | grep -E '^(control|hover-date|hover-time):' | cut -d: -f2 | sort -u | wc -l)" -eq 1 ] && ok "c) the active window after the close is the same without hover, over date and over time" || bad "c) the active window after the close differs between the cases (${C_ACTIVE[*]})"
+
+echo "e) the hidden tooltip (its popup stays mapped): it covers nothing, receives nothing, leaves nothing"
+BARH=$(ipc shell status | jq -r --arg m "$MON" '.bars[] | select(.screen == $m) | .height | round')
+# The popup rests under the left end of the bar while nothing is requested (the zone LX0-LX1 x LY0-LY1), and
+# it appears under the block (the zone RX0-RX1 x RY0-RY1). Both are compared with the baseline: no blur, shadow
+# or leftover, so zero differing pixels.
+LX1=$(python3 -I -c "print(round(48 * $SC))"); LY0=$(python3 -I -c "print(round($BARH * $SC))"); LY1=$(python3 -I -c "print(round(($BARH + 40) * $SC))")
+focus_sentinel A; away; sleepms 1200
+shot "$MON" "$OUT/hidden.ppm"
+d=$(region_diff "$OUT/base.ppm" "$OUT/hidden.ppm" "$RX0" "$RX1" "$RY0" "$RY1")
+[ "$d" -eq 0 ] && ok "e) hidden: the zone under the time block is identical to the baseline" || bad "e) hidden: $d pixels differ from the baseline under the time block (blur, shadow or leftover?)"
+d=$(region_diff "$OUT/base.ppm" "$OUT/hidden.ppm" 0 "$LX1" "$LY0" "$LY1")
+[ "$d" -eq 0 ] && ok "e) hidden: the zone where the popup rests (left end, under the bar) is identical to the baseline" || bad "e) hidden: $d pixels differ from the baseline where the popup rests"
+# A window right under the bar that records the mouse (as session.sh): clicks in both zones must reach it.
+CLICKS=$OUT/clicks-tooltip; : >"$CLICKS"
+kill_sentinels; sleepms 500
+kitty --class alkshell-sentinel-click -o window_padding_width=0 -o cursor_blink_interval=0 -e sh -c 'stty raw -echo; printf "\033[?1000h\033[?1006h"; exec cat >"$1"' _ "$CLICKS" >/dev/null 2>&1 &
+SENTINELS+=("$!")
+sleepms 1500
+place click "$MX" $((MY + BARH)) $((TX - MX + 200)) 300
+click_at $((MX + 8)) $((MY + BARH + 6)); sleepms 300
+click_at "$TX" $((MY + BARH + 6)); sleepms 300
+N=$(grep -oE '\[<0;[0-9]+;[0-9]+M' "$CLICKS" | wc -l)
+[ "$N" -eq 2 ] && ok "e) hidden: a click where the popup rests and another under the time block both reach the window below" || bad "e) hidden: the window below got $N of 2 clicks" "$(cat -v "$CLICKS" | head -c 200)"
+kill_sentinels; sleepms 600; sentinel A && place A $((MX + 60)) $((MY + 120)) 400 300 && focus_sentinel A; away; sleepms 600
+
+echo "e) every appearance draws its own text, with nothing left of the previous one"
+# The box under the time block against the first appearance (tooltip-visible.ppm). The text is the clock, so a
+# capture is compared only if the minute is still the reference's. Between appearances of `time`, the tooltips
+# of other blocks (their text differs) are shown, to catch leftovers.
+EQ=0; SKIP=0; BADN=0
+time_again() { # x label
+    hover_fast "$1" "$HY"; sleepms 750; shot "$MON" "$OUT/again.ppm"; local m; m=$(date +%M)
+    away; sleepms 500
+    if [ "$m" != "$REF_MIN" ]; then SKIP=$((SKIP + 1)); return; fi
+    local d; d=$(region_diff "$OUT/tooltip-visible.ppm" "$OUT/again.ppm" "$RX0" "$RX1" "$RY0" "$RY1")
+    if [ "$d" -eq 0 ]; then EQ=$((EQ + 1)); else BADN=$((BADN + 1)); info "e) $2: $d pixels of the box differ from the first appearance (saved in $OUT/again-bad.ppm)"; cp "$OUT/again.ppm" "$OUT/again-bad.ppm"; fi
+}
+for i in 1 2 3; do time_again "$TX" "time, same x"; time_again "$TX2" "time, other x"; done
+for id in cputemp memory cpu battery backlight; do
+    OX=$(block_x "$id"); [ -n "$OX" ] || continue
+    hover_fast "$OX" "$HY"; sleepms 750; shot "$MON" "$OUT/other.ppm"; away; sleepms 500
+    # `time` is the block this x belongs to only for the zone below it; the other tooltip is elsewhere.
+    d=$(region_diff "$OUT/base.ppm" "$OUT/other.ppm" $(python3 -I -c "print(round(($OX - $MX - 60) * $SC), round(($OX - $MX + 60) * $SC), $RY0, $RY1)"))
+    [ "$d" -ge "$THRESH" ] && info "e) $id: its tooltip is drawn ($d px)" || info "e) $id: no tooltip drawn ($d px): no text, or no tooltip on this block"
+    time_again "$TX" "time after $id"
+done
+[ "$BADN" -eq 0 ] && [ "$EQ" -ge 1 ] && ok "e) $EQ later appearances of the time tooltip are identical to the first (skipped for a minute change: $SKIP)" || bad "e) $BADN appearances differ from the first, $EQ equal, $SKIP skipped"
 
 fi   # MEM_ONLY
 
