@@ -33,6 +33,17 @@ PopupWindow {
         }
     }
 
+    // The bar is going away: unmap before its window is destroyed. A popup still mapped when its anchor
+    // window dies is hidden from inside that window's destructor (PopupAnchor::onWindowDestroyed), and
+    // Quickshell 0.3.0 crashed there (SIGSEGV in QGuiApplicationPrivate::processExposeEvent, seen on
+    // Hyprland when the shell stopped). Ends the binding on `visible`: the tooltip is not used again.
+    function detach(): void {
+        timer.stop();
+        root.target = null;
+        root.open = false;
+        root.visible = false;
+    }
+
     // The text of the hovered block changed.
     function update(item: Item, text: string): void {
         if (root.target === item)

@@ -201,6 +201,13 @@ PanelWindow {
         Component.onCompleted: renderer.report()
     }
 
+    // The bar's own destruction (monitor unplugged, shell stopping): the tooltip is unmapped first (see
+    // Tooltip.detach) and the bar leaves the list `shell status` reads.
+    Component.onDestruction: {
+        barTooltip.detach();
+        Monitors.dropBar(root);
+    }
+
     // The bar's only tooltip (FR-BAR-11), reused by every block.
     Tooltip {
         id: barTooltip

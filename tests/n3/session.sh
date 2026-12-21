@@ -218,3 +218,48 @@ sleep 0.5
 no_loops "two monitors"
 stop
 sway output HEADLESS-2 unplug >/dev/null
+
+echo "FR-CONF-11: a monitor is unplugged and plugged back with the tooltip hidden and shown"
+# As the unit: a crash ends the process (with Quickshell's handler it would relaunch itself, same PID).
+EXTRA_ENV=(QS_DISABLE_CRASH_HANDLER=1)
+start hotplug "$WORK/config-tooltip.json" - harness || exit 1
+ready || bad "the bar did not come up"
+STARTED=$(awk '{print $22}' "/proc/$PID/stat")
+bar_count() { status | jq '.bars | length' 2>/dev/null; }
+wait_bars() { local i; for i in $(seq 1 100); do [ "$(bar_count)" = "$1" ] && return 0; sleep 0.1; done; return 1; }
+same_process() { [ "$(awk '{print $22}' "/proc/$PID/stat" 2>/dev/null)" = "$STARTED" ]; }
+for state in hidden shown; do
+    before=$(sway -t get_outputs -r | jq -r '.[].name' | sort)
+    sway create_output >/dev/null
+    out=$(comm -13 <(echo "$before") <(sway -t get_outputs -r | jq -r '.[].name' | sort) | head -1)
+    sway output "$out" mode 900x600 position 1280 0 >/dev/null
+    expect "a bar appears on the new monitor (tooltip $state)" wait_bars 2
+    if [ "$state" = shown ]; then
+        ipc harness hover time "$out" >/dev/null
+        for _ in $(seq 1 40); do ipc harness state time "$out" | jq -e '.shown == true' >/dev/null && break; sleep 0.05; done
+        check "its tooltip is up before the monitor goes" '.shown == true and .mapped == true' "$(ipc harness state time "$out")"
+    fi
+    sway output "$out" unplug >/dev/null
+    expect "the bar of the unplugged monitor goes away (tooltip $state)" wait_bars 1
+    expect "the shell is still the same process" same_process
+    check "shell status answers with the remaining bar" '[.bars[].screen] == ["HEADLESS-1"]' "$(status)"
+    expect "no crash line in the log" bash -c '! sed "s/\x1b\[[0-9;]*m//g" "$1" | grep -qiE "segmentation|sigsegv|crashed"' _ "$LOG"
+done
+ipc harness hover time HEADLESS-1 >/dev/null
+for _ in $(seq 1 40); do ipc harness state time HEADLESS-1 | jq -e '.shown == true' >/dev/null && break; sleep 0.05; done
+check "the tooltip of the remaining bar still works" '.shown == true' "$(ipc harness state time HEADLESS-1)"
+sleep 0.3
+check "no warnings or errors" '.errors == []' "$(errors)"
+# The unit stops the shell with `quickshell kill`, with a tooltip up and two monitors.
+sway create_output >/dev/null
+sway output "$(sway -t get_outputs -r | jq -r '.[].name' | sort -V | tail -1)" mode 900x600 position 1280 0 >/dev/null
+wait_bars 2
+XDG_RUNTIME_DIR=$RUNTIME "$QUICKSHELL" kill --pid "$PID" >/dev/null
+for _ in $(seq 1 100); do kill -0 "$PID" 2>/dev/null || break; sleep 0.1; done
+if kill -0 "$PID" 2>/dev/null; then bad "the shell did not stop with quickshell kill"; stop; else
+    wait "$PID"
+    RC=$?
+    check "quickshell kill with a tooltip up ends the shell with exit code 0" ". == 0" "$RC"
+fi
+EXTRA_ENV=()
+sway -t get_outputs -r | jq -r '.[].name | select(. != "HEADLESS-1")' | while read -r o; do sway output "$o" unplug >/dev/null; done
