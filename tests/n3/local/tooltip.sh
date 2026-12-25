@@ -19,7 +19,8 @@
 #      hover on `date` = no tooltip, hover on `time` = tooltip) read the shell's own grab status, the popout's
 #      pixels and the log; and what is active after the close is compared between them
 #   e) the tooltip's popup stays mapped while hidden: it covers nothing (a click under the bar reaches the window below,
-#      the zone is identical to the baseline) and every appearance draws the same box as the first
+#      the zone is identical to the baseline); every appearance draws the same box as the first one OF ITS MINUTE, and
+#      the box of one minute differs from the next one's (the text follows the clock; it can wait up to ~60 s for that)
 #   d) RSS and Pss of the shell: idle, after 1 appearance, after N (3000 is accepted); median per block of 50 cycles,
 #      slope over the second half, and the last 10 vs cycles 141-150
 #      (the FR-MENU-09 method). No pass/fail on memory: the threshold is proposed from both machines' data.
@@ -204,16 +205,28 @@ N=$(grep -oE '\[<0;[0-9]+;[0-9]+M' "$CLICKS" | wc -l)
 kill_sentinels; sleepms 600; sentinel A && place A $((MX + 60)) $((MY + 120)) 400 300 && focus_sentinel A; away; sleepms 600
 
 echo "e) every appearance draws its own text, with nothing left of the previous one"
-# The box under the time block against the first appearance (tooltip-visible.ppm). The text is the clock, so a
-# capture is compared only if the minute is still the reference's. Between appearances of `time`, the tooltips
-# of other blocks (their text differs) are shown, to catch leftovers.
-EQ=0; SKIP=0; BADN=0
+# The text of `time` is the clock, so it is judged against appearances of the SAME minute. The first capture of each
+# minute is that minute's reference ($OUT/ref-MM.ppm); every later capture of the minute must equal it (no leftover
+# of a previous tooltip, the same box). A capture is discarded only if the minute changed while it was taken.
+# The first version compared everything with the first appearance of section a) and skipped every capture of a later
+# minute, while the verdict only asked for one equal comparison: a run that crossed a minute early verified almost
+# nothing and still printed ok; and a tooltip whose text never updated would have passed too. Now the verdict needs
+# several equal comparisons and, between the references of two different minutes, a difference (the text follows
+# the clock). If the run saw a single minute, it waits for the next one (up to ~60 s) to take the second reference.
+# Between appearances of `time`, the tooltips of other blocks are shown, to catch leftovers.
+rm -f "$OUT"/ref-*.ppm
+EQ=0; SKIP=0; BADN=0; CALLS=0; MINUTES=()
 time_again() { # x label
-    hover_fast "$1" "$HY"; sleepms 750; shot "$MON" "$OUT/again.ppm"; local m; m=$(date +%M)
+    CALLS=$((CALLS + 1))
+    local m0 m1 d ref
+    m0=$(date +%M)
+    hover_fast "$1" "$HY"; sleepms 750; shot "$MON" "$OUT/again.ppm"; m1=$(date +%M)
     away; sleepms 500
-    if [ "$m" != "$REF_MIN" ]; then SKIP=$((SKIP + 1)); return; fi
-    local d; d=$(region_diff "$OUT/tooltip-visible.ppm" "$OUT/again.ppm" "$RX0" "$RX1" "$RY0" "$RY1")
-    if [ "$d" -eq 0 ]; then EQ=$((EQ + 1)); else BADN=$((BADN + 1)); info "e) $2: $d pixels of the box differ from the first appearance (saved in $OUT/again-bad.ppm)"; cp "$OUT/again.ppm" "$OUT/again-bad.ppm"; fi
+    if [ "$m0" != "$m1" ]; then SKIP=$((SKIP + 1)); trace "e) $2: the minute changed during the capture ($m0 -> $m1), discarded"; return; fi
+    ref=$OUT/ref-$m1.ppm
+    if [ ! -e "$ref" ]; then cp "$OUT/again.ppm" "$ref"; MINUTES+=("$m1"); trace "e) $2: reference of minute $m1"; return; fi
+    d=$(region_diff "$ref" "$OUT/again.ppm" "$RX0" "$RX1" "$RY0" "$RY1")
+    if [ "$d" -eq 0 ]; then EQ=$((EQ + 1)); else BADN=$((BADN + 1)); info "e) $2: $d pixels of the box differ from the reference of minute $m1 (saved in $OUT/again-bad.ppm)"; cp "$OUT/again.ppm" "$OUT/again-bad.ppm"; fi
 }
 for i in 1 2 3; do time_again "$TX" "time, same x"; time_again "$TX2" "time, other x"; done
 for id in cputemp memory cpu battery backlight; do
@@ -224,7 +237,20 @@ for id in cputemp memory cpu battery backlight; do
     [ "$d" -ge "$THRESH" ] && info "e) $id: its tooltip is drawn ($d px)" || info "e) $id: no tooltip drawn ($d px): no text, or no tooltip on this block"
     time_again "$TX" "time after $id"
 done
-[ "$BADN" -eq 0 ] && [ "$EQ" -ge 1 ] && ok "e) $EQ later appearances of the time tooltip are identical to the first (skipped for a minute change: $SKIP)" || bad "e) $BADN appearances differ from the first, $EQ equal, $SKIP skipped"
+if [ "${#MINUTES[@]}" -lt 2 ]; then
+    info "e) one minute seen so far (${MINUTES[*]:-none}): waiting for the next one to check that the text follows the clock"
+    first=$(date +%M); while [ "$(date +%M)" = "$first" ]; do sleep 1; done; sleepms 1500
+    time_again "$TX" "time, next minute"; time_again "$TX2" "time, next minute, other x"; time_again "$TX" "time, next minute"
+fi
+# The text follows the clock: the references of two different minutes are not the same picture.
+STALE=0
+for ((i = 1; i < ${#MINUTES[@]}; i++)); do
+    d=$(region_diff "$OUT/ref-${MINUTES[i - 1]}.ppm" "$OUT/ref-${MINUTES[i]}.ppm" "$RX0" "$RX1" "$RY0" "$RY1")
+    trace "e) references of minutes ${MINUTES[i - 1]} and ${MINUTES[i]} differ by $d px"
+    [ "$d" -ge 20 ] || { STALE=$((STALE + 1)); info "e) the references of minutes ${MINUTES[i - 1]} and ${MINUTES[i]} differ by only $d px: stale text?"; }
+done
+[ "$BADN" -eq 0 ] && [ "$EQ" -ge 3 ] && ok "e) $EQ later appearances equal the reference of their own minute (references: ${MINUTES[*]}; discarded: $SKIP of $CALLS)" || bad "e) $BADN appearances differ from their minute's reference, $EQ equal (at least 3 needed), $SKIP discarded of $CALLS"
+[ "${#MINUTES[@]}" -ge 2 ] && [ "$STALE" -eq 0 ] && ok "e) the time tooltip changes with the minute (${MINUTES[*]})" || bad "e) the text did not follow the clock: ${#MINUTES[@]} minute(s) seen, $STALE pair(s) with the same picture"
 
 fi   # MEM_ONLY
 
