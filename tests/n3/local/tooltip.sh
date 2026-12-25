@@ -23,7 +23,9 @@
 #      the box of one minute differs from the next one's (the text follows the clock; it can wait up to ~60 s for that)
 #   d) RSS and Pss of the shell: idle, after 1 appearance, after N (3000 is accepted); median per block of 50 cycles,
 #      slope over the second half, and the last 10 vs cycles 141-150
-#      (the FR-MENU-09 method). No pass/fail on memory: the threshold is proposed from both machines' data.
+#      (the FR-MENU-09 method). With 3000 cycles on `time` it ends with the proposed FR-BAR-11 verdict (slope of
+#      cycles 1501-3000 <= +0.5 kB/cycle, peak <= idle + 512 kB, after two gc <= idle + 256 kB, no warnings: see
+#      tooltip_mem_verdict.py, which can re-process a saved series); with another count it only measures.
 HERE_N3=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 OUT=${OUT:-/tmp/alkshell-n3-local-$(hostname)}
 # shellcheck source=../../m0/local/lib.sh
@@ -322,5 +324,14 @@ else
 fi
 echo "idle/after1 in $OUT/mem-summary.txt; series in $F"
 probs=$(log_problems); [ -z "$probs" ] && ok "no warnings or errors in the log since the last mark" || bad "log has problems" "$(echo "$probs" | head -5)"
+# FR-BAR-11 memory verdict (proposed): 3000 cycles on `time`; slope of the second half, peak and level after two gc
+# (tooltip_mem_verdict.py, which can also re-process a saved run) and no warnings. Other cycle counts, and the
+# control over `date`, are only measured: the thresholds come from the 3000-cycle series.
+if [ "$CYCLES" -ge 3000 ] && [ "${MEM_BLOCK:-time}" = time ]; then
+    python3 -I "$HERE_N3/tooltip_mem_verdict.py" "$F" "$OUT/mem-summary.txt" "$CYCLES"; VR=$?
+    [ "$VR" -eq 0 ] && [ -z "$probs" ] && ok "memory verdict (FR-BAR-11): the three memory conditions hold and the log has no warnings" || bad "memory verdict (FR-BAR-11): memory conditions rc=$VR, log problems: $([ -z "$probs" ] && echo none || echo yes)"
+else
+    info "memory verdict (FR-BAR-11): only with 3000 cycles on time (this run: $CYCLES cycles, block ${MEM_BLOCK:-time})"
+fi
 kill_sentinels
 summary
