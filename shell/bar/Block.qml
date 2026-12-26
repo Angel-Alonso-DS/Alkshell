@@ -19,6 +19,8 @@ import "../theme"
 //                                          (absent: nothing)
 //   property bool barVisible               set by the bar: false while it is hidden (stop polling)
 //   readonly property string tooltipText   text of the tooltip (FR-BAR-11); empty or absent: no tooltip
+//   function tooltipRequested()            the pointer entered the block and its tooltip is about to be asked
+//                                          (400 ms before it shows): the module may refresh what the text reads
 Item {
     id: root
 
@@ -96,6 +98,20 @@ Item {
             PopoutController.toggle(root.moduleId, root.screenName, root.button);
     }
 
+    // The pointer entered (`over`) or left the body: the tooltip is asked for or released (FR-BAR-11). Called by
+    // the HoverHandler, and by the tests, because sway headless has no pointer.
+    function pointerOver(over: bool): void {
+        if (root.tooltip === null || root.tooltipText === "")
+            return;
+        if (over) {
+            if (loader.item.tooltipRequested !== undefined)
+                loader.item.tooltipRequested();
+            root.tooltip.request(body, root.tooltipText);
+        } else {
+            root.tooltip.release(body);
+        }
+    }
+
     // A right click, for the modules that declare `secondary()`.
     function secondaryActivate(): void {
         if (loader.item && loader.item.secondary !== undefined)
@@ -170,14 +186,7 @@ Item {
         HoverHandler {
             id: hover
 
-            onHoveredChanged: {
-                if (root.tooltip === null || root.tooltipText === "")
-                    return;
-                if (hover.hovered)
-                    root.tooltip.request(body, root.tooltipText);
-                else
-                    root.tooltip.release(body);
-            }
+            onHoveredChanged: root.pointerOver(hover.hovered)
         }
 
         TapHandler {

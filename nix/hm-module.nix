@@ -17,13 +17,15 @@ let
 
   # Declared PATH of the unit (FR-DIST-04). N0 only needs systemd-run (R7);
   # the remaining runtime tools are added with the milestones that use them (N3: brightnessctl,
-  # wpctl and swaync-client; SwayNC itself is the session's)..
+  # wpctl and swaync-client; SwayNC itself is the session's; iproute2: `ip`, the address in the network
+  # tooltip, FR-BAR-11).
   runtimeDeps = [
     pkgs.coreutils
     pkgs.systemd
     pkgs.brightnessctl
     pkgs.wireplumber
     pkgs.swaynotificationcenter
+    pkgs.iproute2
   ];
 in
 {

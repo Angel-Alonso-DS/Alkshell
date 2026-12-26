@@ -1,7 +1,7 @@
 
     // TEST ONLY (tests/n3/run.sh): a `harness` IPC target appended to the real shell.qml in a
     // throwaway copy of shell/. The headless compositor has no pointer, so the hover of FR-BAR-11
-    // is forced by calling what the block's HoverHandler calls: Tooltip.request / release.
+    // is forced by calling what the block's HoverHandler calls: Block.pointerOver.
     IpcHandler {
         target: "harness"
 
@@ -17,7 +17,7 @@
                 return JSON.stringify({ ok: false, error: "no block " + id });
             if (block.tooltipText === "")
                 return JSON.stringify({ ok: false, error: "the module has no tooltip text" });
-            block.tooltip.request(block.button, block.tooltipText);
+            block.pointerOver(true);
             return JSON.stringify({ ok: true });
         }
 
@@ -27,7 +27,7 @@
             const block = bar ? bar.block(id) : null;
             if (!block)
                 return JSON.stringify({ ok: false, error: "no block " + id });
-            block.tooltip.release(block.button);
+            block.pointerOver(false);
             return JSON.stringify({ ok: true });
         }
 

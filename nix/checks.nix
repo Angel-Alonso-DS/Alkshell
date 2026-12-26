@@ -138,6 +138,10 @@ let
         "wpctl on the declared PATH"
       ]
       [
+        (builtins.any (e: builtins.match ".*-iproute2-[^:]*/bin:.*" e != null) d.Service.Environment)
+        "ip on the declared PATH"
+      ]
+      [
         (builtins.any (
           e: builtins.match ".*-SwayNotificationCenter-[^:]*/bin:.*" e != null
         ) d.Service.Environment)

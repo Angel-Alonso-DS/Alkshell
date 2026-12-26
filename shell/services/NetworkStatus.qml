@@ -32,13 +32,20 @@ Singleton {
     property bool _timedOut: false
     property bool _started: false
 
-    onIfnameChanged: root._lookup(false)
-    onStateChanged: root._lookup(false)
+    onIfnameChanged: root._lookup(true)
+    onStateChanged: root._lookup(true)
 
-    // `again`: the second try, 2 s after an answer with no address (the lease may not be in yet).
-    function _lookup(again: bool): void {
+    // Reads the address again, keeping the one shown until the answer (the tooltip is about to appear).
+    // No polling: it is called when the device or the state changes and when the network tooltip is asked.
+    function refresh(): void {
+        root._lookup(false);
+    }
+
+    // `changed`: the device or the state changed, so the old address no longer applies; an answer with
+    // no address is tried once more after 2 s (the lease may not be in yet).
+    function _lookup(changed: bool): void {
         retry.stop();
-        if (!again)
+        if (changed)
             root.address = "";
         const name = root.ifname;
         if (name === "" || (root.state !== "ethernet" && root.state !== "wifi"))
@@ -47,12 +54,11 @@ Singleton {
             if (name !== root.ifname)
                 return;
             root.address = result.started && result.exitCode === 0 ? Parse.ipv4(result.stdout) : "";
-            if (root.address === "" && !again && result.started && result.exitCode === 0)
+            if (root.address === "" && changed && result.started && result.exitCode === 0)
                 retry.start();
         }, "adapter:network");
     }
 
-    // Called once, by shell.qml.
     function init(): void {
         Capabilities.register("network", () => ({
                     available: root.available
@@ -64,7 +70,7 @@ Singleton {
         id: retry
 
         interval: 2000
-        onTriggered: root._lookup(true)
+        onTriggered: root._lookup(false)
     }
 
     Timer {

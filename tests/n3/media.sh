@@ -77,7 +77,7 @@ cat >"$M/stubs/ip" <<STUB
 #!$(command -v bash)
 case "\$*" in
 "-j -4 addr show dev eth0") echo '[{"ifname":"eth0","addr_info":[{"family":"inet","local":"192.0.2.10","prefixlen":24}]}]' ;;
-"-j -4 addr show dev wlan0") echo '[{"ifname":"wlan0","addr_info":[{"family":"inet","local":"198.51.100.7","prefixlen":24}]}]' ;;
+"-j -4 addr show dev wlan0") printf '[{"ifname":"wlan0","addr_info":[{"family":"inet","local":"%s","prefixlen":24}]}]\n' "\$(cat "$M/wlan0.addr" 2>/dev/null || echo 198.51.100.7)" ;;
 *) echo '[]' ;;
 esac
 STUB
@@ -189,6 +189,16 @@ ipc harness pointer network false "" >/dev/null
 nm_set $DEV/mock_eth org.freedesktop.NetworkManager.Device State u 30
 shows "Wi-Fi only, essid on: icon of a 60 % signal and the name (event, no poll)" network ".text == \"$(glyph F0925) home\""
 shows "FR-BAR-11 Wi-Fi: network, IP and signal" network '.tooltipText == "Network: home\nIP: 198.51.100.7/24\nSignal: 60%"'
+# The address is read again when the tooltip is asked for, not on a timer.
+IP_RUNS=$(log_count '[exec] run ["ip"')
+echo 198.51.100.99 >"$M/wlan0.addr"
+sleep 3
+check "the address changed under the shell: no state change, no poll, the old one still shown" '.tooltipText | contains("198.51.100.7/24")' "$(module network)"
+expect "and no ip ran in those 3 s" test "$(log_count '[exec] run ["ip"')" = "$IP_RUNS"
+ipc harness hover network "" >/dev/null
+shows "FR-BAR-11 hovering the block reads the address again" network '.tooltipText == "Network: home\nIP: 198.51.100.99/24\nSignal: 60%"'
+expect "one ip ran for that hover" test "$(log_count '[exec] run ["ip"')" = "$((IP_RUNS + 1))"
+ipc harness leave network "" >/dev/null
 nm_set $DEV/mock_wifi org.freedesktop.NetworkManager.Device State u 30
 shows "nothing connected" network ".text == \"$(glyph F092F)\""
 shows "FR-BAR-11 nothing connected: the state" network '.tooltipText == "Disconnected"'
