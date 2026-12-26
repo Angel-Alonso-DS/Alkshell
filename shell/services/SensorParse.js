@@ -31,6 +31,16 @@ function memory(text) {
     return Math.max(0, Math.min(100, Math.round(100 * (1 - Number(free[1]) / Number(total[1])))));
 }
 
+// /proc/meminfo -> { totalKb, usedKb } (used = MemTotal - MemAvailable), or null.
+function memoryKb(text) {
+    const total = /^MemTotal: +(\d+) kB/m.exec(text);
+    const free = /^MemAvailable: +(\d+) kB/m.exec(text);
+    if (!total || !free || Number(total[1]) <= 0)
+        return null;
+    const t = Number(total[1]);
+    return { totalKb: t, usedKb: Math.max(0, Math.min(t, t - Number(free[1]))) };
+}
+
 // A sysfs value that is one integer, or null.
 function integer(text) {
     const s = String(text).trim();

@@ -70,6 +70,7 @@ start indicators "$WORK/config-indicators.json" - harness || exit 1
 ready || bad "the bar did not come up"
 shows "cputemp: the k10temp/Tctl sensor, one decimal" cputemp ".shown and .text == \"$(glyph F10C3) 43.6°C\" and .level == \"normal\" and .tone == \"a\""
 shows "memory: 1 - MemAvailable/MemTotal" memory ".shown and .text == \"$(glyph F061A) 40%\" and .tone == \"b\""
+shows "memory tooltip: used and total in GiB, no decimals (6.10 of 15.26)" memory '.tooltipText == "Memory: 6/15 GiB"'
 shows "cpu: hidden until two samples; no time passed between them here" cpu '.shown == false'
 printf 'cpu  350 0 150 600 100 0 0 0 0 0\n' >"$F/proc/stat"
 # 200 more ticks, 100 of them idle (iowait): 50 %. The next regular poll comes within 10 s.
@@ -82,6 +83,9 @@ echo 70000 >"$F/sys/class/hwmon/hwmon3/temp1_input"
 printf 'MemTotal:       16000000 kB\nMemAvailable:    3200000 kB\n' >"$F/proc/meminfo"
 shows "cputemp warning changes the icon only (style.css)" cputemp ".text == \"$(glyph F0E03) 70.0°C\" and .level == \"normal\""
 shows "memory warning" memory ".text == \"$(glyph F0027) 80%\" and .level == \"warning\""
+shows "memory tooltip follows the reading" memory '.tooltipText == "Memory: 12/15 GiB"'
+check "cputemp and cpu have no tooltip" '.tooltipText == ""' "$(module cputemp)"
+check "cpu has no tooltip" '.tooltipText == ""' "$(module cpu)"
 echo 80000 >"$F/sys/class/hwmon/hwmon3/temp1_input"
 printf 'MemTotal:       16000000 kB\nMemAvailable:    1600000 kB\n' >"$F/proc/meminfo"
 shows "cputemp critical" cputemp ".text == \"$(glyph F0E01) 80.0°C\" and .level == \"critical\""

@@ -7,6 +7,9 @@ ButtonGlyph {
     readonly property string defaultTone: "a"
     readonly property string hoverStyle: "text"
 
+    // FR-BAR-11: the connected devices, or the state.
+    readonly property string tooltipText: BluetoothStatus.available ? Format.bluetoothTooltip(BluetoothStatus.state, BluetoothStatus.connectedNames) : ""
+
     padding: 10
     glyph: Format.bluetooth(BluetoothStatus.state)
 }

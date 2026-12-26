@@ -73,6 +73,58 @@ function battery(fraction, charging) {
     return { percent: percent, icon: icon, text: icon + " " + percent + "%", tone: tone };
 }
 
+// Tooltips (FR-BAR-11), text as the reference's tooltip-format in English; "" means no tooltip.
+
+// "Discharging: 2h 5min" / "Charging: 0h 40min" as Waybar's "{H}h {M}min" (truncated minutes); without
+// an estimate, or when it is not charging or discharging, the state alone.
+function batteryTooltip(state, seconds) {
+    const labels = { charging: "Charging", discharging: "Discharging", full: "Fully charged", empty: "Empty", idle: "Not charging" };
+    const label = labels[state];
+    if (label === undefined)
+        return "";
+    if ((state === "charging" || state === "discharging") && seconds > 0) {
+        const minutes = Math.floor(seconds / 60);
+        return label + ": " + Math.floor(minutes / 60) + "h " + (minutes % 60) + "min";
+    }
+    return label;
+}
+
+// "Memory: 6/15 GiB", GiB with no decimals as Waybar's {used:0.0f}/{total:0.0f}.
+function memoryTooltip(usedKb, totalKb) {
+    if (!(totalKb > 0))
+        return "";
+    return "Memory: " + (usedKb / 1048576).toFixed(0) + "/" + (totalKb / 1048576).toFixed(0) + " GiB";
+}
+
+// "Power profile: performance"; the policy as the popout names it (power-saver, normal, performance).
+function powerTooltip(policy) {
+    return policy ? "Power profile: " + policy : "";
+}
+
+// Wi-Fi: "Network: <essid>", "IP: a/len" and "Signal: N%"; wired: "Ethernet" and the IP; otherwise the state.
+// The IP line is left out when the address is not known.
+function networkTooltip(state, essid, address, signal) {
+    const ip = address ? "IP: " + address : "";
+    const lines = state === "wifi" ? ["Network: " + essid, ip, "Signal: " + signal + "%"] : state === "ethernet" ? ["Ethernet", ip] : state === "disabled" ? ["Wi-Fi disabled"] : state === "disconnected" ? ["Disconnected"] : [];
+    return lines.filter(l => l !== "").join("\n");
+}
+
+// "Device: <name>" for each connected device; otherwise the state ("off" or "on", with none connected).
+function bluetoothTooltip(state, names) {
+    if (state === "off")
+        return "Bluetooth off";
+    if (state === "on")
+        return "No device connected";
+    if (state === "connected" && names.length > 0)
+        return names.map(n => "Device: " + n).join("\n");
+    return "";
+}
+
+// "Output: <sink description>".
+function audioTooltip(sinkName) {
+    return sinkName ? "Output: " + sinkName : "";
+}
+
 // Look of one workspace: { glyph, state } with state "focused" (accent, large), "visible"
 // (text colour) or "idle".
 function workspaceLook(ws) {

@@ -4,6 +4,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Networking
 import "../core"
+import "NetParse.js" as Parse
 
 // The state of the network, from NetworkManager's events.
 Singleton {
@@ -21,8 +22,35 @@ Singleton {
     // Wi-Fi signal, 0 to 100.
     readonly property int signalStrength: root._network ? Math.round(root._network.signalStrength * 100) : 0
 
+    // The connected device (wired first) and its IPv4 address as "a.b.c.d/len" ("" when unknown).
+    // Quickshell 0.3.0 does not expose addresses: `ip` is asked when the device or the state changes
+    // (a lease renewed to another address is not seen until then).
+    readonly property var _active: root._wired ? root._devices.find(d => d.type === DeviceType.Wired && d.connected) || null : root._wifi
+    readonly property string ifname: root._active ? root._active.name : ""
+    property string address: ""
+
     property bool _timedOut: false
     property bool _started: false
+
+    onIfnameChanged: root._lookup(false)
+    onStateChanged: root._lookup(false)
+
+    // `again`: the second try, 2 s after an answer with no address (the lease may not be in yet).
+    function _lookup(again: bool): void {
+        retry.stop();
+        if (!again)
+            root.address = "";
+        const name = root.ifname;
+        if (name === "" || (root.state !== "ethernet" && root.state !== "wifi"))
+            return;
+        Exec.run(["ip", "-j", "-4", "addr", "show", "dev", name], result => {
+            if (name !== root.ifname)
+                return;
+            root.address = result.started && result.exitCode === 0 ? Parse.ipv4(result.stdout) : "";
+            if (root.address === "" && !again && result.started && result.exitCode === 0)
+                retry.start();
+        }, "adapter:network");
+    }
 
     // Called once, by shell.qml.
     function init(): void {
@@ -30,6 +58,13 @@ Singleton {
                     available: root.available
                 }), () => root.available || root._timedOut);
         root._started = true;
+    }
+
+    Timer {
+        id: retry
+
+        interval: 2000
+        onTriggered: root._lookup(true)
     }
 
     Timer {

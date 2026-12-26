@@ -1,5 +1,7 @@
 import QtQuick
+import "../services"
 import "../theme"
+import "Format.js" as Format
 
 // Power (FR-BAR-02, FR-MENU-13): the NixOS logo (U+E843, as custom/distro in waybar.nix). Its popout lists the
 // power policies. Needs the "power" capability (registry.js): the bar does not load it without
@@ -9,6 +11,8 @@ Item {
 
     readonly property string defaultTone: "accent"
     readonly property string defaultAction: "popout"
+    // FR-BAR-11: the active policy; none until the power service has confirmed it.
+    readonly property string tooltipText: Format.powerTooltip(PowerProfiles.policy)
     // Set by the bar: colour that reads on this block's tone.
     property color textColor: Theme.foreground
 

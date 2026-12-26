@@ -72,6 +72,16 @@ case "\$*" in
 esac
 STUB
 chmod +x "$M/stubs/swaync-client"
+# ip: what `ip -j -4 addr show dev <if>` answers for the two mock devices (FR-BAR-11, network tooltip).
+cat >"$M/stubs/ip" <<STUB
+#!$(command -v bash)
+case "\$*" in
+"-j -4 addr show dev eth0") echo '[{"ifname":"eth0","addr_info":[{"family":"inet","local":"192.0.2.10","prefixlen":24}]}]' ;;
+"-j -4 addr show dev wlan0") echo '[{"ifname":"wlan0","addr_info":[{"family":"inet","local":"198.51.100.7","prefixlen":24}]}]' ;;
+*) echo '[]' ;;
+esac
+STUB
+chmod +x "$M/stubs/ip"
 touch "$M/swaync.up"
 echo "0 none" >"$M/swaync.state"
 called() { grep -cxF -e "$1" "$M/swaync.log" 2>/dev/null; }
@@ -96,6 +106,7 @@ for m in mpris notifications; do check "$m has no background" '.background == "#
 
 echo "FR-BAR-10: audio"
 shows "volume and icon from the sink" audio ".text == \"$(glyph F0580) 40%\""
+check "FR-BAR-11: the tooltip names the output (the sink's description)" '.tooltipText == "Output: Test sink"' "$(module audio)"
 wpctl set-volume @DEFAULT_AUDIO_SINK@ 80%
 shows "a change by another program shows (event, no poll)" audio ".text == \"$(glyph F057E) 80%\""
 ipc harness wheel audio 120 "" >/dev/null
@@ -166,6 +177,7 @@ shows "and shows again" notifications '.shown'
 
 echo "FR-BAR-04 / 09: network"
 shows "wired (and Wi-Fi) connected: the ethernet icon" network ".text == \"$(glyph F0200)\""
+shows "FR-BAR-11 wired and Wi-Fi: the wired device, its IP" network '.tooltipText == "Ethernet\nIP: 192.0.2.10/24"'
 check "4 px at the left of the network icon, 6 px at the right" '.left == 4 and .right == 6' "$(module network)"
 check "12 px at each side of the bell" '.left == 12 and .right == 12' "$(module notifications)"
 check "network.activate runs its action" '. == {ok: true}' "$(ipc network activate)"
@@ -176,13 +188,16 @@ ipc harness pointer network false "" >/dev/null
 
 nm_set $DEV/mock_eth org.freedesktop.NetworkManager.Device State u 30
 shows "Wi-Fi only, essid on: icon of a 60 % signal and the name (event, no poll)" network ".text == \"$(glyph F0925) home\""
+shows "FR-BAR-11 Wi-Fi: network, IP and signal" network '.tooltipText == "Network: home\nIP: 198.51.100.7/24\nSignal: 60%"'
 nm_set $DEV/mock_wifi org.freedesktop.NetworkManager.Device State u 30
 shows "nothing connected" network ".text == \"$(glyph F092F)\""
+shows "FR-BAR-11 nothing connected: the state" network '.tooltipText == "Disconnected"'
 nm_set /org/freedesktop/NetworkManager org.freedesktop.NetworkManager WirelessEnabled b false
 shows "Wi-Fi switched off" network ".text == \"$(glyph F092E)\""
+shows "FR-BAR-11 Wi-Fi switched off: the state" network '.tooltipText == "Wi-Fi disabled"'
 
 echo "FR-BAR-04 / FR-MENU-11: bluetooth"
-check "without an adapter: hidden" '.shown == false' "$(module bluetooth)"
+check "without an adapter: hidden, and no tooltip" '.shown == false and .tooltipText == ""' "$(module bluetooth)"
 check "and not a problem" '[.errors[] | select(.module == "bluetooth")] == []' "$(errors_raw)"
 expect "one info line" grep -q 'INFO.*\[module:bluetooth\] not loaded: this machine has no bluetooth' <(clean)
 echo "FR-BAR-11 / FR-MENU-08: the tooltip and the popout follow their block when the centre zone changes width (+-1.5 px)"
@@ -226,10 +241,13 @@ ipc popout close >/dev/null
 mock bt add
 mock bt power false
 shows "adapter off" bluetooth ".shown and .text == \"$(glyph F00B2)\""
+check "FR-BAR-11 adapter off: the state" '.tooltipText == "Bluetooth off"' "$(module bluetooth)"
 mock bt power true
 shows "on, nothing connected" bluetooth ".text == \"$(glyph F00B0)\""
+check "FR-BAR-11 on, none connected: the state" '.tooltipText == "No device connected"' "$(module bluetooth)"
 mock bt connect
 shows "a device connected" bluetooth ".text == \"$(glyph F00B1)\""
+shows "FR-BAR-11 connected: the device's name" bluetooth '.tooltipText == "Device: Headset"'
 check "5 px at each side of bluetooth" '.left == 5 and .right == 5' "$(module bluetooth)"
 check "bluetooth.activate" '. == {ok: true}' "$(ipc bluetooth activate)"
 check "no [poll] line comes from these modules (FR-BAR-08)" '. == 0' "$(clean | grep -cE '\[poll\] (audio|mpris|notifications|network|bluetooth)')"
@@ -307,6 +325,8 @@ ready || bad "the bar did not come up"
 wait_module network '.shown' || bad "network did not show"
 wait_module bluetooth '.shown' || bad "bluetooth did not show"
 wait_module memory '.shown' || bad "memory did not show"
+shows "FR-BAR-11 power: the active policy, as power get reports it" power ".tooltipText == \"Power profile: $(ipc power get | jq -r .policy)\""
+shows "FR-BAR-11 memory (fixture): used and total" memory '.tooltipText == "Memory: 6/15 GiB"'
 sleep 1
 L=$(ipc harness layout "")
 grab "$W/narrow.ppm" && [ -n "${KEEP_SHOTS:-}" ] && cp "$W/narrow.ppm" "$KEEP_SHOTS/long-900.ppm"

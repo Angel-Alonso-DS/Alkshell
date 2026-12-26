@@ -17,6 +17,9 @@ Singleton {
     // "off", "connected" or "on" (powered, with no device connected).
     readonly property string state: !root.available || !root.adapter.enabled ? "off" : root.adapter.devices.values.some(d => d.connected) ? "connected" : "on"
 
+    // Names of the connected devices (empty when the adapter is off or none is connected).
+    readonly property var connectedNames: !root.available || !root.adapter.enabled ? [] : root.adapter.devices.values.filter(d => d.connected).map(d => d.name)
+
     property bool _timedOut: false
     property bool _started: false
     // Whether the bus has been asked, and whether `org.bluez` has an owner.

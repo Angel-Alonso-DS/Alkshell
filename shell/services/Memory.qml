@@ -15,6 +15,9 @@ Singleton {
 
     property bool available: false
     property int percent: 0
+    // Used (MemTotal - MemAvailable) and total memory, in kB; 0 before the first reading.
+    property real usedKb: 0
+    property real totalKb: 0
 
     function acquire(): void {
         root.users += 1;
@@ -46,7 +49,10 @@ Singleton {
                 Log.warn("adapter:memory", "cannot parse " + file.path);
                 return;
             }
+            const kb = Parse.memoryKb(file.text());
             root.percent = value;
+            root.usedKb = kb.usedKb;
+            root.totalKb = kb.totalKb;
             root.available = true;
         }
         onLoadFailed: Log.warn("adapter:memory", "cannot read " + file.path)

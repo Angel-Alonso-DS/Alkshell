@@ -231,14 +231,24 @@ time_again() { # x label
     if [ "$d" -eq 0 ]; then EQ=$((EQ + 1)); else BADN=$((BADN + 1)); info "e) $2: $d pixels of the box differ from the reference of minute $m1 (saved in $OUT/again-bad.ppm)"; cp "$OUT/again.ppm" "$OUT/again-bad.ppm"; fi
 }
 for i in 1 2 3; do time_again "$TX" "time, same x"; time_again "$TX2" "time, other x"; done
-for id in cputemp memory cpu battery backlight; do
-    OX=$(block_x "$id"); [ -n "$OX" ] || continue
-    hover_fast "$OX" "$HY"; sleepms 750; shot "$MON" "$OUT/other.ppm"; away; sleepms 500
-    # `time` is the block this x belongs to only for the zone below it; the other tooltip is elsewhere.
-    d=$(region_diff "$OUT/base.ppm" "$OUT/other.ppm" $(python3 -I -c "print(round(($OX - $MX - 60) * $SC), round(($OX - $MX + 60) * $SC), $RY0, $RY1)"))
-    [ "$d" -ge "$THRESH" ] && info "e) $id: its tooltip is drawn ($d px)" || info "e) $id: no tooltip drawn ($d px): no text, or no tooltip on this block"
+# The blocks with a tooltip (FR-BAR-11) must draw one, and the ones without must draw nothing; only the blocks this
+# machine shows are visited (shell status), so a desktop skips `battery` and a laptop without ppd skips `power`.
+SEEN=0
+for id in memory power network bluetooth audio battery cputemp cpu backlight; do
+    OX=$(block_x "$id"); [ -n "$OX" ] || { info "e) $id: not on this bar, skipped"; continue; }
+    hover_fast "$OX" "$HY"; sleepms 750; shot "$MON" "$OUT/other-$id.ppm"; away; sleepms 500
+    # The tooltip is centred under its block; `time`'s own zone is not under these blocks.
+    d=$(region_diff "$OUT/base.ppm" "$OUT/other-$id.ppm" $(python3 -I -c "print(round(($OX - $MX - 60) * $SC), round(($OX - $MX + 60) * $SC), $RY0, $RY1)"))
+    case $id in
+        cputemp|cpu|backlight)
+            [ "$d" -lt "$THRESH" ] && ok "e) $id: no tooltip drawn ($d px), as it has no text" || bad "e) $id: $d px drawn under a block with no tooltip" ;;
+        *)
+            SEEN=$((SEEN + 1))
+            [ "$d" -ge "$THRESH" ] && ok "e) $id: its tooltip is drawn ($d px)" || bad "e) $id: no tooltip drawn ($d px; saved in $OUT/other-$id.ppm)" ;;
+    esac
     time_again "$TX" "time after $id"
 done
+info "e) $SEEN blocks with a new tooltip visited"
 if [ "${#MINUTES[@]}" -lt 2 ]; then
     info "e) one minute seen so far (${MINUTES[*]:-none}): waiting for the next one to check that the text follows the clock"
     first=$(date +%M); while [ "$(date +%M)" = "$first" ]; do sleep 1; done; sleepms 1500

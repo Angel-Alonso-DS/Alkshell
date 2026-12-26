@@ -68,6 +68,7 @@
             return JSON.stringify({
                 ok: true,
                 shown: block.shown,
+                tooltipText: block.tooltipText,
                 tone: block.tone,
                 text: item ? _label(item).text : null,
                 level: item && item.look ? item.look.tone : null,

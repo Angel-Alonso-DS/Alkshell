@@ -10,6 +10,8 @@ Readout {
     readonly property string defaultTone: "a"
     readonly property string hoverStyle: "text"
     readonly property bool available: Audio.available
+    // FR-BAR-11: the current output.
+    readonly property string tooltipText: Format.audioTooltip(Audio.sinkName)
 
     // One step per whole notch of `delta`; also called by the tests.
     function wheel(delta: real): void {
