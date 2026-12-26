@@ -6,3 +6,14 @@ PowerIpc 1.0 PowerIpc.qml
 singleton Focus 1.0 Focus.qml
 FocusGrab 1.0 FocusGrab.qml
 singleton Clock 1.0 Clock.qml
+singleton Paths 1.0 Paths.qml
+singleton Cpu 1.0 Cpu.qml
+singleton Memory 1.0 Memory.qml
+singleton CpuTemp 1.0 CpuTemp.qml
+singleton Backlight 1.0 Backlight.qml
+singleton ActiveWindow 1.0 ActiveWindow.qml
+singleton Audio 1.0 Audio.qml
+singleton Media 1.0 Media.qml
+singleton NetworkStatus 1.0 NetworkStatus.qml
+singleton BluetoothStatus 1.0 BluetoothStatus.qml
+singleton SwayNc 1.0 SwayNc.qml

@@ -15,8 +15,8 @@ echo "N2 schema: defaults"
 start defaults - - || exit 1
 S=$(status)
 check "monitors.default.height defaults to 42" '.config.monitors.default.height == 42' "$S"
-check "default module lists (FR-BAR-02 subset)" \
-    '.config.monitors.default.modules == {left:["workspaces"],center:["power","time","date"],right:["battery"]}' "$S"
+check "default module lists: the reference bar, in its order (FR-BAR-02)" \
+    '.config.monitors.default.modules == {left:["menu","workspaces","window"],center:["cputemp","memory","cpu","fade-out","power","fade-in","time","date","network","bluetooth"],right:["mpris","audio","backlight","battery","fade-out","notifications","powermenu"]}' "$S"
 check "theme.font defaults" '.config.theme.font == {family:"JetBrainsMono Nerd Font",size:16}' "$S"
 check "modules.<id>.tone has no schema default" '.config.modules == {}' "$S"
 stop
@@ -43,8 +43,8 @@ stop
 # =========================================================================
 echo "FR-BAR-01 (geometry only; FR-BAR-05 is a manual P test)"
 if [ "$COMPOSITOR" = sway ]; then
-    # No ppd in the test environment: the default centre zone would leave the power warning, so
-    # this test (no problems, no indicator) uses a centre zone without `power`.
+    # No ppd, SwayNC, PipeWire or NetworkManager in the test environment: the default lists would
+    # leave their warnings, so this test (no problems, no indicator) uses lists without those modules.
     start geometry config-nopower.json - || exit 1
     S=$(status)
     check "FR-CONF-07: without problems the indicator is not shown" '.bars[0].indicator.visible == false and .bars[0].indicator.count == 0' "$S"
@@ -127,31 +127,63 @@ else
 fi
 
 # =========================================================================
-echo "FR-BAR-05 (simplified rule): divider sequence with fake modules of known tones"
+echo "FR-BAR-05: divider sequence with fake modules of known tones"
 HARNESS_DIR=$HERE/harness-modules
 A='"#0a131d"' B='"#122131"' C='"#1c2d3e"' T='"#00000000"'
+CAP_L='\uE0B6' CAP_R='\uE0B4' FADE_OUT='\u2593\u2592' FADE_IN='\u2592\u2593'
+# opening <n> <name> <glyph> <colour> <behind>, closing <n> <name> <glyph> <colour>, on the zone in $Z.
+opening() { check "$2" ".blocks[$1].open == {glyph: \"$3\", color: $4, background: $5}" "$Z"; }
+closing() { check "$2" ".blocks[$1].close.glyph == \"$3\"${4:+ and .blocks[$1].close.color == $4}" "$Z"; }
 start zones config-zones.json - harness || exit 1
 sleep 0.5
 Z=$(ipc harness zone left)
 check "left: all shown, tones a b c from the module defaults" '[.blocks[] | select(.shown) | .tone] == ["a","b","c"]' "$Z"
-check "left: opens with U+E0B6 in the first tone over nothing" \
-    ".blocks[0] | .glyph == \"\\uE0B6\" and .color == $A and .background == $T" "$Z"
-check "left: between neighbours U+E0B4, previous tone over the next block's colour" \
-    ".blocks[1] | .glyph == \"\\uE0B4\" and .color == $A and .background == $B" "$Z"
-check "left: second neighbour" ".blocks[2] | .glyph == \"\\uE0B4\" and .color == $B and .background == $C" "$Z"
-check "left: closes with U+E0B4 in the last tone" ".closing == {glyph: \"\\uE0B4\", color: $C}" "$Z"
+opening 0 "left: opens with U+E0B6 in the first tone over nothing" "$CAP_L" "$A" "$T"
+opening 1 "left: between neighbours U+E0B6, next tone over the previous one" "$CAP_L" "$B" "$A"
+opening 2 "left: second neighbour" "$CAP_L" "$C" "$B"
+closing 0 "left: no closing inside the group" ""
+closing 2 "left: closes with U+E0B4 in the last tone" "$CAP_R" "$C"
 Z=$(ipc harness zone center)
 check "center: a block that is not available is dropped from the group" '[.blocks[] | select(.shown) | .id] == ["fa","fc"] and ([.blocks[] | select(.id == "hidden")] | .[0].shown == false)' "$Z"
-check "center: the neighbours join as if it did not exist" \
-    ".blocks[2] | .glyph == \"\\uE0B4\" and .color == $A and .background == $C" "$Z"
-check "center: closes in the last shown tone" ".closing == {glyph: \"\\uE0B4\", color: $C}" "$Z"
+opening 2 "center: the neighbours join as if it did not exist" "$CAP_L" "$C" "$A"
+closing 2 "center: closes in the last shown tone" "$CAP_R" "$C"
 Z=$(ipc harness zone right)
-check "right: a hidden first block does not open the group; the next one does" \
-    ".blocks[1] | .shown and .glyph == \"\\uE0B6\" and .color == $B and .background == $T" "$Z"
-check "right: modules.<id>.tone overrides the module's default tone" \
-    ".blocks[2] | .tone == \"c\" and .glyph == \"\\uE0B4\" and .color == $B and .background == $C" "$Z"
-check "right: closing divider" ".closing == {glyph: \"\\uE0B4\", color: $C}" "$Z"
+opening 1 "right: a hidden first block does not open the group; the next one does" "$CAP_L" "$B" "$T"
+opening 2 "right: modules.<id>.tone overrides the module's default tone" "$CAP_L" "$C" "$B"
+closing 2 "right: closing divider" "$CAP_R" "$C"
 check "each fake module is reported once to Modules (an unavailable one still loads)" '.modules == ["fa","fb","fc","fd","hidden"]' "$(status)"
+stop
+
+echo "FR-BAR-05: fade-out, fade-in and tone none"
+start groups config-groups.json - harness || exit 1
+sleep 0.5
+Z=$(ipc harness zone left)
+closing 1 "fade-out closes the group with ▓▒ in its last tone" "$FADE_OUT" "$B"
+opening 2 "the isolated block opens with U+E0B6" "$CAP_L" "$C" "$T"
+closing 2 "and closes with U+E0B4" "$CAP_R" "$C"
+opening 3 "fade-in opens the next group with ▒▓" "$FADE_IN" "$A" "$T"
+opening 4 "in that group U+E0B4 between neighbours, previous tone over the next" "$CAP_R" "$A" "$B"
+closing 4 "which closes with U+E0B4" "$CAP_R" "$B"
+Z=$(ipc harness zone center)
+check "marks beside a hidden module go with it: one group" '[.blocks[] | select(.shown) | .open.glyph] == ["\uE0B6","\uE0B6","\uE0B6"] and [.blocks[] | select(.shown) | .close.glyph] == ["","","\uE0B4"]' "$Z"
+Z=$(ipc harness zone right)
+check "tone none: no dividers, no background" '[.blocks[] | select(.tone == "none") | [.open.glyph, .close.glyph, .background]] == [["","","#00000000"],["","","#00000000"]]' "$Z"
+closing 0 "the group before a flat block closes with U+E0B4" "$CAP_R" "$A"
+opening 2 "and the one after it opens with U+E0B6" "$CAP_L" "$C" "$T"
+closing 2 "a fade-out before a flat block is drawn" "$FADE_OUT" "$C"
+check "only the unknown id is reported, not the reserved words" '[.errors[] | select(.code == "unknown-module") | .module] == ["nope"]' "$(errors_raw)"
+stop
+
+echo "FR-BAR-05: a fade-out and a fade-in with no shown block between them are both ignored"
+start joined config-joined.json - harness || exit 1
+sleep 0.5
+for zone in "left:a hidden module between" "right:nothing between"; do
+    Z=$(ipc harness zone "${zone%%:*}")
+    check "${zone#*:}: one group" '[.blocks[] | select(.shown) | [.open.glyph, .close.glyph]] == [["\uE0B6",""],["\uE0B6","\uE0B4"]]' "$Z"
+    check "${zone#*:}: joined with the normal divider" '[.blocks[] | select(.shown)][1].open | .color == "#122131" and .background == "#0a131d"' "$Z"
+done
+Z=$(ipc harness zone center)
+check "with a shown block between, both marks stay" '[.blocks[] | select(.shown) | [.open.glyph, .close.glyph]] == [["\uE0B6","\u2593\u2592"],["\uE0B6","\uE0B4"],["\u2592\u2593","\uE0B4"]]' "$Z"
 stop
 
 echo "FR-BAR-04: without a Hyprland session the Workspaces adapter is unavailable and the module is hidden"

@@ -46,6 +46,7 @@ let
     };
     iconTheme = "Papirus-Dark";
     renderer = "gl";
+    debug = true;
   };
 
   # Stand-in Quickshell to prove `package` is honored. Only evaluated, never built.
@@ -127,6 +128,32 @@ let
           builtins.filter (lib.hasPrefix "PATH=") d.Service.Environment
         ))
         "PATH ends in /run/current-system/sw/bin"
+      ]
+      [
+        (builtins.any (e: builtins.match ".*-brightnessctl-[^:]*/bin:.*" e != null) d.Service.Environment)
+        "brightnessctl on the declared PATH"
+      ]
+      [
+        (builtins.any (e: builtins.match ".*-wireplumber-[^:]*/bin:.*" e != null) d.Service.Environment)
+        "wpctl on the declared PATH"
+      ]
+      [
+        (builtins.any (e: builtins.match ".*-iproute2-[^:]*/bin:.*" e != null) d.Service.Environment)
+        "ip on the declared PATH"
+      ]
+      [
+        (builtins.any (
+          e: builtins.match ".*-SwayNotificationCenter-[^:]*/bin:.*" e != null
+        ) d.Service.Environment)
+        "swaync-client on the declared PATH"
+      ]
+      [
+        (!(builtins.any (lib.hasPrefix "ALKSHELL_DEBUG") d.Service.Environment))
+        "no debug messages by default"
+      ]
+      [
+        (has c.Service.Environment "ALKSHELL_DEBUG=1")
+        "debug = true turns debug messages on"
       ]
       # FR-CORE-01 / FR-DIST-02: no settings, no config.json
       [
@@ -370,6 +397,16 @@ in
   # M0 stage 2: popouts, the power module and its popout, the `popout` IPC target and the
   # per-module action (headless sway + private D-Bus with dbusmock).
   m0-popouts = swayDbusTests "m0-popouts" "m0/popouts.sh";
+
+  # N3: bar tooltip and indicators (headless sway; the hover itself is forced through the harness
+  # target) and the battery adapter (private D-Bus with a dbusmock UPower).
+  # Stage C also needs a private PipeWire (with pw-metadata) and wpctl.
+  n3 = (swayDbusTests "n3" "n3/run.sh").overrideAttrs (old: {
+    nativeBuildInputs = old.nativeBuildInputs ++ [
+      pkgs.pipewire
+      pkgs.wireplumber
+    ];
+  });
 
   # Static checks over the QML tree.
   static = pkgs.runCommand "alkshell-static-check" { } ''

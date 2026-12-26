@@ -29,7 +29,7 @@ WAYLAND_SOCK=
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/alkshell-test.XXXXXX")
 PIDS=()
 cleanup() {
-    for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null; done
+    for p in "${PIDS[@]}"; do kill_tree "$p"; done
     chmod -R u+w "$WORK" 2>/dev/null
     rm -rf "$WORK"
 }
@@ -119,9 +119,9 @@ start() {
         platform=wayland
         compositor=(WAYLAND_DISPLAY="$WAYLAND_SOCK" QT_QUICK_BACKEND=software ${FONTCONFIG_FILE:+FONTCONFIG_FILE="$FONTCONFIG_FILE"})
     fi
-    local -a envv=(env -i PATH="${STUB_BIN:+$STUB_BIN:}$PATH" HOME="$W/home" XDG_CONFIG_HOME="$W/config"
+    local -a envv=(env -i PATH="${STUB_BIN:+$STUB_BIN:}$ROOT/tests/stubs:$PATH" HOME="$W/home" XDG_CONFIG_HOME="$W/config"
         XDG_STATE_HOME="$W/state" XDG_CACHE_HOME="$W/cache" XDG_RUNTIME_DIR="$W/run"
-        XDG_DATA_DIRS="$W/data" QT_QPA_PLATFORM="$platform" "${compositor[@]}"
+        XDG_DATA_DIRS="$W/data" QT_QPA_PLATFORM="$platform" ALKSHELL_DEBUG=1 "${compositor[@]}"
         DBUS_SYSTEM_BUS_ADDRESS="${DBUS_SYSTEM_BUS_ADDRESS:-unix:path=$W/no-system-bus}" "${EXTRA_ENV[@]}")
     if [ "$mode" = harness ]; then
         mkdir -p "$W/shell"
@@ -149,7 +149,24 @@ start() {
     return 1
 }
 ipc() { XDG_RUNTIME_DIR=$RUNTIME "$QUICKSHELL" ipc --pid "$PID" call "$@"; }
-stop() { kill "$PID" 2>/dev/null; wait "$PID" 2>/dev/null; }
+# Children of `$1`, all levels (a signal runs no QML: what the shell started would outlive it).
+descendants() {
+    local kid
+    for kid in $(awk -v p="$1" '$4 == p { print $1 }' /proc/[0-9]*/stat 2>/dev/null); do
+        echo "$kid"
+        descendants "$kid"
+    done
+}
+# Ends `$1` and everything it started.
+kill_tree() {
+    local kids
+    kids=$(descendants "$1")
+    kill "$1" 2>/dev/null
+    # shellcheck disable=SC2086
+    [ -n "$kids" ] && kill $kids 2>/dev/null
+    return 0
+}
+stop() { kill_tree "$PID"; wait "$PID" 2>/dev/null; }
 alive() { kill -0 "$PID" 2>/dev/null; }
 status() { ipc shell status; }
 # `shell errors` without the warning the `power` module leaves when the environment has no
@@ -158,8 +175,13 @@ status() { ipc shell status; }
 # The per-opening warning "the focus grab is not active 300 ms after opening" is expected under sway
 # (no hyprland_focus_grab_v1): the harness leaves it out of "no warnings"; the product has no code for it.
 NO_GRAB_WARN='.log |= map(select((.module == "popout" and (.message | test("focus grab is not active"))) | not))'
+# What the bar's default lists leave in an environment without SwayNC, PipeWire or NetworkManager:
+# their warnings, taken out of `shell errors`. media.sh, which provides them, uses `errors_raw`.
+NO_SERVICES='.errors |= map(select(.code != "capability-missing" or (.module | IN("audio","network","notifications") | not)))
+    | .log |= map(select(((.module | IN("module:audio","module:network","module:notifications","adapter:notifications"))
+        or (.module == "exec" and (.message | test("swaync-client")))) | not))'
 errors_raw() { ipc shell errors | jq -c "$NO_GRAB_WARN"; }
-errors() { ipc shell errors | jq -c "$NO_GRAB_WARN | .errors |= map(select(.code != \"capability-missing\" or .module != \"power\"))"; }
+errors() { ipc shell errors | jq -c "$NO_GRAB_WARN | $NO_SERVICES | .errors |= map(select(.code != \"capability-missing\" or .module != \"power\"))"; }
 sha() { sha256sum "$1" | cut -d' ' -f1; }
 # Waits until `jq -e <filter>` holds for the content of file $1 (up to 5 s).
 wait_file() {

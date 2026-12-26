@@ -89,7 +89,7 @@ start gate - - harness || exit 1
 ready
 S=$(status)
 check "power is loaded next to the other modules" '.modules | index("power") != null and index("time") != null' "$S"
-check "no capability warning with ppd" '[.errors[] | select(.code == "capability-missing")] | length == 0' "$(errors_raw)"
+check "no capability warning with ppd" '[.errors[] | select(.code == "capability-missing" and .module == "power")] | length == 0' "$(errors_raw)"
 stop
 up none none
 start nogate - - harness || exit 1
@@ -126,7 +126,7 @@ start exec "$C" - harness || exit 1
 ready
 tap power >/dev/null
 sleep 0.5
-expect "exec action: run is in the execution log" log_has '[exec] run ["echo","hello"]'
+expect "exec action: run is in the execution log" log_has '[exec] run ["systemd-run","--user","--quiet","--collect","--wait","--expand-environment=no","--","env","--","echo","hello"]'
 check "exec action: no popout" '. == null' "$(popout)"
 expect "exec action: no open event" test -z "$(events)"
 stop
@@ -164,7 +164,10 @@ popout_box() { # <output> -> JSON bbox of the non-black pixels below the bar
     WAYLAND_DISPLAY=$WAYLAND_SOCK "$GRIM" -o "$1" -t ppm "$f" && shot bbox "$f" 42
 }
 within() { jq -e --argjson want "$2" --argjson tol 1 "($1) as \$v | (\$v - \$want | fabs) <= \$tol" <<<"$3" >/dev/null 2>&1; }
-start geo - - harness || exit 1
+# The geometry and colour checks are about the `power` block: its M0 neighbours are fixed here, so they
+# do not move with the default lists (nor while an indicator changes width).
+M0=$(cfg m0 '{ "version": 1, "monitors": { "default": { "modules": { "center": ["power", "time", "date"] } } } }')
+start geo "$M0" - harness || exit 1
 ready
 ipc popout open power "" >/dev/null
 open_wait
@@ -243,7 +246,7 @@ SWAYSOCK=$SWAYSOCK "$SWAYMSG" output HEADLESS-2 unplug >/dev/null
 
 # =========================================================================
 echo "FR-BAR-05: colour of the power block and its dividers (+-2 per channel)"
-start colours - - harness || exit 1
+start colours "$M0" - harness || exit 1
 ready
 sleep 0.5
 grab "$WORK/bar.ppm"
@@ -315,7 +318,7 @@ ipc harness grabCleared >/dev/null
 sleep 0.5
 expect "grab-cleared closes with its reason" log_has "[popout] close id=power monitor=HEADLESS-1 reason=grab-cleared"
 expect "after 150 ms the restore step finds nothing saved and says so (info)" log_has "[focus] grab cleared; no saved window, nothing restored"
-check "no warning and no error in the shell log" '.log | length == 0' "$(errors_raw)"
+check "no warning and no error in the shell log" '.log | length == 0' "$(errors_raw | jq -c "$NO_SERVICES")"
 expect "the toplevel manager was initialised at startup" log_has "[focus] toplevel manager initialized"
 expect "...and the old once-per-boot note is gone" test "$(log_count '[focus] no focus grab was active')" -eq 0
 check "the focus capability is published, grab not active" '.capabilities.focus.available == true and .capabilities.focus.grabActive == false and .capabilities.focus.activeWindow == false' "$(ipc shell capabilities)"
@@ -359,7 +362,7 @@ start act-plain "$C" - harness || exit 1
 ready
 tap power >/dev/null
 sleep 0.5
-expect "any other exec action goes through Exec.run (no hyprctl rule)" log_has '[exec] run ["false"]'
+expect "any other exec action goes through systemd-run (no hyprctl rule)" log_has '[exec] run ["systemd-run","--user","--quiet","--collect","--wait","--expand-environment=no","--","env","--","false"]'
 stop
 STUB_BIN=
 

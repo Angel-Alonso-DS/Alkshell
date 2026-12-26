@@ -11,6 +11,8 @@ Item {
     readonly property string defaultTone: "c"
     readonly property bool available: Battery.available
     readonly property var look: Format.battery(Battery.percentage, Battery.charging)
+    // FR-BAR-11: the time left, or the state when there is no estimate.
+    readonly property string tooltipText: root.available ? Format.batteryTooltip(Battery.state, Battery.secondsLeft) : ""
 
     implicitWidth: label.implicitWidth + 12
 

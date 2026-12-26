@@ -51,13 +51,30 @@ Singleton {
         process.running = true;
     }
 
-    // A module's `exec` action (FR-MENU-01, FR-MENU-10): a plain run, except that `hyprctl dispatch`
-    // is interpreted by its stdout (see hyprDispatch).
+    // Runs a long-lived `argv`, calling `onLine(line)` for each line of its output and `onEnd()`
+    // once it stops (or could not start). It ends with the shell in the unit (the cgroup) and on an
+    // orderly exit (`quickshell kill`); a signal runs no QML, so run by hand and killed by signal its
+    // child is left running until it next writes (a script that kills an instance must kill the tree).
+    function subscribe(argv: var, onLine: var, onEnd: var): void {
+        Log.info("exec", "subscribe " + JSON.stringify(argv));
+        const process = listener.createObject(root, { argv: argv, onLine: onLine, onEnd: onEnd });
+        process.command = argv;
+        process.running = true;
+    }
+
+    // Runs `argv` in a transient service of the user manager: it gets the session's environment (the
+    // unit's PATH is reduced) and is outside the shell's cgroup, so restarting the shell does not stop
+    // it. `env --` looks the program up in that PATH. Nothing is expanded, and the exit code comes
+    // back (`--wait`); its output goes to the journal of the transient unit.
+    readonly property var _actionPrefix: ["systemd-run", "--user", "--quiet", "--collect", "--wait", "--expand-environment=no", "--", "env", "--"]
+
+    // A module's `exec` action (FR-MENU-01, FR-MENU-10), except that `hyprctl dispatch` runs directly,
+    // because it is interpreted by its stdout (see hyprDispatch).
     function runAction(argv: var, owner: string): void {
         if (argv.length >= 2 && argv[0] === "hyprctl" && argv[1] === "dispatch")
             root.hyprDispatch(argv.slice(2), null);
         else
-            root.run(argv, null, owner);
+            root.run(root._actionPrefix.concat(argv), null, owner);
     }
 
     // `hyprctl dispatch <args>`. The result is read from stdout, not from the exit code
@@ -126,6 +143,31 @@ Singleton {
         if (workingDirectory)
             context.workingDirectory = workingDirectory;
         Quickshell.execDetached(context);
+    }
+
+    Component {
+        id: listener
+
+        Process {
+            id: subscription
+
+            property var argv: []
+            property var onLine: null
+            property var onEnd: null
+
+            stdout: SplitParser {
+                onRead: data => subscription.onLine(data)
+            }
+
+            // Also the case of a program that cannot be executed, which never emits `exited`.
+            onRunningChanged: {
+                if (subscription.running)
+                    return;
+                Log.info("exec", "subscription ended " + JSON.stringify(subscription.argv));
+                subscription.onEnd();
+                Qt.callLater(() => subscription.destroy());
+            }
+        }
     }
 
     Component {

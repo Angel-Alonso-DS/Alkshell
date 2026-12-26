@@ -19,11 +19,14 @@ source "$HERE/../lib.sh"
 echo "FR-CORE-01 / FR-CONF-08: defaults and XDG path"
 start no-files - - || exit 1
 S=$(status)
-check "no files: IPC answers, the default modules are loaded, balanced profile" '.ok == true and .modules == ["battery","date","time","workspaces"] and .profile == "balanced"' "$S"
+# backlight loads only where there is a device, so it is left out of the comparison.
+check "no files: IPC answers, the default modules are loaded, balanced profile" '.ok == true and (.modules - ["backlight"]) == ["battery","cpu","cputemp","date","memory","menu","mpris","powermenu","time","window","workspaces"] and .profile == "balanced"' "$S"
 if [ "$(jq -S .config <<<"$S")" = "$(jq -S . "$FIX/defaults.json")" ]; then ok "no files: effective config equals tests/n1a/fixtures/defaults.json"; else bad "no files: effective config differs from defaults.json" "$(diff <(jq -S .config <<<"$S") <(jq -S . "$FIX/defaults.json"))"; fi
 check "no files: errors list is empty" '.errors == []' "$(errors)"
 clean_log=$(sed 's/\x1b\[[0-9;]*m//g' "$LOG")
-expect "startup log has no ERROR or CRIT line (FR-CORE-01.3)" bash -c '! grep -qE "^ *(ERROR|CRIT|FATAL)" <<<"$0"' "$clean_log"
+# Criterion (3) is about Alkshell's messages. Quickshell's own, which do not cite our QML, are not:
+# without PipeWire or NetworkManager (as in this sandbox) its backends report errors.
+expect "startup log has no ERROR or CRIT line of Alkshell (FR-CORE-01.3)" bash -c '! grep -E "^ *(ERROR|CRIT|FATAL)" <<<"$0" | grep -qvE "^ *ERROR quickshell\."' "$clean_log"
 expect "no Qt/Quickshell message cites an Alkshell QML file (FR-CORE-01.3)" \
     bash -c '! grep -v "Launching config" <<<"$0" | grep -qE "share/alkshell|\.qml"' "$clean_log"
 expect "the log carries [module] prefixes" grep -q '\[config\] loaded' <<<"$clean_log"
@@ -140,15 +143,26 @@ check "warns about the version" '.errors | length == 1 and .[0].code == "version
 stop
 
 echo "FR-SEC-07: the IPC exposes only named, read-only actions"
+EXTRA_ENV=(ALKSHELL_DEBUG=0)
 start sec config-valid.json - || exit 1
 SHOW=$(XDG_RUNTIME_DIR=$RUNTIME "$QUICKSHELL" ipc --pid "$PID" show)
-expect "ipc show lists only the named catalogue: targets popout, power, profile and shell" \
-    test "$(sort <<<"$SHOW")" = "$(printf '  function capabilities(): string\n  function close(): string\n  function errors(): string\n  function get(): string\n  function get(): string\n  function list(): string\n  function list(): string\n  function open(id: string, monitor: string): string\n  function set(id: string): string\n  function set(policy: string): string\n  function status(): string\n  function toggle(id: string, monitor: string): string\ntarget popout\ntarget power\ntarget profile\ntarget shell')"
+expect "ipc show lists only the named catalogue: targets bar, bluetooth, menu, network, notifications, popout, power, profile and shell" \
+    test "$(sort <<<"$SHOW")" = "$(printf '  function activate(): string\n  function activate(): string\n  function activate(): string\n  function capabilities(): string\n  function close(): string\n  function close(monitor: string): string\n  function errors(): string\n  function get(): string\n  function get(): string\n  function list(): string\n  function list(): string\n  function open(id: string, monitor: string): string\n  function open(monitor: string): string\n  function set(id: string): string\n  function set(policy: string): string\n  function status(): string\n  function toggle(): string\n  function toggle(id: string, monitor: string): string\n  function toggle(monitor: string): string\n  function toggleDnd(): string\ntarget bar\ntarget bluetooth\ntarget menu\ntarget network\ntarget notifications\ntarget popout\ntarget power\ntarget profile\ntarget shell')"
 out=$(ipc shell status "x; touch $W/pwned" 2>&1)
 expect "an argument is data: extra argument rejected, nothing executed" test ! -e "$W/pwned"
 out=$(ipc shell exec "touch $W/pwned2" 2>&1)
 expect "an unknown function is refused (no exec endpoint) and nothing runs" bash -c 'test ! -e "$0/pwned2" && ! jq -e .ok <<<"$1"' "$W" "$out"
 alive && ok "shell still alive" || bad "process died"
+stop
+EXTRA_ENV=()
+
+echo "ALKSHELL_DEBUG=1 adds only the target debug (garbage collection, no argument)"
+start dbg config-valid.json - || exit 1
+SHOW=$(XDG_RUNTIME_DIR=$RUNTIME "$QUICKSHELL" ipc --pid "$PID" show)
+expect "ipc show has the target debug with collect() and no other function in it" \
+    bash -c 'grep -qx "target debug" <<<"$0" && sed -n "/^target debug/,/^target /p" <<<"$0" | grep -c function | grep -qx 1 && grep -qx "  function collect(): string" <<<"$0"' "$SHOW"
+check "collect() runs the collector and answers ok" '.ok == true' "$(ipc debug collect)"
+alive && ok "shell still alive after collect" || bad "process died"
 stop
 
 # ------------------------------------------------------- state.json (harness)

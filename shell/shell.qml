@@ -3,12 +3,13 @@
 //@ pragma StateDir $BASE/alkshell
 import QtQuick
 import Quickshell
+import "bar"
 import "core"
 import "popouts"
 import "services"
 import "theme"
 
-// Startup order: Log -> Config -> ShellState -> Exec -> PowerProfiles -> ToplevelManager (Focus)
+// Startup order: Log -> Config -> ShellState -> Exec -> PowerProfiles -> Backlight -> ToplevelManager (Focus)
 // -> Modules -> Monitors -> Theme -> bars. The popout window only exists while a popout is open.
 ShellRoot {
     id: root
@@ -19,8 +20,20 @@ ShellRoot {
     Ipc {
         popout: PopoutController.status
     }
+    DebugIpc {}
     PowerIpc {}
     PopoutIpc {}
+    BarIpc {}
+    ActivateIpc {
+        moduleId: "menu"
+    }
+    ActivateIpc {
+        moduleId: "network"
+    }
+    ActivateIpc {
+        moduleId: "bluetooth"
+    }
+    NotificationsIpc {}
     PopoutHost {}
 
     Variants {
@@ -49,6 +62,11 @@ ShellRoot {
         ShellState.init();
         Exec.init();
         PowerProfiles.init();
+        Backlight.init();
+        Audio.init();
+        NetworkStatus.init();
+        BluetoothStatus.init();
+        SwayNc.init();
         Focus.init();
         Modules.start();
         Monitors.init();

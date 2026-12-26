@@ -2,6 +2,7 @@ pragma Singleton
 
 import QtQuick
 import Quickshell
+import "Groups.js" as Groups
 import "../modules/registry.js" as Registry
 import "../popouts/registry.js" as Popouts
 
@@ -22,13 +23,13 @@ Singleton {
     property var failed: []
     // Ids found in a list but missing from the registry (discarded): structured warnings.
     property var unknown: []
-    // Ids not loaded because the capability they need is missing: [{ id, capability }].
+    // Ids not loaded because the capability they need is missing: [{ id, capability, hardware }].
     property var unavailable: []
     // `popout` actions of modules without a popout (discarded): structured warnings.
     property var discarded: []
 
     // Warnings and errors in the same shape as Config.issues.
-    readonly property var problems: root.unknown.concat(root.discarded, root.unavailable.map(u => ({
+    readonly property var problems: root.unknown.concat(root.discarded, root.unavailable.filter(u => !u.hardware).map(u => ({
                 level: "warn",
                 code: "capability-missing",
                 module: u.id,
@@ -44,9 +45,9 @@ Singleton {
         return Object.prototype.hasOwnProperty.call(Registry.MODULES, id);
     }
 
-    // Drops ids outside the registry; the list is otherwise unchanged.
+    // Drops ids outside the registry and the marks beside them; otherwise unchanged.
     function cleanList(ids: var): var {
-        return ids.filter(id => root.known(id));
+        return Groups.clean(ids, id => root.known(id));
     }
 
     // Reads the configuration (Config must be loaded) and starts loading the enabled modules.
@@ -61,6 +62,8 @@ Singleton {
                 continue;
             for (const zone of root.zones) {
                 for (const id of (lists[zone] || [])) {
+                    if (Groups.isMark(id))
+                        continue;
                     if (!root.known(id)) {
                         const path = "monitors." + connector + ".modules." + zone;
                         const message = path + ": unknown module \"" + id + "\"; discarded";
@@ -95,12 +98,14 @@ Singleton {
     }
 
     // What a click on the module does: `{ type: "exec", argv }`, `{ type: "popout" }` or null.
-    // The configured action wins unless it was discarded; otherwise the module's own default
-    // (`defaultAction`, "popout" or ""), which needs a popout to exist.
+    // The configured action wins unless it was discarded; otherwise the fixed `exec` default of the
+    // registry, or the module's own (`defaultAction`, "popout" or ""), which needs a popout to exist.
     function actionFor(id: string, defaultAction: string): var {
         const configured = Config.effective.modules[id] ? Config.effective.modules[id].action : undefined;
         if (configured && !(configured.type === "popout" && !root.hasPopout(id)))
             return configured;
+        if (Object.prototype.hasOwnProperty.call(Registry.DEFAULT_ACTIONS, id))
+            return { type: "exec", argv: Registry.DEFAULT_ACTIONS[id] };
         return defaultAction === "popout" && root.hasPopout(id) ? { type: "popout" } : null;
     }
 
@@ -123,9 +128,10 @@ Singleton {
         return capability === "" ? "available" : Capabilities.state(capability);
     }
 
-    // Source URL of a registered module.
+    // Source URL of a registered module. It must be a URL of the shell's own scheme (qs:@/…): a
+    // module loaded from a file path (Quickshell.shellPath) gets its own instance of every singleton.
     function sourceFor(id: string): url {
-        return Quickshell.shellPath("modules/" + Registry.MODULES[id]);
+        return Qt.resolvedUrl("../modules/" + Registry.MODULES[id]);
     }
 
     // The bars (one Loader per module and per bar) report here. Several bars report the same
@@ -137,13 +143,18 @@ Singleton {
         Log.info("module:" + id, "loaded");
     }
 
-    // A module that needs a capability the system lacks is not loaded: one warning per id.
+    // A module that needs a capability the system lacks is not loaded: one line per id, a warning
+    // (also in `problems`) unless what is missing is hardware.
     function reportUnavailable(id: string): void {
         if (root.unavailable.some(u => u.id === id))
             return;
         const capability = root.requirement(id);
-        root.unavailable = root.unavailable.concat([{ id: id, capability: capability }]);
-        Log.warn("module:" + id, "not loaded: the \"" + capability + "\" capability is not available");
+        const hardware = Capabilities.isHardware(capability);
+        root.unavailable = root.unavailable.concat([{ id: id, capability: capability, hardware: hardware }]);
+        if (hardware)
+            Log.info("module:" + id, "not loaded: this machine has no " + capability);
+        else
+            Log.warn("module:" + id, "not loaded: the \"" + capability + "\" capability is not available");
     }
 
     function reportFailed(id: string, error: string): void {

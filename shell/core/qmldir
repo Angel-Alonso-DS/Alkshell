@@ -8,4 +8,5 @@ singleton Modules 1.0 Modules.qml
 singleton Monitors 1.0 Monitors.qml
 singleton Problems 1.0 Problems.qml
 singleton ShellState 1.0 ShellState.qml
+DebugIpc 1.0 DebugIpc.qml
 Ipc 1.0 Ipc.qml

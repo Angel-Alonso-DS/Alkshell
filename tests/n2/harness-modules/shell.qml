@@ -66,7 +66,7 @@ ShellRoot {
             });
         }
 
-        // The blocks of a zone ("left", "center", "right") and its closing divider.
+        // The blocks of a zone ("left", "center", "right").
         function zone(name: string): string {
             const z = name === "left" ? left : (name === "center" ? center : right);
             return JSON.stringify({
@@ -74,12 +74,11 @@ ShellRoot {
                             id: b.moduleId,
                             shown: b.shown,
                             tone: b.tone,
-                            glyph: b.openingGlyph,
-                            color: String(b.openingColor),
-                            background: String(b.openingBackground)
-                        })),
-                closing: { glyph: z.closingGlyph, color: String(z.closingColor) }
-            });
+                            open: { glyph: b.openingGlyph, color: String(b.openingColor), background: String(b.openingBackground) },
+                            close: { glyph: b.closingGlyph, color: String(b.closingColor) },
+                            background: String(b.button.color)
+                        }))
+                });
         }
 
         // Pure module logic with injected values. `args` is {"a": [...]}; dates are

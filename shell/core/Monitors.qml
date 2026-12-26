@@ -40,9 +40,15 @@ Singleton {
         root.bars = root.bars.concat([window]);
     }
 
+    // A bar is being destroyed (its monitor went away): without this the list keeps a dead reference
+    // and `barGeometry` throws on it.
+    function dropBar(window: var): void {
+        root.bars = root.bars.filter(b => b !== window);
+    }
+
     // Connector, width and height the compositor gave each existing bar.
     function barGeometry(): var {
-        return root.bars.filter(b => b !== null && b !== undefined).map(b => ({ screen: b.screen.name, width: b.width, height: b.height, indicator: b.indicatorState }));
+        return root.bars.filter(b => b !== null && b !== undefined).map(b => ({ screen: b.screen.name, width: b.width, height: b.height, visible: b.shown, indicator: b.indicatorState, zones: b.zoneState, blocks: b.boxes() }));
     }
 
     // FR-COMP-11: the active renderer, logged once, when the first window reports it.

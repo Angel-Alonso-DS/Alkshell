@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "monitors": {
+    "default": {
+      "modules": {
+        "left": ["fa", "fb", "fade-out", "fc", "fade-in", "fa", "fb"],
+        "center": ["fa", "hidden", "fade-out", "fc", "fade-in", "hidden", "fb", "nope", "fade-out"],
+        "right": ["fa", "fd", "fc", "fade-out", "fd"]
+      }
+    }
+  },
+  "modules": { "fd": { "tone": "none" } }
+}

@@ -16,10 +16,16 @@ let
   configFile = config.xdg.configFile."alkshell/config.json".source;
 
   # Declared PATH of the unit (FR-DIST-04). N0 only needs systemd-run (R7);
-  # the remaining runtime tools are added with the milestones that use them.
+  # the remaining runtime tools are added with the milestones that use them (N3: brightnessctl,
+  # wpctl and swaync-client; SwayNC itself is the session's; iproute2: `ip`, the address in the network
+  # tooltip, FR-BAR-11).
   runtimeDeps = [
     pkgs.coreutils
     pkgs.systemd
+    pkgs.brightnessctl
+    pkgs.wireplumber
+    pkgs.swaynotificationcenter
+    pkgs.iproute2
   ];
 in
 {
@@ -52,6 +58,15 @@ in
       description = ''
         Icon theme, passed to the shell as `QS_ICON_THEME` (FR-CONF-18, FR-COMP-12).
         Changing it restarts the shell.
+      '';
+    };
+
+    debug = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+      description = ''
+        Write debug messages to the journal (`ALKSHELL_DEBUG=1`), for instance one line per
+        poll of the bar indicators.
       '';
     };
 
@@ -115,7 +130,8 @@ in
           "QS_DISABLE_CRASH_HANDLER=1"
           # The system profile comes last, so hyprctl and uwsm are the system's (FR-DIST-04).
           "PATH=${lib.makeBinPath runtimeDeps}:/run/current-system/sw/bin"
-        ];
+        ]
+        ++ lib.optional cfg.debug "ALKSHELL_DEBUG=1";
 
         UnsetEnvironment = [
           "QT_QPA_PLATFORMTHEME"

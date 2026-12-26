@@ -15,7 +15,8 @@ Singleton {
     // Distance kept to the screen edges when a popout is near one (FR-MENU-08).
     readonly property int edgeMargin: 4
 
-    // The open popout, or null: { id, monitor, window (the bar), left (px, in window coordinates),
+    // The open popout, or null: { id, monitor, window (the bar), item (the button, or null), left (px, in window
+    // coordinates, when it opened; the window follows the button after that),
     // width, originX/originY (the bar window's origin, global), module ([x, y, w, h] global, or null) }.
     // Replaced as a whole, never edited.
     property var current: null
@@ -50,14 +51,20 @@ Singleton {
     // Returns { ok, monitor } or an error.
     function chooseMonitor(monitor: string): var {
         if (monitor !== "") {
-            return root.barOf(monitor) === null ? root.error("no bar on monitor \"" + monitor + "\"") : { ok: true, monitor: monitor };
+            const bar = root.barOf(monitor);
+            if (bar === null)
+                return root.error("no bar on monitor \"" + monitor + "\"");
+            return bar.shown ? { ok: true, monitor: monitor } : root.error("the bar on monitor \"" + monitor + "\" is hidden");
         }
         const active = Focus.activeMonitor;
-        if (active !== "" && root.barOf(active) !== null)
-            return { ok: true, monitor: active };
-        const first = Monitors.bars.find(b => b !== null && b !== undefined);
+        const current = active !== "" ? root.barOf(active) : null;
+        if (current !== null) {
+            // A popout hangs from its bar: there is nothing to anchor to while it is hidden.
+            return current.shown ? { ok: true, monitor: active } : root.error("the bar on monitor \"" + active + "\" is hidden");
+        }
+        const first = Monitors.bars.find(b => b !== null && b !== undefined && b.shown);
         if (!first)
-            return root.error("there is no bar to anchor the popout to");
+            return root.error(Monitors.bars.some(b => b !== null && b !== undefined) ? "every bar is hidden" : "there is no bar to anchor the popout to");
         Log.info("popout", active === "" ? "the compositor does not report an active monitor; using " + first.screen.name : "the active monitor " + active + " has no bar; using " + first.screen.name);
         return { ok: true, monitor: first.screen.name };
     }
@@ -103,7 +110,7 @@ Singleton {
         if (!first)
             root._close("replaced");
         Focus.opened(first);
-        root.current = { id: id, monitor: chosen.monitor, window: bar, left: left, width: width, originX: originX, originY: originY, module: module };
+        root.current = { id: id, monitor: chosen.monitor, window: bar, item: item, left: left, width: width, originX: originX, originY: originY, module: module };
         Log.info("popout", "open id=" + id + " monitor=" + chosen.monitor);
         grabCheck.restart();
         return { ok: true, id: id, monitor: chosen.monitor };
@@ -117,7 +124,7 @@ Singleton {
         return root.open(id, monitor, item);
     }
 
-    // Reasons: escape, button, toggle, ipc, grab-cleared, error.
+    // Reasons: escape, button, toggle, ipc, grab-cleared, bar-hidden, error.
     function close(reason: string): var {
         const cur = root.current;
         root._close(reason);

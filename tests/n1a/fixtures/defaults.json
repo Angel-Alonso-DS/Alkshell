@@ -17,15 +17,30 @@
       "height": 42,
       "modules": {
         "left": [
-          "workspaces"
+          "menu",
+          "workspaces",
+          "window"
         ],
         "center": [
+          "cputemp",
+          "memory",
+          "cpu",
+          "fade-out",
           "power",
+          "fade-in",
           "time",
-          "date"
+          "date",
+          "network",
+          "bluetooth"
         ],
         "right": [
-          "battery"
+          "mpris",
+          "audio",
+          "backlight",
+          "battery",
+          "fade-out",
+          "notifications",
+          "powermenu"
         ]
       }
     }
