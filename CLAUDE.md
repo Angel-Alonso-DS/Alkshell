@@ -94,10 +94,9 @@ tests/, docs/
 
 Abiertos: S1 (solo el recurso a hicolor; el aviso de tema inexistente está verificado) · S2 escala 1,5.
 Abiertos de N3:
-- Tooltip sobre `PopupWindow` sin grab: hover, foco y memoria en Hyprland (se verifica en la etapa 0).
-- Pruebas de sway headless y dbusmock en ubuntu-latest (CI).
+- Pruebas de sway headless y dbusmock en ubuntu-latest (CI, FR-DIST-07): se comprueban en la PR de N3.
 
-Verificados: S3, S4, S5, S6, S7 (FR-MENU-17/06 y D5 en M0), S8, S9 y S10.
+Verificados: S3, S4, S5, S6, S7 (FR-MENU-17/06 y D5 en M0), S8, S9 y S10; y, en N3, el tooltip sobre `PopupWindow` sin grab (hover, foco y memoria en Hyprland, `tests/n3/local/tooltip.sh`).
 
 ## IPC (etapa 4, aprobada)
 
@@ -143,7 +142,7 @@ Patrón de IPC: el target vive en la capa que posee lo que maneja (`PowerIpc` en
 - Popouts: sin animación en M0 (`popouts.<id>.animation` se acepta en el esquema y se ignora). `animations` y `shadows` de los perfiles siguen provisionales.
 - El popout de energía se queda abierto tras elegir una política (decisión del usuario).
 - Glifo del módulo `power`: U+E843, el mismo que `custom/distro` en `waybar.nix` (config-of-nixos c14eed5, desktop y laptop). (La etapa 2 usó U+F313 por error.)
-- Tooltips de la hora (12 h) y de la batería: aplazados a la barra completa (Quickshell 0.3.0 no tiene tipo de tooltip público).
+- Tooltips de la hora y de la batería: aplazados en M0 y hechos en N3 (FR-BAR-11).
 - FR-MENU-09 (criterio final): tras 300 ciclos de apertura y cierre, la mediana de la Pss de los ciclos 291–300 supera en menos de 512 kB a la de los ciclos 141–150, y el registro de la shell no tiene avisos. (El calendario sigue calentando hasta cerca del ciclo 150; por eso la ventana de referencia es 141–150.)
 - Calendario (popout `date`): solo vista de mes (sin vista de año); semana desde el lunes; nombres de meses y días en inglés, fijos (no dependen del locale); la página se fija al abrir el popout (un cambio de día mueve «hoy», no la página); izquierda y derecha cambian de mes, Enter vuelve al mes actual, Escape cierra.
 
@@ -195,9 +194,10 @@ Reglas y criterios: especificación rev 292 (FR-BAR-04 detalle de N3, FR-BAR-08 
 - Un módulo elástico mide su texto con `TextMetrics`, y su ancho natural no lee nunca el recortado: con `Text.implicitWidth` o `body.width` hay bucle de bindings (2026-12-16).
 - El `HoverHandler` de la barra va en un ancestro del contenido (`Bar.qml`). En un hermano por debajo, el `HoverHandler` de cada bloque se queda con el puntero y la barra solo lo veía en los huecos: el modo `auto` se ocultaba con el puntero sobre un bloque (medido con un puntero real en sway; `11787b7` tenía el mismo defecto y pasaba `session.sh` porque `x=960` caía en un hueco).
 - La posición de la central y el hueco de cada lado se calculan en un solo binding (`Bar.qml`, `content.room`): por separado, un lado usaba durante un instante el ancho nuevo con la posición antigua y ocultaba bloques (medido el 2026-12-16).
-- Tooltip siempre mapeado (2026-12-20): el `PopupWindow` se crea con la barra y no se desmapea; ocultarlo es no dibujar (`open`, texto vacío, rectángulo oculto) y quedar en 1×1 bajo el extremo izquierdo de la barra, con la región de entrada vacía (sin el 1×1 conservaba el último fotograma recortado: lo vio `n3`). En sway, cambiar solo `visible` u `opacity` del rectángulo no repinta el popup: lo que lo repinta es el cambio de texto y de tamaño al aparecer. En 1000 y 3000 ciclos la memoria que no es de archivos (anon, JS, wl_shm) se queda plana tras el calentamiento (+0,5 MB, igual a 1000 que a 3000 ciclos), frente a +1,7 MB y subiendo con desmapear en cada ciclo. Falta medirlo en Hyprland.
+- Tooltip siempre mapeado (2026-12-20): el `PopupWindow` se crea con la barra y no se desmapea; ocultarlo es no dibujar (`open`, texto vacío, rectángulo oculto) y quedar en 1×1 bajo el extremo izquierdo de la barra, con la región de entrada vacía (sin el 1×1 conservaba el último fotograma recortado: lo vio `n3`). En sway, cambiar solo `visible` u `opacity` del rectángulo no repinta el popup: lo que lo repinta es el cambio de texto y de tamaño al aparecer. En 1000 y 3000 ciclos la memoria que no es de archivos (anon, JS, wl_shm) se queda plana tras el calentamiento (+0,5 MB, igual a 1000 que a 3000 ciclos), frente a +1,7 MB y subiendo con desmapear en cada ciclo. En Hyprland (`MEM_ONLY=1 tooltip.sh 3000` sobre `time`, desktop) la pendiente de los ciclos 1501–3000 fue −0,10 kB/ciclo, el máximo +11 kB sobre el reposo y tras dos `gc` −353 kB, sin avisos (criterio de FR-BAR-11, especificación rev 324).
 - Caída al destruir una barra con el tooltip mapeado (2026-12-21): volcado del laptop (Hyprland, `quickshell -p ./shell`), SIGSEGV en `QGuiApplicationPrivate::processExposeEvent` ← `QWindow::setVisible` ← `ProxyWindowBase::setVisibleDirect` ← `PopupAnchor::onWindowDestroyed` ← destructor de la barra. Un `PopupWindow` mapeado cuya ventana ancla muere se desmapea desde dentro del destructor de esa ventana. Con sway headless no se reproduce (40 paradas con `quickshell kill` y monitor quitado, con el tooltip oculto y visible, sin caída); la causa sale de la traza, no de una repetición. `Tooltip.detach()` (llamado en `Component.onDestruction` de la barra) lo desmapea antes. En Hyprland 0.55.4 (`tests/n3/local/hypr-teardown.sh`, monitor headless simulado, 10 ejecuciones por caso) ni `eb25d9f` ni `a9745ee` caen con la instancia de prueba (rc 0, sin volcados nuevos): no se reprodujo allí, así que `detach()` no queda demostrado como la corrección. Además `Monitors.bars` conservaba la barra del monitor quitado y `shell status` fallaba hasta reiniciar (`Monitors.dropBar`).
 - Tooltip y popout siguen a su bloque (2026-12-17): su `anchor.rect` es un binding sobre la cadena de `x` de los ancestros del botón (`bar/Place.js`; `mapToItem` no es reactivo), así que se recolocan cuando la zona cambia de ancho, sin cerrarse. Verificado en sway (`media.sh`, ±1,5 px); en Hyprland, `xdg_popup.reposition`, a comprobar con `tooltip.sh`.
+- Contenido de los tooltips (FR-BAR-11, aprobado): formatos de `tooltip-format` de `waybar.nix`, en inglés y desde `modules/Format.js`; sin tooltip si el módulo no existe por hardware. `time` `07:55 PM`; `battery` `Discharging: 1h 0min`, `Charging: 0h 45min`, `Fully charged`, `Not charging`, `Empty`; `memory` `Memory: 6/15 GiB`; `power` `Power profile: <política>`; `network` Wi-Fi `Network: x`, `IP: a/len`, `Signal: N%`, cable `Ethernet` más `IP:`, `Disconnected`, `Wi-Fi disabled`; `bluetooth` `Device: <nombre>` por dispositivo, `No device connected`, `Bluetooth off`; `audio` `Output: <descripción del sink>`. Desviaciones de Waybar: `power` usa el nombre de política de la shell (`normal`, no el `balanced` de ppd); el cable muestra la IP en lugar de la puerta de enlace; Bluetooth no distingue rfkill de apagado. La IP la da `ip -j -4 addr show` (`iproute2` en `runtimeDeps`; `services/NetParse.js`) y se relee al cambiar de dispositivo o estado y cada vez que el tooltip de `network` va a aparecer (`Block.pointerOver` llama a `tooltipRequested()` del módulo), sin sondeo.
 - Rueda (audio y backlight, `modules/WheelSteps.qml`): el ángulo se acumula y se da un paso (5 %) por cada ±120, en el sentido de la suma y conservando el resto. Qt convierte 1 px de scroll continuo (touchpad) en 12 unidades: 10 px de recorrido son un paso. Una pasada larga del dedo da decenas de pasos; no es un fallo de acumulación (probado con `tests/pointer.py`, `scroll` y `wheel`, 2026-12-18).
 - Procesos de `Exec.subscribe` (`swaync-client -swb`): terminan con la shell en la unidad (cgroup) y en una salida ordenada (`quickshell kill`, verificado el 2026-12-16); en una instancia a mano matada con una señal quedan huérfanos, porque ninguna señal ejecuta QML (decenas en el laptop tras las pruebas). Los scripts matan el árbol (`kill_tree`).
 - Bluetooth sin hardware (2026-12-17): `Quickshell.Bluetooth` avisa («Failed to create DBusObjectManagerInterface for org.bluez») al crear su gestor de objetos si `org.bluez` no tiene dueño en el bus del sistema. `BluetoothStatus` lo comprueba antes (`busctl … NameHasOwner`) y no toca `Bluetooth` si no lo tiene; una conexión de adaptador en caliente sin `bluetoothd` en marcha no se detecta hasta reiniciar la shell.
@@ -212,6 +212,14 @@ Reglas y criterios: especificación rev 292 (FR-BAR-04 detalle de N3, FR-BAR-08 
 
 - Launcher (hito propio): `Exec.launchEntry` usa `uwsm app --` en modo *scope* (o `systemd-run --scope`), que hereda el PATH reducido de la unidad; las aplicaciones abiertas desde el launcher lo tendrían recortado (verificado con `printenv` el 2026-12-16).
 
+## Límites conocidos (cierre de N3)
+
+- Sin reproductor activo, `playerctld` hace que Quickshell registre avisos `quickshell.dbus.properties … NoActivePlayer`; no se pueden evitar desde QML (la shell lo descarta como reproductor, ver Etapa C).
+- Bluetooth no distingue rfkill de apagado (un solo texto `Bluetooth off`).
+- qmllint: 34 avisos conocidos, todos limitaciones del linter (lista en «Restricciones técnicas»).
+- Rueda sobre workspaces (FR-BAR-02): fuera de la v1 (ver abajo).
+- La zona central no oculta bloques si no cabe. Un `PanelWindow` destruido con el tooltip mapeado cayó una vez en el laptop; `Tooltip.detach()` es la mitigación, no se reprodujo en Hyprland ni en sway.
+
 ## Desviaciones conocidas
 
 - Rueda sobre workspaces (FR-BAR-02): fuera de N3; depende del plugin split-cycleworkspaces y no se ha comprobado su equivalente `hl.dsp.*`.
@@ -219,3 +227,12 @@ Reglas y criterios: especificación rev 292 (FR-BAR-04 detalle de N3, FR-BAR-08 
 ## Hitos (etapa 5, aprobada)
 
 N0 Esqueleto → N1 Núcleo → N2 Barra base → M0 Popouts y energía → N3 Barra completa. Después: launcher, M1 (audio, red, Bluetooth), M3 (fondos) y los V1-deseable que el usuario decida. Cada hito se cierra con la aprobación del usuario.
+
+Estado: N0, N1, N2 y M0 cerrados. N3 (rama `n3-bar-full`): implementado y verificado por el usuario en desktop y laptop; solo falta FR-DIST-07 (CI), que se comprueba en la PR.
+
+## Instancias de prueba y rebuild
+
+- Instancia a mano: el `quickshell` real, no el envoltorio (`bin/alkshell` fija `QS_CONFIG_PATH`, que excluye `--id` y `--pid`): `QT_QPA_PLATFORM=wayland QT_QUICK_BACKEND=software quickshell -p shell`, sin `QT_QPA_PLATFORMTHEME`, con `ALKSHELL_DEBUG=1` si hacen falta los mensajes, `TZDIR` del gestor de usuario y su propio `XDG_CONFIG_HOME`/`XDG_STATE_HOME`. El ejecutable de la unidad sale de `systemctl --user show alkshell -p ExecStart` (es el envoltorio).
+- IPC contra una instancia: `quickshell ipc --id <id> call shell status` (el id sale de `quickshell list --all`) o `--pid <pid>`; ambos verificados el 2026-12-26. `alkshell ipc --id …` falla («Instance Selection excludes Config Selection»).
+- Rebuild con el Alkshell local, sin push ni tocar `flake.nix`: `sudo nixos-rebuild test --flake ~/nixos#<host> --override-input alkshell "git+file://<ruta del repo>?ref=<rama>&rev=<commit>" --no-write-lock-file`. El flake solo ve archivos con seguimiento de git (uno nuevo sin `git add` falta en el paquete). En las pruebas nunca `switch`.
+- Pruebas locales de N3 (las ejecuta el usuario en Hyprland): `tests/n3/local/{tooltip,perf,media,session,indicators,mechabar,hypr-teardown}.sh`.
