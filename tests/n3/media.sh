@@ -31,6 +31,9 @@ for name in org.freedesktop.NetworkManager org.bluez; do
     poll 10 busctl --address="$ADDR" status "$name" || bad "mock $name did not register"
 done
 poll 10 busctl --address="$ADDR" status org.mpris.MediaPlayer2.test || bad "mock player did not register"
+python3 -m dbusmock org.mpris.MediaPlayer2.playerctld /org/mpris/MediaPlayer2 org.mpris.MediaPlayer2 >"$M/playerctld.log" 2>&1 &
+PIDS+=("$!")
+poll 10 busctl --address="$ADDR" status org.mpris.MediaPlayer2.playerctld || bad "mock playerctld did not register"
 mock() { python3 "$HERE/mock.py" "$@"; }
 # NetworkManager mock: an activated wired device (state 100).
 nm() { busctl --address="$ADDR" call org.freedesktop.NetworkManager /org/freedesktop/NetworkManager org.freedesktop.DBus.Mock "$@" >/dev/null; }
@@ -47,6 +50,7 @@ nm AddActiveConnection aoooss 1 $DEV/mock_wifi /org/freedesktop/NetworkManager/S
 nm_set() { busctl --address="$ADDR" call org.freedesktop.NetworkManager "$1" org.freedesktop.DBus.Mock UpdateProperties 'sa{sv}' "$2" 1 "$3" "$4" "$5" >/dev/null; }
 # The player exists before the shell starts; stopped, so hidden.
 mock player add Song Artist Stopped
+MOCK_PLAYER=playerctld mock player add Song Proxy Stopped
 
 # swaync-client: state in $M/swaync.state, calls in $M/swaync.log; up while $M/swaync.up exists.
 cat >"$M/stubs/swaync-client" <<STUB
@@ -140,7 +144,7 @@ ipc harness tap mpris "" >/dev/null
 shows "a left click pauses, through MPRIS" mpris ".text == \"$(glyph F040A) Song - Artist\""
 ipc harness tap mpris "" >/dev/null
 shows "and another one resumes" mpris ".text == \"$(glyph F03E4) Song - Artist\""
-expect "without running any program" bash -c '! grep -qE "\[module:mpris\] exec action|playerctl" "$0"' "$LOG"
+expect "without running any program" bash -c '! grep -qE "\[module:mpris\] exec action|\bplayerctl\b" "$0"' "$LOG"
 ipc harness pointer mpris true "" >/dev/null
 check "hover changes the text" '.color == "#bfcdedeb"' "$(module mpris)"
 ipc harness pointer mpris false "" >/dev/null
@@ -153,6 +157,19 @@ shows "cut at 60 characters with an ellipsis" mpris '(.text | length) <= 61 and 
 mock player set 'Song' 'Artist' Stopped
 shows "a stopped player hides it" mpris '.shown == false'
 expect "nothing from the title was executed (FR-SEC-03)" test ! -e "$M/pwned"
+
+# playerctld mirrors whichever player it thinks is active: the shell does not take it as a player.
+MOCK_PLAYER=playerctld mock player set Song Proxy Playing
+sleep 1
+check "playerctld alone, playing, does not show the module" '.shown == false' "$(module mpris)"
+mock player set 'Song' 'Artist' Playing
+shows "with a real player too, the real one is shown" mpris ".text == \"$(glyph F03E4) Song - Artist\""
+ipc harness tap mpris "" >/dev/null
+shows "a click pauses the real player" mpris ".text == \"$(glyph F040A) Song - Artist\""
+expect "and not playerctld, which is still playing" bash -c 'busctl --address="$1" get-property org.mpris.MediaPlayer2.playerctld /org/mpris/MediaPlayer2 org.mpris.MediaPlayer2.Player PlaybackStatus | grep -q Playing' _ "$ADDR"
+MOCK_PLAYER=playerctld mock player set Song Proxy Stopped
+mock player set 'Song' 'Artist' Stopped
+shows "hidden again with both stopped" mpris '.shown == false'
 
 echo "FR-BAR-04 / 09: notifications"
 shows "a bell, no count" notifications ".text == \"$(glyph F009A)\""

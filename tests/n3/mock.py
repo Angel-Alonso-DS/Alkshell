@@ -1,10 +1,11 @@
 """Drives the dbusmock services of the media tests (media.sh).
 
-mock.py player add|set <title> <artist> <Playing|Paused|Stopped>
+mock.py player add|set <title> <artist> <Playing|Paused|Stopped>   (MOCK_PLAYER=<name>: another service)
 mock.py nm ethernet|wifi <strength>|wifi-off|none
 mock.py bt add|remove|power <true|false>|connect
 """
 
+import os
 import sys
 
 import dbus
@@ -15,7 +16,8 @@ PLAYER = "org.mpris.MediaPlayer2.Player"
 
 def player(args):
     bus = dbus.SessionBus()
-    obj = bus.get_object("org.mpris.MediaPlayer2.test", "/org/mpris/MediaPlayer2")
+    # MOCK_PLAYER names another service (for instance playerctld, the proxy).
+    obj = bus.get_object("org.mpris.MediaPlayer2." + os.environ.get("MOCK_PLAYER", "test"), "/org/mpris/MediaPlayer2")
     mock = dbus.Interface(obj, MOCK)
     action, title, artist, status = args
     metadata = dbus.Dictionary(
