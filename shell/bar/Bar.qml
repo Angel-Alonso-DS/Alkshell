@@ -30,7 +30,7 @@ PanelWindow {
                 if (!b || !b.shown)
                     continue;
                 const p = b.button.mapToItem(null, 0, 0);
-                out.push({ id: b.moduleId, x: p.x + Theme.sideMargin, y: p.y, width: b.button.width, height: b.button.height });
+                out.push({ id: b.moduleId, x: p.x + Theme.sideMargin, y: p.y, width: b.button.width, height: b.button.height, tone: b.tone });
             }
         }
         return out;

@@ -40,6 +40,9 @@ EXTRA_ENV+=(T_PROC="$F/proc" T_SYS="$F/sys")
 start session - - harness || exit 1
 ready || bad "the bar did not come up"
 check "default lists" '.config.monitors.default.modules | .left == ["menu","workspaces","window"] and .center == ["cputemp","memory","cpu","fade-out","power","fade-in","time","date","network","bluetooth"] and .right == ["mpris","audio","backlight","battery","fade-out","notifications","powermenu"]' "$(status)"
+TONES='.date == "b" and .time == "c" and .power == "accent" and .menu == "none" and .window == "none" and .powermenu == "none"'
+for _ in $(seq 1 50); do status | jq -e ".bars[0].blocks | map({(.id): .tone}) | add | $TONES" >/dev/null 2>&1 && break; sleep 0.1; done
+check "each block in shell status carries its tone" "$TONES" "$(status | jq -c '.bars[0].blocks | map({(.id): .tone}) | add')"
 shows "menu shows its glyph" menu ".shown and .text == \"$(glyph F40E)\""
 shows "powermenu shows its glyph, in the accent colour" powermenu ".shown and .text == \"$(glyph 23FB)\" and .color == \"#68dddd\""
 shows "window says Desktop without a window" window '.shown and .text == "Desktop"'

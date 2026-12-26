@@ -6,6 +6,14 @@
 # Checks that the zones do not overlap (shell status) with long titles, then captures the alkshell bar and the Waybar bar of every monitor, one PNG each, and asks you to compare
 # them. It only reads: it does not start, stop or configure either bar. Start Waybar yourself if it is not
 # running (with both up, one sits below the other).
+#
+# FR-BAR-05 colours, from pixels: on every monitor whose alkshell bar is shown, (1) one interior pixel of each
+# block (2 px under its top edge, in the middle: far from the text) is compared with the tone `shell status`
+# reports for that block, +-2 per channel (toneA #0A131D, toneB #122131, toneC #1C2D3E, accent #68DDDD; tone `none` has no
+# background and is skipped); (2) one pixel in the widest gap between blocks, at mid height, is compared with
+# 0.8 * #0A131D + 0.2 * C +-2 per channel, where C is the same pixel with the bar closed (`bar close`, taken on
+# an empty workspace: it asks you to switch to one) and the bar is opened again afterwards. Each failure prints
+# the measured colour. The only thing it changes is that bar close/open (an "auto" bar is skipped).
 OUT=${OUT:-/tmp/alkshell-n3-mechabar-$(hostname)}
 mkdir -p "$OUT"
 PASS=0 FAIL=0
@@ -46,6 +54,103 @@ ask "Centre: temperature, memory and cpu joined with U+E0B6 caps, then ▓▒; t
 ask "Then ▒▓ opens the time, and time and date join with U+E0B4?"
 ask "Right: the backlight and battery group ends in ▓▒ (laptop); the power menu button without a background?"
 ask "Same tones block by block, and dividers of the same size as Waybar's?"
+
+echo "FR-BAR-05 colours (pixels)"
+TONE_A=0A131D TONE_B=122131 TONE_C=1C2D3E TONE_ACCENT=68DDDD BAR_BG=0A131D
+PX=$OUT/pixels.py
+cat >"$PX" <<'PY'
+import json, sys
+
+def read_ppm(path):
+    data = open(path, "rb").read()
+    fields, pos = [], 0
+    while len(fields) < 4:
+        while data[pos:pos + 1].isspace():
+            pos += 1
+        start = pos
+        while not data[pos:pos + 1].isspace():
+            pos += 1
+        fields.append(data[start:pos])
+    pos += 1
+    assert fields[0] == b"P6" and fields[3] == b"255", fields
+    return int(fields[1]), int(fields[2]), data[pos:]
+
+def hexrgb(h):
+    return [int(h[i:i + 2], 16) for i in (0, 2, 4)]
+
+def fmt(c):
+    return "#%02x%02x%02x" % tuple(c)
+
+mode, ppm, statusf, screen, ox, oy = sys.argv[1:7]
+ox, oy = int(ox), int(oy)  # the bar window's origin on the monitor, logical px
+bar = next(b for b in json.load(open(statusf))["bars"] if b["screen"] == screen)
+w, h, px = read_ppm(ppm)
+sc = w / bar["width"]
+
+def at(img, lx, ly):
+    x, y = int(round(lx * sc)), int(round(ly * sc))
+    i = (y * img[0] + x) * 3
+    return list(img[2][i:i + 3]), x, y
+
+img = (w, h, px)
+fails = 0
+if mode == "tones":
+    palette = {"a": hexrgb(sys.argv[7]), "b": hexrgb(sys.argv[8]), "c": hexrgb(sys.argv[9]), "accent": hexrgb(sys.argv[10])}
+    for b in bar["blocks"]:
+        if b.get("tone") not in palette:
+            continue
+        got, x, y = at(img, ox + b["x"] + b["width"] / 2, oy + b["y"] + 2)
+        want = palette[b["tone"]]
+        good = all(abs(g - t) <= 2 for g, t in zip(got, want))
+        fails += not good
+        print("%s %s tone %s: want %s, measured %s at (%d,%d)" % ("ok  " if good else "FAIL", b["id"], b["tone"], fmt(want), fmt(got), x, y))
+else:
+    closed = read_ppm(sys.argv[7])
+    bg = hexrgb(sys.argv[8])
+    blocks = sorted(bar["blocks"], key=lambda b: b["x"])
+    gaps = [(blocks[i + 1]["x"] - (blocks[i]["x"] + blocks[i]["width"]), blocks[i]["x"] + blocks[i]["width"]) for i in range(len(blocks) - 1)]
+    gaps = [g for g in gaps if g[0] >= 20]
+    if not gaps:
+        print("SKIP no gap of 20 px or more between blocks")
+        sys.exit(2)
+    width, start = max(gaps)
+    lx, ly = ox + start + width / 2, oy + bar["height"] / 2
+    got, x, y = at(img, lx, ly)
+    under, _, _ = at(closed, lx, ly)
+    want = [int(round(0.8 * a + 0.2 * c)) for a, c in zip(bg, under)]
+    good = all(abs(g - t) <= 2 for g, t in zip(got, want))
+    fails += not good
+    print("%s gap pixel (%d,%d): C (bar closed) %s, want 0.8*%s + 0.2*C = %s, measured %s" % ("ok  " if good else "FAIL", x, y, fmt(under), fmt(bg), fmt(want), fmt(got)))
+sys.exit(1 if fails else 0)
+PY
+printf '%s' "$status" >"$OUT/status.json"
+for mon in $(jq -r '.bars[] | select(.visible) | .screen' <<<"$status"); do
+    read -r mx my < <(hyprctl -j monitors | jq -r --arg m "$mon" '.[] | select(.name == $m) | "\(.x) \(.y)"')
+    read -r ox oy < <(jq -r --arg m "$mon" --argjson mx "$mx" --argjson my "$my" '[.[$m].levels[][] | select(.namespace == "alkshell-bar")][0] | "\(.x - $mx) \(.y - $my)"' <<<"$layers")
+    if [ -z "${ox:-}" ] || [ "$ox" = null ]; then echo "  $mon: no alkshell-bar layer, skipped"; continue; fi
+    echo "  $mon (bar window at $ox,$oy)"
+    grim -o "$mon" -t ppm "$OUT/$mon-open.ppm"
+    if out=$(python3 -I "$PX" tones "$OUT/$mon-open.ppm" "$OUT/status.json" "$mon" "$ox" "$oy" $TONE_A $TONE_B $TONE_C $TONE_ACCENT); then PASS=$((PASS + 1)); else FAIL=$((FAIL + 1)); fi
+    sed 's/^/    /' <<<"$out"
+    ws=$(hyprctl -j monitors | jq -r --arg m "$mon" '.[] | select(.name == $m) | .activeWorkspace.id')
+    busy() { hyprctl -j clients | jq --argjson ws "$ws" '[.[] | select(.mapped and .workspace.id == $ws)] | length'; }
+    if [ "$(busy)" != 0 ]; then
+        read -r -p "  Workspace $ws of $mon has windows: go to an empty workspace on $mon, then Enter (anything else to skip) " a </dev/tty
+        ws=$(hyprctl -j monitors | jq -r --arg m "$mon" '.[] | select(.name == $m) | .activeWorkspace.id')
+    fi
+    if [ "$(busy)" != 0 ]; then echo "    translucent mix skipped on $mon: the workspace is not empty"; continue; fi
+    ipc_bar() { alkshell ipc call bar "$1" "$mon" >/dev/null; }
+    ipc_bar close
+    sleep 0.8
+    grim -o "$mon" -t ppm "$OUT/$mon-closed.ppm"
+    ipc_bar open
+    sleep 0.5
+    if out=$(python3 -I "$PX" mix "$OUT/$mon-open.ppm" "$OUT/status.json" "$mon" "$ox" "$oy" "$OUT/$mon-closed.ppm" $BAR_BG); then PASS=$((PASS + 1)); else
+        [ $? -eq 2 ] || FAIL=$((FAIL + 1))
+    fi
+    sed 's/^/    /' <<<"$out"
+done
+
 echo
 echo "mechabar.sh: $PASS ok, $FAIL failed. Screenshots: $OUT"
 [ "$FAIL" -eq 0 ]
