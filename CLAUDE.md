@@ -43,14 +43,14 @@ tests/, docs/
 - core: Log, Config (validador por esquema declarativo; una única función de carga y validación), ShellState (se llama así porque `State` choca con `QtQuick.State`), Exec, Ipc, Modules (un `Loader` por módulo), Monitors.
 - services: adapters con `available`, `ready` y valores normalizados; si falta el servicio, el módulo se oculta.
 - theme: Theme (perfiles; sombras con `Rectangle`, nunca `MultiEffect`).
-- ui: bar (`PanelWindow` por `Variants`), popouts (`PopoutController` + `PopupWindow` + `HyprlandFocusGrab` + `ToplevelManager`), launcher (`LazyLoader`).
+- ui: bar (`PanelWindow` por `Variants`), popouts (`PopoutController` + `PopupWindow` + `HyprlandFocusGrab` + `ToplevelManager`), launcher (un popout más, cargado con `Loader`, nunca `LazyLoader`; L0).
 - Arranque: Log → Config → ToplevelManager → Monitors → Theme → barras.
 
 ## Restricciones técnicas verificadas (Fase 0)
 
 - Renderizado por software (`QT_QUICK_BACKEND=software`); `MultiEffect` no dibuja nada con él.
 - Ni la unidad ni el wrapper `bin/alkshell` heredan `QT_QPA_PLATFORMTHEME`, `QML2_IMPORT_PATH` ni `QT_PLUGIN_PATH`; fijan `QT_QPA_PLATFORM` y `QS_ICON_THEME`. El backend lo decide el wrapper con `ALKSHELL_RENDERER` (`software` por defecto; `gl` quita `QT_QUICK_BACKEND`).
-- Todo se lanza como programa + argumentos; nunca `sh -c`. Toda acción `exec` de `modules.<id>.action` (también las por defecto) se lanza como `systemd-run --user --quiet --collect --wait --expand-environment=no -- env -- <argv…>` (salvo `hyprctl dispatch`). Entradas de escritorio: `uwsm app --` o, sin UWSM, `systemd-run --user --scope` (`setsid` no basta: `KillMode=control-group`). Los comandos internos de los servicios van directos.
+- Todo se lanza como programa + argumentos; nunca `sh -c`. Toda acción `exec` de `modules.<id>.action` (también las por defecto) se lanza como `systemd-run --user --quiet --collect --wait --expand-environment=no -- env -- <argv…>` (salvo `hyprctl dispatch`). Entradas de escritorio: servicio transitorio del gestor de usuario (comando en «Decisiones de L0»), con UWSM o sin él; `setsid` no basta (`KillMode=control-group`). El código de `Exec.launchEntry` aún usa `uwsm app --` o `systemd-run --user --scope`; se sustituye en L0. Los comandos internos de los servicios van directos.
 - `uwsm app --`, `systemd-run --scope` y la resolución de programas de `systemd-run` usan el PATH de quien llama (el reducido de la unidad); por eso las acciones van como servicio transitorio y `env --` busca el programa en el PATH del gestor de usuario. Sin `--expand-environment=no`, `systemd-run` expande `$VAR` y convierte `$$` en `$` (verificado el 2026-12-16, systemd 260).
 - `DesktopEntry.execute()` ignora `Terminal=true`: usar `exec.terminal`.
 - `hyprctl dispatch` se interpreta por stdout (`ok`, `error:`, `warning:`), no por el código de salida. Con la configuración Lua de Hyprland 0.55, toda acción sobre Hyprland es una expresión `hl.dsp.*` enviada con `Exec.hyprDispatch` (por ejemplo, `["hl.dsp.focus({ workspace = 7 })"]` como un único argumento). La sintaxis clásica falla: `hyprctl dispatch workspace 7` da un error de Lua (verificado el 2026-12-09). No se usa `Hyprland.dispatch` de Quickshell, porque no devuelve resultado. `execDetached` no sirve si hace falta el resultado.
@@ -93,10 +93,7 @@ tests/, docs/
 ## Supuestos sin verificar (no depender de ellos sin plan B)
 
 Abiertos: S1 (solo el recurso a hicolor; el aviso de tema inexistente está verificado) · S2 escala 1,5.
-Abiertos de N3:
-- Pruebas de sway headless y dbusmock en ubuntu-latest (CI, FR-DIST-07): se comprueban en la PR de N3.
-
-Verificados: S3, S4, S5, S6, S7 (FR-MENU-17/06 y D5 en M0), S8, S9 y S10; y, en N3, el tooltip sobre `PopupWindow` sin grab (hover, foco y memoria en Hyprland, `tests/n3/local/tooltip.sh`).
+Verificados: S3, S4, S5, S6, S7 (FR-MENU-17/06 y D5 en M0), S8, S9 y S10; y, en N3, el tooltip sobre `PopupWindow` sin grab (hover, foco y memoria en Hyprland, `tests/n3/local/tooltip.sh`); las pruebas de sway headless y dbusmock en ubuntu-latest (FR-DIST-07), en la PR #11 (`flake check` de flake, desktop y laptop en verde).
 
 ## IPC (etapa 4, aprobada)
 
@@ -117,7 +114,7 @@ Patrón de IPC: el target vive en la capa que posee lo que maneja (`PowerIpc` en
 ## Decisiones de N1b (aprobadas el 2026-12-08)
 
 - Módulos: registro fijo `shell/modules/registry.js` (id → archivo QML), sin buscar en carpetas. Un módulo está habilitado si aparece en alguna lista de `monitors.*.modules` (incluida `default`); un id fuera del registro se descarta con aviso. Un `Loader` por módulo y por barra (en las barras, no en `Modules`); un deshabilitado no se crea. `Modules` es el registro: guarda la lista de habilitados y reúne los fallos que reportan los `Loader` (`reportLoaded`/`reportFailed`), agrupados por id. Las pruebas de n1b usan un contenedor de prueba, sin ventana, que hace de barra (modificado el 2026-12-09). Los módulos de prueba (correcto, error de sintaxis, import inexistente) viven solo en el harness de `tests/`, nunca en el paquete.
-- Exec (`core/Exec.qml`): único archivo con `Process` y `execDetached`; nada de Exec se expone por IPC. Las aplicaciones llevan delante `uwsm app --` o, sin UWSM, `systemd-run --user --scope --`; un comando de un adapter que falla deja un error atribuido a ese adapter.
+- Exec (`core/Exec.qml`): único archivo con `Process` y `execDetached`; nada de Exec se expone por IPC. Las aplicaciones se lanzan como servicio transitorio (L0, sustituye a `uwsm app --` y `systemd-run --user --scope`); un comando de un adapter que falla deja un error atribuido a ese adapter.
 - Monitores en pruebas: los automáticos usan las pantallas que haya (offscreen); la prueba con monitor headless de Hyprland es un script local aparte, ejecutado por el usuario en su sesión.
 - Caídas (aprobado el 2026-12-09, NFR-REC-01): la unidad lleva `QS_DISABLE_CRASH_HANDLER=1` para que una caída termine el proceso y el reinicio (`Restart=on-failure`) y su límite (`StartLimitBurst`) los gestione systemd; el coredump queda con el PID principal. Solo en la unidad: `bin/alkshell` a mano conserva el manejador para depurar (lo comprueba `wrapper-env`). Se pierde el informe con traza del crash reporter.
 - Parada de la unidad: `ExecStop=<quickshell> kill --pid $MAINPID`, para que la shell salga de forma ordenada y escriba lo pendiente (SIGTERM no ejecuta QML). Se usa `--pid` porque el kill por config depende de la pantalla y no distingue dos instancias del mismo paquete, y no se puede combinar con el wrapper (`QS_CONFIG_PATH`); por eso no es `alkshell kill`.
@@ -208,9 +205,25 @@ Reglas y criterios: especificación rev 292 (FR-BAR-04 detalle de N3, FR-BAR-08 
 - Divisores: entre vecinos del mismo tono no hay divisor, salvo donde se descartó un par `fade-out`/`fade-in`.
 - Pruebas (`tests/n3/media.sh`): PipeWire privado sin WirePlumber (`fixtures/pipewire.conf`) con `wpctl` real; dbusmock `networkmanager` (hay que añadirle `GetAllDevices`; los dispositivos tardan unos segundos en aparecer) y `bluez5`; reproductor MPRIS falso y `swaync-client` de mentira.
 
+## Decisiones de L0 (aprobadas el 2026-12-26)
+
+Reglas y criterios: especificación rev 336 (FR-LAUN-01 a 16, FR-BAR-04 y 06, FR-SEC-06, 10 y 11).
+
+- Aspecto (FR-LAUN-09): un popout más, sobre el popout actual y **sin unirse a la barra**; rejilla 5×3 con desplazamiento, 544 px de ancho, casillas de 104×100 e iconos de 44 px; listas de una columna con iconos de 20 px y el mismo tamaño de popout. Configurables. `exp/menus` es solo referencia.
+- Barra oculta (FR-BAR-06): el launcher es la excepción: muestra la barra del monitor activo sin reservar espacio; al cerrarse se oculta (en `auto`, tras `hideDelay`; si no, enseguida), también si no llega a abrirse. `bar.open` con el launcher abierto la deja visible y reservando; `bar.close` cierra los dos.
+- Botón `menu` (FR-BAR-04): el clic abre el launcher bajo el botón y `menu.activate` lo abre centrado; una acción `exec` configurada tiene prioridad en los dos.
+- Teclas (FR-LAUN-05): el foco está siempre en la búsqueda. Flechas en cuatro direcciones, Ctrl+J/K abajo y arriba, Tab y Shift+Tab casilla siguiente y anterior, Shift+Derecha e Izquierda cambian de modo, Enter ejecuta, Esc cierra. Reasignables.
+- Modos (FR-LAUN-04): aplicaciones y ventanas (más «En ejecución» si entra); `launcher.modes` fija cuáles y su orden, el primero es el de inicio.
+- Lanzamiento (FR-LAUN-07): `systemd-run --user --quiet --collect --expand-environment=no --slice=app-graphical.slice --property=ExitType=cgroup --property=PartOf=graphical-session.target --unit=app-alkshell-<id>@<aleatorio>.service --description=<nombre> -- env -- <argv>`, con UWSM o sin él. Por verificar en los dos equipos (etapa 0).
+- «En ejecución» (FR-LAUN-16): condicionado a que la etapa 0 confirme que detecta y cierra Steam en los dos equipos y que las aplicaciones de uso diario casi no dejan unidades activas. Shift+Supr detiene tras confirmar.
+- Iconos (FR-LAUN-02 y 09): nombre e icono; sin icono, glifo genérico.
+- Búsqueda (FR-LAUN-02, FR-SEC-11): sin distinguir mayúsculas ni acentos, todas las palabras en cualquier orden; letras salteadas solo en el nombre. Máximos: 128 caracteres y 200 resultados. El log no registra consultas ni títulos (FR-SEC-10).
+- Historial (FR-LAUN-06): `launcher.history` en `state.json`; sin texto, lo más usado primero; con texto, solo desempata; se borra por IPC.
+- Fuera del hito: comandos (FR-LAUN-03) y FR-LAUN-10, 12, 13, 14 y 15.
+
 ## Pendiente
 
-- Launcher (hito propio): `Exec.launchEntry` usa `uwsm app --` en modo *scope* (o `systemd-run --scope`), que hereda el PATH reducido de la unidad; las aplicaciones abiertas desde el launcher lo tendrían recortado (verificado con `printenv` el 2026-12-16).
+- L0: `Exec.launchEntry` sigue usando `uwsm app --` en modo *scope* (o `systemd-run --scope`), que hereda el PATH reducido de la unidad (verificado con `printenv` el 2026-12-16); se sustituye por el comando de «Decisiones de L0».
 
 ## Límites conocidos (cierre de N3)
 
@@ -226,9 +239,9 @@ Reglas y criterios: especificación rev 292 (FR-BAR-04 detalle de N3, FR-BAR-08 
 
 ## Hitos (etapa 5, aprobada)
 
-N0 Esqueleto → N1 Núcleo → N2 Barra base → M0 Popouts y energía → N3 Barra completa. Después: launcher, M1 (audio, red, Bluetooth), M3 (fondos) y los V1-deseable que el usuario decida. Cada hito se cierra con la aprobación del usuario.
+N0 Esqueleto → N1 Núcleo → N2 Barra base → M0 Popouts y energía → N3 Barra completa. Después: L0 (launcher), M1 (audio, red, Bluetooth), M3 (fondos) y los V1-deseable que el usuario decida. Cada hito se cierra con la aprobación del usuario.
 
-Estado: N0, N1, N2 y M0 cerrados. N3 (rama `n3-bar-full`): implementado y verificado por el usuario en desktop y laptop; solo falta FR-DIST-07 (CI), que se comprueba en la PR.
+Estado: N0, N1, N2, M0 y N3 cerrados. L0 en curso (rama `l0-launcher`, etapa 0: comprobaciones y medidas).
 
 ## Instancias de prueba y rebuild
 
