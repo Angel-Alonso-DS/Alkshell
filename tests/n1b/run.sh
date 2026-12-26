@@ -95,9 +95,30 @@ start profile "$N1A/config-valid.json" - || exit 1
 check "list returns the three profiles and the active one" '.profiles == ["minimal","balanced","expressive"] and .active == "minimal"' "$(ipc profile list)"
 check "get returns the active profile" '.profile == "minimal"' "$(ipc profile get)"
 H0=$PID
+T0=$(date +%s%N)
 R=$(ipc profile set expressive)
 check "set applies the profile" '.ok == true and .profile == "expressive"' "$R"
-expect "state.json written at once, before the 500 ms delay (FR-PROF-02)" bash -c 'for i in 1 2 3 4; do jq -e ".profile == \"expressive\"" "$0" >/dev/null 2>&1 && exit 0; sleep 0.1; done; exit 1' "$STATE"
+# "At once" means the write is not driven by the 500 ms timer of ShellState (FR-PROF-02). The latency is
+# the file's own mtime minus the time taken before the call, so a slow poller or a slow `jq` on a loaded
+# machine does not count: only when the shell wrote. A write driven by the timer starts that timer after
+# T0, so its mtime is always >= T0 + 500 ms; an immediate one is far below it. A loaded machine can still
+# delay a single immediate write past 500 ms, so up to three writes are tried: a regression never passes
+# (every try is >= 500 ms), only an unlucky schedule does.
+write_ms() { # <t0 ns> <profile>: waits for the file to hold the profile, prints ms from t0 to its mtime
+    wait_file "$STATE" ".profile == \"$2\"" || return 1
+    awk -v t0="$1" -v m="$(stat -c %.9Y "$STATE")" 'BEGIN { printf "%d", (m * 1e9 - t0) / 1e6 }'
+}
+LAT=$(write_ms "$T0" expressive)
+tries="balanced expressive"
+for p in $tries; do
+    [ "${LAT:-9999}" -lt 500 ] && break
+    T0=$(date +%s%N)
+    ipc profile set "$p" >/dev/null
+    LAT=$(write_ms "$T0" "$p")
+    LAST=$p
+done
+[ "${LAST:-expressive}" = expressive ] || { ipc profile set expressive >/dev/null; wait_file "$STATE" '.profile == "expressive"'; }
+expect "state.json written at once, before the 500 ms delay (FR-PROF-02): ${LAT:-none} ms" test "${LAT:-9999}" -lt 500
 check "status and get reflect it without a restart" '.profile == "expressive"' "$(status)"
 check "get agrees" '.profile == "expressive"' "$(ipc profile get)"
 [ "$PID" = "$H0" ] && alive && ok "same PID after the change" || bad "process changed"
