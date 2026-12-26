@@ -12,8 +12,9 @@
 # reports for that block, +-2 per channel (toneA #0A131D, toneB #122131, toneC #1C2D3E, accent #68DDDD; tone `none` has no
 # background and is skipped); (2) one pixel in the widest gap between blocks, at mid height, is compared with
 # 0.8 * #0A131D + 0.2 * C +-2 per channel, where C is the same pixel with the bar closed (`bar close`, taken on
-# an empty workspace: it asks you to switch to one) and the bar is opened again afterwards. Each failure prints
-# the measured colour. The only thing it changes is that bar close/open (an "auto" bar is skipped).
+# an empty workspace: it goes to a free one of 90-97 on that monitor by `hl.dsp.focus` and comes back, restoring the
+# monitor focus and the active window) and the bar is opened again afterwards. Each failure prints the measured
+# colour. It changes only that: the bar close/open and the workspace for a moment (an "auto" bar is skipped).
 OUT=${OUT:-/tmp/alkshell-n3-mechabar-$(hostname)}
 mkdir -p "$OUT"
 PASS=0 FAIL=0
@@ -132,20 +133,49 @@ for mon in $(jq -r '.bars[] | select(.visible) | .screen' <<<"$status"); do
     grim -o "$mon" -t ppm "$OUT/$mon-open.ppm"
     if out=$(python3 -I "$PX" tones "$OUT/$mon-open.ppm" "$OUT/status.json" "$mon" "$ox" "$oy" $TONE_A $TONE_B $TONE_C $TONE_ACCENT); then PASS=$((PASS + 1)); else FAIL=$((FAIL + 1)); fi
     sed 's/^/    /' <<<"$out"
-    ws=$(hyprctl -j monitors | jq -r --arg m "$mon" '.[] | select(.name == $m) | .activeWorkspace.id')
-    busy() { hyprctl -j clients | jq --argjson ws "$ws" '[.[] | select(.mapped and .workspace.id == $ws)] | length'; }
-    if [ "$(busy)" != 0 ]; then
-        read -r -p "  Workspace $ws of $mon has windows: go to an empty workspace on $mon, then Enter (anything else to skip) " a </dev/tty
-        ws=$(hyprctl -j monitors | jq -r --arg m "$mon" '.[] | select(.name == $m) | .activeWorkspace.id')
+    # The mix needs the wallpaper under the bar: go to an empty workspace of this monitor (by dispatch,
+    # no Enter), take C with the bar closed and the mix with it open, and come back.
+    dispatch() { hyprctl dispatch "$1" >/dev/null; }
+    ws0=$(hyprctl -j monitors | jq -r --arg m "$mon" '.[] | select(.name == $m) | .activeWorkspace.id')
+    mon0=$(hyprctl -j monitors | jq -r '.[] | select(.focused) | .name')
+    win0=$(hyprctl activewindow -j | jq -r '.address // empty')
+    target=""
+    for id in 97 96 95 94 93 92 91 90; do
+        [ "$(hyprctl -j clients | jq --argjson ws "$id" '[.[] | select(.workspace.id == $ws)] | length')" = 0 ] && { target=$id; break; }
+    done
+    [ -n "$target" ] || { echo "    translucent mix skipped on $mon: no empty workspace number free (90-97)"; continue; }
+    restore() {
+        [ -n "${CLOSED:-}" ] && { alkshell ipc call bar open "$CLOSED" >/dev/null; CLOSED=""; }
+        dispatch "hl.dsp.focus({ monitor = \"$mon\" })"
+        dispatch "hl.dsp.focus({ workspace = $ws0 })"
+        [ "$mon0" != "$mon" ] && dispatch "hl.dsp.focus({ monitor = \"$mon0\" })"
+        [ -n "$win0" ] && dispatch "hl.dsp.focus({ window = \"address:$win0\" })"
+    }
+    trap 'restore' EXIT
+    dispatch "hl.dsp.focus({ monitor = \"$mon\" })"
+    dispatch "hl.dsp.focus({ workspace = $target })"
+    sleep 0.6
+    now=$(hyprctl -j monitors | jq -r --arg m "$mon" '.[] | select(.name == $m) | .activeWorkspace.id')
+    if [ "$now" != "$target" ]; then
+        echo "    translucent mix skipped on $mon: could not go to workspace $target (it shows $now)"
+        restore
+        trap - EXIT
+        continue
     fi
-    if [ "$(busy)" != 0 ]; then echo "    translucent mix skipped on $mon: the workspace is not empty"; continue; fi
-    ipc_bar() { alkshell ipc call bar "$1" "$mon" >/dev/null; }
-    ipc_bar close
+    sleep 0.5
+    grim -o "$mon" -t ppm "$OUT/$mon-open-empty.ppm"
+    CLOSED=$mon
+    alkshell ipc call bar close "$mon" >/dev/null
     sleep 0.8
     grim -o "$mon" -t ppm "$OUT/$mon-closed.ppm"
-    ipc_bar open
+    alkshell ipc call bar open "$mon" >/dev/null
+    CLOSED=""
+    restore
+    trap - EXIT
     sleep 0.5
-    if out=$(python3 -I "$PX" mix "$OUT/$mon-open.ppm" "$OUT/status.json" "$mon" "$ox" "$oy" "$OUT/$mon-closed.ppm" $BAR_BG); then PASS=$((PASS + 1)); else
+    back=$(hyprctl -j monitors | jq -r --arg m "$mon" '.[] | select(.name == $m) | .activeWorkspace.id')
+    if [ "$back" = "$ws0" ]; then echo "    back on workspace $ws0"; else echo "    WARNING: $mon shows workspace $back, it was $ws0"; fi
+    if out=$(python3 -I "$PX" mix "$OUT/$mon-open-empty.ppm" "$OUT/status.json" "$mon" "$ox" "$oy" "$OUT/$mon-closed.ppm" $BAR_BG); then PASS=$((PASS + 1)); else
         [ $? -eq 2 ] || FAIL=$((FAIL + 1))
     fi
     sed 's/^/    /' <<<"$out"
