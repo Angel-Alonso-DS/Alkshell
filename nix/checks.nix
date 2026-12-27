@@ -166,8 +166,8 @@ let
       ]
       # Orderly stop: the unit asks this process to exit (writes a pending state.json)
       [
-        (d.Service.ExecStop == "${lib.getExe pkgs.quickshell} kill --pid $MAINPID")
-        "ExecStop kills this unit's process by PID"
+        (d.Service.ExecStop == "-${lib.getExe pkgs.quickshell} kill --pid $MAINPID")
+        "ExecStop kills this unit's process by PID, and its failure is ignored"
       ]
       [
         ((svcOf overridden).Service.ExecStop != d.Service.ExecStop)

@@ -115,7 +115,9 @@ in
         # process (kill by config depends on the display and cannot tell two instances of the
         # same package apart) and is not allowed together with the wrapper's QS_CONFIG_PATH,
         # hence Quickshell itself and not `alkshell kill`.
-        ExecStop = "${lib.getExe cfg.package} kill --pid $MAINPID";
+        # "-": after a clean exit systemd runs this with an empty $MAINPID; that failure must not restart
+        # the shell (Restart=on-failure).
+        ExecStop = "-${lib.getExe cfg.package} kill --pid $MAINPID";
         Restart = "on-failure";
 
         # FR-COMP-12: controlled Qt environment.
