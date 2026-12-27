@@ -89,6 +89,11 @@ tests/, docs/
   - `core/IconTheme.qml:47` `missing-property` (`text`) sobre `QObject`: `Instantiator.objectAt()` devuelve `QObject`; la sonda es un `FileView`.
   - `popouts/PopoutWindow.qml:70`, `:71` y `:72` `missing-type` (`anchor.edges`, `anchor.gravity`, `anchor.adjustment`): qmllint no tiene el tipo `Qt::Edges` ni el de `PopupAnchor` de Quickshell. Funcionan en ejecución (la geometría se mide en `m0-popouts`). Los avisos de `PopoutHost.qml` (`show`) y `PopoutWindow.qml` (`implicitHeight`) se corrigieron en el código.
   - `bar/Tooltip.qml:73`, `:74` y `:75` `missing-type` (`anchor.edges`, `anchor.gravity`, `anchor.adjustment`): la misma limitación que en `PopoutWindow.qml`.
+  - La lista anterior es la de 26.05. En 26.11 (Qt 6.12.1, Quickshell 0.3.2; 2026-12-26) son 70: desaparecen 9 y aparecen 45. Ninguno silenciado; las líneas se reescriben al cerrar el hito.
+    - 28 `not declared as singleton in qmldir` (todos los singletons): qmllint 6.12.1 lo da también en un caso mínimo (un `qmldir` y un singleton); 6.11.2 no. Sin determinar si es un fallo o una regla nueva; una línea `module` en `qmldir` no lo quita.
+    - 15 por Quickshell 0.3.2, cuyos `qmltypes` de submódulos redeclaran como opacos `PopupAnchor`, `QuickshellScreenInfo`, `UntypedObjectModel` y `Margins` (al quitar esas líneas en una copia desaparecen): `Bar.qml:52,147,148`, `Tooltip.qml:67,72-75`, `PopoutWindow.qml:68-72`, `Media.qml:15`, `NetworkStatus.qml:14`.
+    - `bar/Block.qml:210`: la familia `Loader.item` de arriba. `core/Config.qml:79`: `var reason` dentro de un `catch`, usado fuera; válido en JavaScript.
+    - Desaparecen `Exec.qml:201` y los 8 de `margins`/`anchor.*` de 26.05, sustituidos por los de arriba.
   - Regla: cualquier aviso de qmllint fuera de esta lista se investiga (causa y, si es un acceso real erróneo, corrección) antes de cerrar el hito. Si cambian las líneas, se actualiza la lista en el mismo commit.
 
 ## Supuestos sin verificar (no depender de ellos sin plan B)
