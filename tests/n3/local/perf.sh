@@ -17,7 +17,8 @@
 #
 # While it runs it STOPS the alkshell unit and, if it is active, the waybar unit, and starts one hand-run
 # instance at a time (the shell with its own empty config and state under $OUT, Waybar with a modified copy
-# of the config under $OUT). On exit it kills only the PIDs it started and restarts the units it stopped.
+# of the config under $OUT). The shell, unit or hand-run, is stopped with `quickshell kill` (stop-ordered.sh);
+# Waybar by signal, only the one it started. On exit it restarts the units it stopped.
 # No sudo, no file outside $OUT is written, nothing is installed. Do not use the machine meanwhile.
 #
 # Aggregation: each run gives a ratio; the script prints every one and "ok" only when all of them are <= 1.5
@@ -34,6 +35,9 @@ sleepms() { python3 -I -c "import time,sys; time.sleep(int(sys.argv[1])/1000)" "
 
 for t in hyprctl jq python3 systemctl; do command -v "$t" >/dev/null || { echo "$t not found" >&2; exit 2; }; done
 hyprctl version >/dev/null 2>&1 || { echo "no running Hyprland" >&2; exit 2; }
+# shellcheck source=../../stop-ordered.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../../stop-ordered.sh"
+require_hyprland_057
 mkdir -p "$OUT"
 exec > >(tee "$OUT/perf.log") 2>&1
 
@@ -147,14 +151,21 @@ PY
 WAS_ALKSHELL=$(systemctl --user is-active alkshell)
 WAS_WAYBAR=$(systemctl --user is-active waybar 2>/dev/null)
 CHILD=""
-stop_child() { [ -n "$CHILD" ] && { kill_tree "$CHILD"; wait "$CHILD" 2>/dev/null; }; CHILD=""; }
+CHILD_IS_SHELL=""
+# The shell stops in order; Waybar is the test's own and is signalled.
+stop_child() {
+    [ -n "$CHILD" ] || return 0
+    if [ -n "$CHILD_IS_SHELL" ]; then stop_instance "$CHILD" || stop_here; else kill_tree "$CHILD"; fi
+    wait "$CHILD" 2>/dev/null
+    CHILD=""
+}
 restore() {
     stop_child
     [ "$WAS_ALKSHELL" = active ] && systemctl --user start alkshell
     [ "$WAS_WAYBAR" = active ] && systemctl --user start waybar
 }
 trap restore EXIT
-systemctl --user stop alkshell
+unit_stop_ordered || stop_here
 [ "$WAS_WAYBAR" = active ] && systemctl --user stop waybar
 sleepms 1500
 
@@ -180,12 +191,14 @@ for run in $(seq 1 "$RUNS"); do
     echo "run $run of $RUNS"
     env ${tzdir:+TZDIR="$tzdir"} QS_DISABLE_CRASH_HANDLER=1 XDG_CONFIG_HOME="$OUT/perf-config" XDG_STATE_HOME="$OUT/perf-state" "$pkg_bin" >"$OUT/perf-shell-$run.log" 2>&1 &
     CHILD=$!
+    CHILD_IS_SHELL=1
     wait_bars || bad "run $run: the shell did not report $MONITORS bar(s)" "$(tail -5 "$OUT/perf-shell-$run.log")"
     read -r s_rss s_pss m_rss m_pss s_n <<<"$(sample)"
     stop_child
     sleepms 2000
     "$waybar_bin" -c "$OUT/waybar-config.json" -s "$WAYBAR_STYLE" >"$OUT/perf-waybar-$run.log" 2>&1 &
     CHILD=$!
+    CHILD_IS_SHELL=""
     sleepms 3000
     read -r w_rss w_pss wm_rss wm_pss w_n <<<"$(sample)"
     stop_child

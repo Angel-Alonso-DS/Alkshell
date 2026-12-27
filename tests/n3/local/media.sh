@@ -13,6 +13,9 @@ HERE_N3=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 OUT=${OUT:-/tmp/alkshell-n3-local-$(hostname)}
 # shellcheck source=../../m0/local/lib.sh
 . "$HERE_N3/../../m0/local/lib.sh"
+# shellcheck source=../../stop-ordered.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../../stop-ordered.sh"
+require_hyprland_057
 command -v tee >/dev/null && exec > >(tee "$OUT/media.log") 2>&1
 preflight || { summary; exit 1; }
 ask() { local a; read -r -p "  $1 [y/n] " a </dev/tty; [ "$a" = y ] && ok "$2" || bad "$2"; }
@@ -23,12 +26,12 @@ WAS_MUTED=$(wpctl get-volume @DEFAULT_AUDIO_SINK@ | grep -c MUTED)
 restore() {
     wpctl set-mute @DEFAULT_AUDIO_SINK@ "$WAS_MUTED"
     systemctl --user unset-environment ALKSHELL_DEBUG
-    systemctl --user restart alkshell
+    unit_restart_ordered || stop_here
 }
 trap 'restore; cleanup' EXIT
 systemctl --user set-environment ALKSHELL_DEBUG=1
 started=$(date '+%Y-%m-%d %H:%M:%S')
-systemctl --user restart alkshell
+unit_restart_ordered || stop_here
 wait_shell || { bad "the shell did not come back after the restart"; summary; exit 1; }
 sleepms 4000   # SwayNC, PipeWire, NetworkManager and BlueZ detection
 S=$(ipc shell status)
@@ -142,7 +145,7 @@ ask "Hover over network, Bluetooth, player, volume and the bell: only the text c
 
 echo "Stop"
 last=$(pgrep -f 'swaync-client -swb' | sort | tr '\n' ' ')
-systemctl --user restart alkshell; wait_shell; sleepms 3000
+unit_restart_ordered || stop_here; wait_shell; sleepms 3000
 now=$(pgrep -f 'swaync-client -swb' | sort | tr '\n' ' ')
 info "swaync-client -swb before: $last after: $now (Waybar may own one, which keeps its PID)"
 n=$(wc -w <<<"$now"); m=$(wc -w <<<"$last")
