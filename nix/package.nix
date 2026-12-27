@@ -36,6 +36,10 @@ stdenvNoCC.mkDerivation {
     # Qt 6 paths from the store. ALKSHELL_RENDERER picks the Qt Quick backend:
     # `gl` removes QT_QUICK_BACKEND, anything else (default) is software.
     #
+    # In software mode it also removes __GLX_VENDOR_LIBRARY_NAME: libGLX (linked by Quickshell) loads that
+    # vendor's driver as soon as it is loaded, used or not (NVIDIA adds about 39 MB of RSS, NFR-PERF-01).
+    # `exec` actions run as transient services of the user manager and keep the session's value.
+    #
     # Under the C or POSIX locale Qt 6.12 warns, and Quickshell 0.3.2's CLI writes that on stdout, ahead
     # of the JSON of `ipc`. `ipc` alone runs as C.UTF-8: the shell, and what it launches, keep the locale.
     makeWrapper ${lib.getExe quickshell} $out/bin/alkshell \
@@ -45,7 +49,7 @@ stdenvNoCC.mkDerivation {
       --unset QT_PLUGIN_PATH \
       --set QT_QPA_PLATFORM wayland \
       --set-default QS_ICON_THEME hicolor \
-      --run 'if [ "''${ALKSHELL_RENDERER:-software}" = gl ]; then unset QT_QUICK_BACKEND; else export QT_QUICK_BACKEND=software; fi' \
+      --run 'if [ "''${ALKSHELL_RENDERER:-software}" = gl ]; then unset QT_QUICK_BACKEND; else export QT_QUICK_BACKEND=software; unset __GLX_VENDOR_LIBRARY_NAME; fi' \
       --run 'if [ "''${1:-}" = ipc ]; then case "''${LC_ALL:-''${LC_CTYPE:-''${LANG:-}}}" in ""|C|POSIX) export LC_ALL=C.UTF-8 ;; esac; fi'
 
     # Registers the app ID (`//@ pragma AppId alkshell`) with the desktop portal.

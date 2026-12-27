@@ -329,7 +329,8 @@ in
     pkgs.runCommand "alkshell-wrapper-env-check" { } ''
       polluted() {
         env QT_QPA_PLATFORMTHEME=kde QML2_IMPORT_PATH=/qt5 QT_PLUGIN_PATH=/qt5 \
-          QT_QPA_PLATFORM=xcb QS_ICON_THEME=breeze QT_QUICK_BACKEND=opengl "$@" ${probe}/bin/alkshell
+          QT_QPA_PLATFORM=xcb QS_ICON_THEME=breeze QT_QUICK_BACKEND=opengl \
+          __GLX_VENDOR_LIBRARY_NAME=nvidia "$@" ${probe}/bin/alkshell
       }
       absent() { ! grep -q "^$1=" "$2" || { echo "$1 leaked" >&2; cat "$2" >&2; exit 1; }; }
       present() { grep -qx "$1" "$2" || { echo "missing $1" >&2; cat "$2" >&2; exit 1; }; }
@@ -341,6 +342,8 @@ in
       absent QML2_IMPORT_PATH default.env
       absent QT_PLUGIN_PATH default.env
       present QT_QUICK_BACKEND=software default.env
+      # Software rendering: libGLX must not preload a vendor driver.
+      absent __GLX_VENDOR_LIBRARY_NAME default.env
       # FR-COMP-10: always wayland, whatever the caller sets.
       present QT_QPA_PLATFORM=wayland default.env
       present QS_ICON_THEME=breeze default.env
@@ -371,6 +374,7 @@ in
       polluted ALKSHELL_RENDERER=gl > gl.env
       absent QT_QUICK_BACKEND gl.env
       absent QML2_IMPORT_PATH gl.env
+      present __GLX_VENDOR_LIBRARY_NAME=nvidia gl.env
 
       # FR-DIST-08: the app ID is registered with the portal.
       grep -qx 'Exec=alkshell' ${alkshell}/share/applications/alkshell.desktop
