@@ -59,6 +59,10 @@ start_sway() {
 # Captures the headless output as PPM into $1.
 grab() { WAYLAND_DISPLAY=$WAYLAND_SOCK "$GRIM" -t ppm "$1"; }
 
+# The sandbox runs in the C locale, where the Quickshell CLI prints a locale warning on stdout, before
+# its answer (seen with Quickshell 0.3.2 and Qt 6.12). Instances start with `env -i` and do not inherit it.
+export LC_ALL=C.UTF-8
+
 PASS=0
 FAIL=0
 ok() { PASS=$((PASS + 1)); echo "  ok   $1"; }
