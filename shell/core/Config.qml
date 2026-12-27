@@ -72,11 +72,12 @@ Singleton {
             };
         }
         let doc;
+        let reason = "";
         try {
             doc = JSON.parse(text);
         } catch (e) {
             doc = undefined;
-            var reason = String(e.message);
+            reason = String(e.message);
         }
         if (doc === undefined || doc === null || typeof doc !== "object" || Array.isArray(doc)) {
             return {
