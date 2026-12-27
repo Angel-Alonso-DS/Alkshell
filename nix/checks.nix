@@ -355,6 +355,18 @@ in
       absent QS_DISABLE_CRASH_HANDLER bare.env
       present QT_QUICK_BACKEND=software bare.env
 
+      # Under the C or POSIX locale, `ipc` alone runs as C.UTF-8; the shell (and so what it launches)
+      # keeps the caller's locale, as does `ipc` under any other one.
+      for v in LANG LC_CTYPE LC_ALL; do
+        env -i $v=C ${probe}/bin/alkshell ipc call > ipc.env
+        present LC_ALL=C.UTF-8 ipc.env
+      done
+      env -i LANG=POSIX ${probe}/bin/alkshell > shell.env
+      absent LC_ALL shell.env
+      present LANG=POSIX shell.env
+      env -i LANG=es_PE.UTF-8 ${probe}/bin/alkshell ipc call > utf8.env
+      absent LC_ALL utf8.env
+
       # GL mode removes QT_QUICK_BACKEND instead of forcing software.
       polluted ALKSHELL_RENDERER=gl > gl.env
       absent QT_QUICK_BACKEND gl.env
@@ -367,6 +379,39 @@ in
 
       touch $out
     '';
+
+  # `alkshell ipc` under the C locale answers with the JSON alone: with Quickshell 0.3.2 and Qt 6.12 the
+  # CLI otherwise writes Qt's locale warning on stdout first. The real package, offscreen.
+  ipc-locale =
+    pkgs.runCommand "alkshell-ipc-locale-check"
+      {
+        nativeBuildInputs = with pkgs; [
+          coreutils
+          gnused
+          jq
+        ];
+      }
+      ''
+        export HOME=$TMPDIR/home XDG_RUNTIME_DIR=$TMPDIR/run
+        mkdir -p -m 700 "$HOME" "$XDG_RUNTIME_DIR"
+        qs=${pkgs.quickshell}/bin/quickshell
+        LC_ALL=C.UTF-8 QT_QPA_PLATFORM=offscreen $qs -p ${alkshell}/share/alkshell >shell.log 2>&1 &
+        pid=$!
+        for i in $(seq 1 150); do
+          LC_ALL=C.UTF-8 $qs ipc --pid $pid call shell status 2>/dev/null | jq -e .ok >/dev/null 2>&1 && break
+          [ $i = 150 ] && { echo "the shell did not start" >&2; cat shell.log >&2; exit 1; }
+          sleep 0.1
+        done
+
+        for locale in C POSIX; do
+          env -u LC_ALL -u LC_CTYPE LANG=$locale ${alkshell}/bin/alkshell ipc call shell status >out
+          [ "$(wc -l <out)" = 1 ] && jq -e .ok out >/dev/null || { echo "LANG=$locale: stdout is not the JSON alone:" >&2; cat out >&2; exit 1; }
+        done
+
+        LC_ALL=C.UTF-8 $qs kill --pid $pid >/dev/null
+        wait $pid
+        touch $out
+      '';
 
   # Evaluation of the Home Manager module (FR-DIST-02, 03, 04; FR-COMP-12; FR-CONF-18).
   # The generated config.json must equal `settings` (checked at build time, no IFD).
