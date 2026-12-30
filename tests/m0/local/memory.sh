@@ -29,7 +29,7 @@ for id in power date; do
             echo "$n $(pss) $(uss)" >>"$F"
         done
         sleepms 500
-        python3 -I - "$F" "$id" "$r" <<'PY'
+        python3 -I - "$F" "$id" "$r" <<'PY' || bad "$id run $r: criterion (b2) not met, or the series is too short to judge it"
 import sys, statistics
 rows = [tuple(map(int, l.split())) for l in open(sys.argv[1])]
 col = lambda i, a, b: [r[i] for r in rows if a <= r[0] <= b]
@@ -38,6 +38,7 @@ p, u = [r[1] for r in rows if r[0] >= 141], [r[2] for r in rows if r[0] >= 141]
 e, l = statistics.median_low(col(1, 141, 150)), statistics.median_low(col(1, 291, 300))
 ue, ul = statistics.median_low(col(2, 141, 150)), statistics.median_low(col(2, 291, 300))
 print(f"  {sys.argv[2]:5} run {sys.argv[3]}: Pss median 141-150 {e}, 291-300 {l}, diff {l - e} kB -> {'PASS' if l - e < 512 else 'FAIL'} (b2) | Pss {min(p)}-{max(p)}, jumps>5MB {jumps(p)} | USS median {ue} -> {ul} (diff {ul - ue}), {min(u)}-{max(u)}, jumps>5MB {jumps(u)}")
+sys.exit(0 if l - e < 512 else 1)
 PY
         probs=$(log_problems); [ -z "$probs" ] && ok "$id run $r: no warnings or errors in the log" || bad "$id run $r: log has problems" "$(echo "$probs" | head -5)"
         info "series: $F"

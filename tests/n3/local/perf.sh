@@ -214,3 +214,4 @@ echo "result: $MONITORS monitor(s), ratios ${RATIOS[*]}; modules removed from Wa
 [ "$MONITORS" -eq 1 ] && info "only one monitor connected: this is the 1-monitor measurement; the 2-monitor one needs a second monitor"
 echo
 echo "perf.sh: $PASS ok, $FAIL failed. Evidence: $OUT"
+[ "$FAIL" -eq 0 ]

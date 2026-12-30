@@ -70,3 +70,4 @@ ratio=$(python3 -I -c "print(f'{$msr/$mwr:.2f}')"); pratio=$(python3 -I -c "prin
     echo "RSS ratio shell/waybar: $ratio (threshold 1.50) -> $(python3 -I -c "print('PASS' if $msr <= 1.5*$mwr else 'FAIL')")"
     echo "Pss ratio shell/waybar: $pratio (no threshold)"
 } | tee -a "$F"
+python3 -I -c "import sys; sys.exit(not $msr <= 1.5 * $mwr)"
