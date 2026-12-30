@@ -1,47 +1,50 @@
 #!/usr/bin/env bash
-# M0 stage 4d, FR-MENU-09 (M) on the RUNNING shell (the alkshell unit). It uses only IPC (no synthetic keys
-# or clicks), but each opening activates the popout's focus grab, which takes the keyboard, and each closing
-# may restore the focus and move the cursor. DO NOT USE THE MACHINE while it runs (~15-20 min).
+# M0 stage 4d, FR-MENU-09 (M) on the alkshell unit. RESTARTS THE SHELL (in order, stop-ordered.sh: Hyprland
+# 0.57.x only) before each popout. It uses only IPC (no synthetic keys or clicks), but each opening activates
+# the popout's focus grab, which takes the keyboard, and each closing may restore the focus and move the
+# cursor. DO NOT USE THE MACHINE while it runs (~30 min).
 #
-#   memory.sh [runs] [cycles]        (default 3 runs of 300 cycles, power and date)
+#   memory.sh                  power and date, 10000 cycles each
+#   CYCLES=200 memory.sh       a short run to try the script: it is never judged, so it fails
 #
-# Criterion (b2), applied to the Pss: the median of cycles 291-300 exceeds the median of cycles 141-150 by
-# less than 512 kB. USS (Private_Clean + Private_Dirty) is informational. Reports per run: both medians,
-# difference, pass/fail, min-max and the number of jumps > 5 MB between consecutive cycles (Pss and USS).
-# Series in $OUT/memory-<popout>-<run>.txt (cycle pss uss). Needs the preflight green.
+# Criterion, per popout, on a shell just started: the Pss slope between cycles 6000 and 10000 is at most
+# 0.25 kB per cycle; the mean of the last 250 cycles exceeds that of the first 250 by at most 5120 kB; every
+# opening is accepted ("ok":true); and the shell's log has no warnings (from the first cycle on). The verdict
+# is in memory_verdict.py, which can re-process a saved series. Series in $OUT/memory-<popout>.txt
+# (cycle pss uss). Needs the preflight green.
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source=lib.sh
 . "$HERE/lib.sh"
-RUNS=${1:-3}; CYCLES=${2:-300}
+# shellcheck source=../../stop-ordered.sh
+. "$HERE/../../stop-ordered.sh"
+require_hyprland_057
+CYCLES=${CYCLES:-10000}
 MON=${MON:-$(monitors | head -1 | cut -d' ' -f1)}
 preflight || { summary; exit 1; }
-PID=$(systemctl --user show alkshell -p MainPID --value)
+# If the script is interrupted between a stop and its start, the unit is started again (a no-op otherwise).
+trap 'systemctl --user start alkshell; cleanup' EXIT
 pss() { awk '/^Pss:/ { print $2 }' "/proc/$PID/smaps_rollup"; }
 uss() { awk '/^Private_(Clean|Dirty):/ { s += $2 } END { print s }' "/proc/$PID/smaps_rollup"; }
-echo "shell pid $PID, monitor $MON, $RUNS runs x $CYCLES cycles"
+alive() { systemctl --user is-active --quiet alkshell && [ "$(unit_pid)" = "$PID" ]; }
 for id in power date; do
-    for r in $(seq 1 "$RUNS"); do
-        F=$OUT/memory-$id-$r.txt; : >"$F"
-        ipc popout close >/dev/null; mark
-        for n in $(seq 1 "$CYCLES"); do
-            ipc popout open "$id" "$MON" >/dev/null
-            ipc popout close >/dev/null
-            echo "$n $(pss) $(uss)" >>"$F"
-        done
-        sleepms 500
-        python3 -I - "$F" "$id" "$r" <<'PY' || bad "$id run $r: criterion (b2) not met, or the series is too short to judge it"
-import sys, statistics
-rows = [tuple(map(int, l.split())) for l in open(sys.argv[1])]
-col = lambda i, a, b: [r[i] for r in rows if a <= r[0] <= b]
-def jumps(v): return sum(1 for a, b in zip(v, v[1:]) if abs(b - a) > 5000)
-p, u = [r[1] for r in rows if r[0] >= 141], [r[2] for r in rows if r[0] >= 141]
-e, l = statistics.median_low(col(1, 141, 150)), statistics.median_low(col(1, 291, 300))
-ue, ul = statistics.median_low(col(2, 141, 150)), statistics.median_low(col(2, 291, 300))
-print(f"  {sys.argv[2]:5} run {sys.argv[3]}: Pss median 141-150 {e}, 291-300 {l}, diff {l - e} kB -> {'PASS' if l - e < 512 else 'FAIL'} (b2) | Pss {min(p)}-{max(p)}, jumps>5MB {jumps(p)} | USS median {ue} -> {ul} (diff {ul - ue}), {min(u)}-{max(u)}, jumps>5MB {jumps(u)}")
-sys.exit(0 if l - e < 512 else 1)
-PY
-        probs=$(log_problems); [ -z "$probs" ] && ok "$id run $r: no warnings or errors in the log" || bad "$id run $r: log has problems" "$(echo "$probs" | head -5)"
-        info "series: $F"
+    unit_restart_ordered || stop_here
+    for _ in $(seq 1 100); do ipc shell status 2>/dev/null | jq -e '.ok == true' >/dev/null 2>&1 && break; sleepms 100; done
+    sleepms 30000
+    PID=$(unit_pid)
+    echo "$id: shell pid $PID, monitor $MON, $CYCLES cycles"
+    F=$OUT/memory-$id.txt; : >"$F"
+    mark
+    rejected=0
+    for n in $(seq 1 "$CYCLES"); do
+        ipc popout open "$id" "$MON" 2>/dev/null | grep -q '"ok":true' || rejected=$((rejected + 1))
+        ipc popout close >/dev/null
+        echo "$n $(pss) $(uss)" >>"$F"
+        [ $((n % 500)) -ne 0 ] || alive || break
     done
+    sleepms 500
+    alive && ok "$id: the same shell process ran every cycle" || bad "$id: the shell stopped or restarted"
+    python3 -I "$HERE/memory_verdict.py" "$F" "$rejected" || bad "$id: criterion not met"
+    probs=$(log_problems); [ -z "$probs" ] && ok "$id: no warnings or errors in the log" || bad "$id: log has problems" "$(echo "$probs" | head -5)"
+    info "series: $F"
 done
 summary
