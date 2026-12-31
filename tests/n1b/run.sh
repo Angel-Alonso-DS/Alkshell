@@ -212,6 +212,16 @@ expect "journal: the dispatch program and arguments" grep -qF '[exec] run ["hypr
 check "the dispatch with exit code 0 and error: text is not ok" '.ok == false' "$(result "$(ipc harness hypr '{"args":["err"]}')")"
 stop
 
+echo "FR-DIST-06: warning outside Quickshell 0.3.x"
+start version "$N1A/config-valid.json" - harness || exit 1
+for v in "0 2 true" "0 3 false" "0 4 true" "1 0 true"; do
+    read -r major minor want <<<"$v"
+    check "Quickshell $major.$minor outside the range: $want" ". == $want" "$(ipc harness versionOutside "$major" "$minor")"
+done
+stop
+start version-real "$N1A/config-valid.json" - || exit 1
+expect "the Quickshell in use raises no warning" bash -c '! grep -q "outside the supported range" <<<"$0"' "$(clean)"
+
 echo "FR-SEC-07 / NFR-MNT-02: Exec is not exposed by the real shell"
 start sec "$N1A/config-valid.json" - || exit 1
 SHOW=$(XDG_RUNTIME_DIR=$RUNTIME "$QUICKSHELL" ipc --pid "$PID" show)

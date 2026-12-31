@@ -5,6 +5,7 @@ import QtQuick
 import Quickshell
 import "bar"
 import "core"
+import "core/Version.js" as Version
 import "popouts"
 import "services"
 import "theme"
@@ -58,6 +59,8 @@ ShellRoot {
 
     Component.onCompleted: {
         Log.info("shell", "starting");
+        if (Version.outside(Quickshell.hasVersion ? (major, minor) => Quickshell.hasVersion(major, minor) : null))
+            Log.warn("shell", "this Quickshell is outside the supported range (" + Version.RANGE + "); Alkshell may not work");
         Config.load();
         ShellState.init();
         PowerProfiles.init();

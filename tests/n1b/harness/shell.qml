@@ -5,6 +5,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import "core"
+import "core/Version.js" as Version
 
 // TEST ONLY. Copied over shell.qml in a throwaway copy of shell/ by tests/n1b/run.sh, together
 // with test modules and a test registry. It mirrors the real startup and adds a `harness` IPC
@@ -70,6 +71,11 @@ ShellRoot {
                 return "no such entry";
             Exec.launchEntry(entry);
             return "ok";
+        }
+
+        // Whether a Quickshell `major`.`minor` is outside the supported range.
+        function versionOutside(major: int, minor: int): bool {
+            return Version.outside((a, b) => major > a || (major === a && minor >= b));
         }
 
         function result(id: int): string {
