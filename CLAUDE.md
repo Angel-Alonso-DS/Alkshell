@@ -155,7 +155,7 @@ Reglas y criterios: especificación rev 292 (FR-BAR-04 detalle de N3, FR-BAR-08 
 - IPC de las acciones `exec` sin tecla (aprobado el 2026-12-11): `menu.activate`, `network.activate`, `bluetooth.activate`, `notifications.toggle` y `notifications.toggleDnd`, sin argumentos; sin acción configurada responden `{"ok":false,…}`. Los targets viven en `bar/` (las acciones `exec` de los módulos son de esa capa) y `shell.qml` solo los instancia.
 - Tooltip (style.css 2de2864): fondo sólido (`theme.colors.background`), borde de 2 px `theme.colors.tooltipBorder` (#6E8A86, clave nueva con ese valor por defecto), radio de 10 px, relleno horizontal de 6 px y vertical de 0, fuente en peso normal. Hora en 12 h como `{:%I:%M %p}` (`07:55 PM`). Prueba T: suite `n3` (aparición forzada con un target `harness`, porque sway headless no tiene puntero); el hover, el foco y la memoria solo se prueban en Hyprland (`tests/n3/local/tooltip.sh`).
 - La barra secundaria del desktop es solo configuración (`monitors.<conector>.modules`), sin código propio.
-- CI (FR-DIST-07): `.github/workflows/ci.yml`, matriz por host con `--override-input nixpkgs`; las revisiones son las de config-of-nixos 2de2864 y se actualizan a mano.
+- CI (FR-DIST-07): `.github/workflows/ci.yml`, un solo `nix flake check -L` con el nixpkgs de `flake.lock` (26.11, el de los dos equipos; desde el 2026-12-31, antes una matriz por host). El ruleset de `main` exige `flake check (flake)`, `(desktop)` y `(laptop)`: los dos últimos solo repiten el resultado del primero.
 
 ### Etapa A (aprobada el 2026-12-13)
 
@@ -226,7 +226,7 @@ Reglas y criterios: especificación rev 336 (FR-LAUN-01 a 16, FR-BAR-04 y 06, FR
 
 ## Hito 26.11 (decisiones aprobadas el 2026-12-26; pendiente de cierre)
 
-Estado el 2026-12-31: los dos equipos en 26.11 (Hyprland 0.57.2, Quickshell 0.3.2), sin pruebas pendientes según el usuario y FR-MENU-09 cumplido en los dos. Faltan los cambios de la especificación (rev 336 sigue diciendo 26.05 y ≥ 0.55), el CI (aún con 26.05 en la matriz) y los PR.
+Estado el 2026-12-31: los dos equipos en 26.11 (Hyprland 0.57.2, Quickshell 0.3.2), sin pruebas pendientes según el usuario y FR-MENU-09 cumplido en los dos. Faltan los cambios de la especificación (rev 336 sigue diciendo 26.05 y ≥ 0.55) y los PR.
 
 Registro completo, órdenes y texto de la especificación: [observaciones del hito](https://claude.ai/artifact/TRihRYRXgrGhGarXiKpkM3).
 
@@ -260,8 +260,8 @@ Registro completo, órdenes y texto de la especificación: [observaciones del hi
 ## Desviaciones conocidas
 
 - Rueda sobre workspaces (FR-BAR-02): fuera de N3; depende del plugin split-cycleworkspaces y no se ha comprobado su equivalente `hl.dsp.*`.
-- FR-DIST-06: el aviso con Quickshell fuera de rango no está implementado (destino: etapa A de L0, `Quickshell.hasVersion`).
-- NFR-MNT-03: ni los checks ni el CI informan la versión de Quickshell ni fallan si está fuera de rango (no se encontró esa comprobación en `nix/`, `tests/` ni `ci.yml`, 2026-12-31).
+- FR-DIST-06: el aviso con Quickshell fuera de rango no está implementado. Pendiente, fuera del hito 26.11 (destino: etapa A de L0, `Quickshell.hasVersion`).
+- NFR-MNT-03: ni los checks ni el CI informan la versión de Quickshell ni fallan si está fuera de rango (no se encontró esa comprobación en `nix/`, `tests/` ni `ci.yml`, 2026-12-31). Pendiente, fuera del hito 26.11.
 
 ## Hitos (etapa 5, aprobada)
 
