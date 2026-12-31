@@ -454,6 +454,9 @@ in
   # N1b: Modules, Monitors, Exec and the `profile` IPC target (offscreen).
   n1b = offscreenTests "n1b" "n1b/run.sh";
 
+  # L0: the launcher's applications and search (offscreen).
+  l0 = offscreenTests "l0" "l0/run.sh";
+
   # N2: schema keys, Theme, bar geometry, font and modules (headless sway).
   n2 = swayTests "n2" "n2/run.sh";
 
