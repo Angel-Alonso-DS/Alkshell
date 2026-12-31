@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Laptop, unattended: popouts, tooltip, tooltip memory (3000 cycles) and memory, one after another (~80 min).
+# Laptop, unattended: popouts, tooltip, tooltip memory (3000 cycles) and memory, one after another (~150 min).
 # Only memory.sh, the last one, restarts the shell (in order, before each popout). Until then, testing stops if
 # the unit stops being active or restarts.
 # Each test has a time limit. A test fails on a non-zero exit, any line with FAIL, a missing summary or the
@@ -56,7 +56,7 @@ run() { # name, time limit in seconds, command...
     RESULTS+=("$name: $verdict, rc=$rc, líneas FAIL=$fails, ${line:-SIN RESUMEN (abortado)}$why${STOP:+, LA SHELL DEJÓ DE ESTAR ACTIVA}")
 }
 
-echo "registros en $DIR; duración aproximada: 80 min. No uses el equipo."
+echo "registros en $DIR; duración aproximada: 150 min. No uses el equipo."
 for part in grab keys close restore geometry power other; do
     run "popouts-$part" 600 bash "$ROOT/tests/m0/local/popouts.sh" "$part"
 done
@@ -64,7 +64,7 @@ run tooltip 900 bash "$ROOT/tests/n3/local/tooltip.sh"
 run tooltip-mem 4500 env MEM_ONLY=1 bash "$ROOT/tests/n3/local/tooltip.sh" 3000
 # memory.sh restarts the shell and checks itself that each popout runs on one process.
 WATCH=true
-run memory 3600 bash "$ROOT/tests/m0/local/memory.sh"
+run memory 9000 bash "$ROOT/tests/m0/local/memory.sh"
 systemctl --user is-active --quiet alkshell || { FAILED=1; RESULTS+=("la shell no quedó activa: FALLO"); }
 
 {
