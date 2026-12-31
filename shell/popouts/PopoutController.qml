@@ -71,8 +71,16 @@ Singleton {
 
     // Width of a popout: `popouts.<id>.width`, else its default.
     function widthOf(id: string): int {
+        const entry = Registry.POPOUTS[id];
+        const natural = typeof entry.width === "function" ? entry.width(Config.effective) : entry.width;
         const configured = Config.effective.popouts[id];
-        return configured && configured.width ? configured.width : Registry.POPOUTS[id].width;
+        if (!configured || !configured.width)
+            return natural;
+        if (entry.minimum && configured.width < natural) {
+            Log.warn("popout", "popouts." + id + ".width " + configured.width + " is narrower than its content (" + natural + "); ignored");
+            return natural;
+        }
+        return configured.width;
     }
 
     // Opens popout `id` on `monitor` ("" = the active one). `item` is the module's button, or
@@ -82,7 +90,7 @@ Singleton {
     function open(id: string, monitor: string, item: var): var {
         if (!root.known(id))
             return root.error("unknown popout \"" + id + "\"");
-        const state = Modules.capabilityState(id);
+        const state = Modules.capabilityState(Registry.POPOUTS[id].module);
         if (state !== "available")
             return root.error("popout \"" + id + "\" is not available (" + (state === "pending" ? "its service has not answered yet" : "its capability is missing") + ")");
         const chosen = root.chooseMonitor(monitor);
@@ -124,7 +132,7 @@ Singleton {
         return root.open(id, monitor, item);
     }
 
-    // Reasons: escape, button, toggle, ipc, grab-cleared, bar-hidden, error.
+    // Reasons: escape, button, toggle, ipc, launch, grab-cleared, bar-hidden, error.
     function close(reason: string): var {
         const cur = root.current;
         root._close(reason);
@@ -172,7 +180,7 @@ Singleton {
     }
 
     // A key reached the popout: Escape closes, the rest goes to the popout's content.
-    // `name` is Escape, Up, Down, Left, Right, Return or Enter.
+    // `name` is Escape, Up, Down, Left, Right, Return or Enter; the launcher adds Next and Previous.
     function key(name: string): void {
         if (name === "Escape")
             root._close("escape");

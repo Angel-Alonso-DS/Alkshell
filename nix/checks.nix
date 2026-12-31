@@ -457,6 +457,10 @@ in
   # L0: the launcher's applications and search (offscreen).
   l0 = offscreenTests "l0" "l0/run.sh";
 
+  # L0: the launcher's popout (headless sway; keys are forced through the harness target, because
+  # sway gives a popup no keyboard without the Hyprland focus grab).
+  l0-popout = swayTests "l0-popout" "l0/popout.sh";
+
   # N2: schema keys, Theme, bar geometry, font and modules (headless sway).
   n2 = swayTests "n2" "n2/run.sh";
 
@@ -482,6 +486,17 @@ in
   static = pkgs.runCommand "alkshell-static-check" { } ''
     cd ${shellSrc}/shell
     status=0
+
+    # FR-LAUN-11: desktop entries are read on first use and never freed, so only the launcher reaches
+    # them, through their service.
+    if grep -rnE '\bDesktopEntries\b' --include='*.qml' . | grep -v '^./services/Applications.qml:'; then
+      echo "FR-LAUN-11: DesktopEntries used outside services/Applications.qml" >&2
+      status=1
+    fi
+    if grep -rnE '\bApplications\.' --include='*.qml' . | grep -v '^./launcher/'; then
+      echo "FR-LAUN-11: Applications used outside launcher/" >&2
+      status=1
+    fi
 
     # FR-SEC-02: never sh -c / bash -c.
     if grep -rnE '\b(ba)?sh[[:space:]]+-c\b|"(ba)?sh"[[:space:]]*,[[:space:]]*"-c"' .; then

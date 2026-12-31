@@ -153,6 +153,17 @@ const SCHEMA = {
         launcher: {
             type: "object",
             props: {
+                // The grid of applications, in px (FR-LAUN-09).
+                grid: {
+                    type: "object",
+                    props: {
+                        columns: { type: "int", min: 1, max: 12, default: 5 },
+                        rows: { type: "int", min: 1, max: 12, default: 3 },
+                        cellWidth: { type: "int", min: 48, max: 400, default: 104 },
+                        cellHeight: { type: "int", min: 48, max: 400, default: 100 },
+                        iconSize: { type: "int", min: 16, max: 256, default: 44 }
+                    }
+                },
                 modes: { type: "list", items: { type: "string", minLength: 1 }, default: [] },
                 keys: { type: "object", default: {}, additional: { type: "string", minLength: 1 } },
                 history: { type: "object", default: {}, layers: ["state"], additional: { type: "int", min: 0 } }

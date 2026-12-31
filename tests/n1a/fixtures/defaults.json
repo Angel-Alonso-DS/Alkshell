@@ -48,6 +48,13 @@
   "modules": {},
   "popouts": {},
   "launcher": {
+    "grid": {
+      "columns": 5,
+      "rows": 3,
+      "cellWidth": 104,
+      "cellHeight": 100,
+      "iconSize": 44
+    },
     "modes": [],
     "keys": {},
     "history": {}

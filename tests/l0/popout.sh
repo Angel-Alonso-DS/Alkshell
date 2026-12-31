@@ -1,0 +1,133 @@
+#!/usr/bin/env bash
+# L0 automated tests (T) of the launcher's popout on a headless sway: the real shell plus a `harness`
+# IPC target in a throwaway copy of shell/. Keys and text go through the same functions the field
+# calls; the real keyboard is tests/l0/keys.py (nested Hyprland).
+#
+# Environment: see tests/n1a/run.sh, with COMPOSITOR=sway.
+set -u
+
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+# shellcheck source=../lib.sh
+source "$HERE/../lib.sh"
+clean() { sed 's/\x1b\[[0-9;]*m//g' "$LOG"; }
+
+mkdir -p "$WORK/harness"
+python3 - "$SHELL_DIR" "$WORK/harness" "$HERE" <<'PY'
+import sys
+shell, out, here = sys.argv[1:4]
+s = open(shell + "/shell.qml").read().replace("import Quickshell\n", "import Quickshell\nimport Quickshell.Io\n", 1)
+i = s.rindex("}")
+open(out + "/shell.qml", "w").write(s[:i].rstrip("\n") + "\n" + open(here + "/popout-harness.qml").read() + "}\n")
+PY
+HARNESS_DIR=$WORK/harness
+STUB_BIN=$ROOT/tests/n1b/bin
+STUB_LOG=$WORK/stub.log
+
+# The entries of tests/l0/fixtures plus two icons: a file that exists and one that does not.
+FIX=$WORK/fix
+mkdir -p "$FIX/desktop"
+cp --no-preserve=mode "$HERE"/fixtures/desktop/*.desktop "$FIX/desktop/"
+printf 'P6 4 4 255\n%048d' 0 >"$WORK/icon.ppm"
+printf '[Desktop Entry]\nType=Application\nExec=true\nName=Aa with icon\nIcon=%s\n' "$WORK/icon.ppm" >"$FIX/desktop/aa.desktop"
+printf '[Desktop Entry]\nType=Application\nExec=true\nName=Ab bad icon\nIcon=%s\n' "$WORK/none.png" >"$FIX/desktop/ab.desktop"
+
+BASE='"version": 1, "monitors": {"default": {"modules": {"left": ["workspaces"], "center": ["time"], "right": []}}}'
+config() { printf '{ %s%s }' "$BASE" "${2:-}" >"$WORK/$1.json"; echo "$WORK/$1.json"; }
+popout() { ipc harness popout; }
+# Waits until `jq -e <filter>` holds for what the popout shows.
+shows() {
+    local i
+    for i in $(seq 1 50); do
+        popout | jq -e "$1" >/dev/null 2>&1 && return 0
+        sleep 0.1
+    done
+    return 1
+}
+key() { ipc harness key "$1" >/dev/null; }
+query() { ipc harness type "$1" >/dev/null; }
+selected() { popout | jq '.rows.selected'; }
+# moves <key> <expected index>
+moves() {
+    key "$1"
+    local got
+    got=$(selected)
+    [ "$got" = "$2" ] && ok "$1 -> cell $2" || bad "$1 -> cell $2" "got $got"
+}
+
+echo "FR-LAUN-09 / FR-MENU-08: the popout, with no menu module in the bar"
+EXTRA_ENV=(STUB_LOG="$STUB_LOG")
+start base "$(config base)" - harness || exit 1
+check "popout open launcher over IPC" '.ok == true and .id == "launcher"' "$(ipc popout open launcher '')"
+expect "the grid lists the nine entries" shows '.rows.count == 9'
+S=$(popout)
+check "title, width 544, 5x3 cells of 104x100, icons of 44" \
+    '.title == "Applications" and .width == 544 and .rows.grid == {columns:5,rows:3,cellWidth:104,cellHeight:100,iconSize:44}' "$S"
+check "alphabetical, first cell selected" '.rows.names[0:3] == ["Aa with icon","Ab bad icon","Big Terminal"] and .rows.selected == 0' "$S"
+expect "an icon is drawn; a missing or unreadable one is the generic glyph" shows '.rows.icons[0:3] == ["image","glyph","glyph"]'
+expect "centred on the bar, attached to its bottom edge" grep -qE 'geometry id=launcher .* popout=368,42,544,' <<<"$(clean)"
+
+echo "FR-LAUN-05: the grid's keys (9 entries, 5 columns)"
+moves Right 1
+moves Down 6
+moves Down 6
+moves Up 1
+moves Up 1
+moves Next 2
+moves Previous 1
+moves Left 0
+moves Left 0
+moves Previous 0
+for _ in 1 2 3 4; do key Right; done
+moves Down 8
+moves Next 8
+
+# The list is read again (a new entry that sorts last): the selection stays.
+printf '[Desktop Entry]\nType=Application\nExec=true\nName=Zz new\n' >"$W/data/applications/zz.desktop"
+expect "a list read again keeps the selection" shows '.rows.count == 10 and .rows.selected == 8'
+rm "$W/data/applications/zz.desktop"
+expect "...also when it shrinks" shows '.rows.count == 9 and .rows.selected == 8'
+
+echo "FR-LAUN-02 / FR-SEC-10: typing"
+query ter
+expect "typing filters and goes back to the first result" shows '.rows.selected == 0 and .rows.names[0:3] == ["Ter","Terminal","Big Terminal"]'
+query zzzz
+expect "no results: the message" shows '.rows.count == 0 and .rows.empty'
+key Return
+sleep 0.3
+check "Enter with no results does nothing" '. != null and .id == "launcher"' "$(popout)"
+query ALKMARK
+expect "the query stays in the field" shows '.rows.query == "ALKMARK"'
+query "$(printf 'a%.0s' $(seq 1 129))"
+expect "the field keeps 128 characters (FR-SEC-11)" shows '.rows.query | length == 128'
+
+echo "FR-LAUN-05 / 07: Enter launches and closes; Escape closes"
+: >"$STUB_LOG"
+query zed
+shows '.rows.count == 1' >/dev/null
+key Return
+expect "the selected entry is launched" grep -q -- '--unit=app-alkshell-other@' "$STUB_LOG"
+expect "and the popout is closed" shows '. == null'
+ipc popout open launcher '' >/dev/null
+expect "it opens again with an empty field" shows '.rows.query == "" and .rows.count == 9'
+key Escape
+expect "Escape closes it" shows '. == null'
+expect "the marker is nowhere in the journal" bash -c '! grep -q ALKMARK <<<"$0"' "$(clean)"
+# Expected: the unreadable icon of the fixture, and no focus grab on sway.
+expect "no other warnings or errors of the launcher" bash -c '! grep -E "(WARN|ERROR).*(launcher|Launcher)" <<<"$0" | grep -vE "Cannot open: file://.*/none.png|focus grab is not active"' "$(clean)"
+stop
+
+echo "FR-LAUN-09: the grid follows config.json"
+start grid "$(config grid ', "launcher": {"grid": {"columns": 4, "rows": 2, "cellWidth": 120, "iconSize": 32}}, "popouts": {"launcher": {"width": 300}}')" - harness || exit 1
+ipc popout open launcher '' >/dev/null
+expect "columns, rows, cell and icon sizes" shows '.rows.grid == {columns:4,rows:2,cellWidth:120,cellHeight:100,iconSize:32}'
+check "a width narrower than the grid is ignored" '.width == 504' "$(popout)"
+expect "...with a warning" grep -qE 'WARN.*popouts\.launcher\.width 300 is narrower' <<<"$(clean)"
+stop
+start wide "$(config wide ', "popouts": {"launcher": {"width": 700}}')" - harness || exit 1
+ipc popout open launcher '' >/dev/null
+expect "a wider one is used" shows '.width == 700 and .rows.grid.columns == 5'
+stop
+
+echo
+echo "passed: $PASS, failed: $FAIL"
+[ "$FAIL" -eq 0 ]

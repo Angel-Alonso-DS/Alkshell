@@ -49,7 +49,7 @@ mkharness() {
     local d=$WORK/harness
     rm -rf "$d"
     mkdir -p "$d/popouts"
-    python3 - "$SHELL_DIR" "$d" "$HERE" <<'PY'
+    python3 - "$SHELL_DIR" "$d" "$HERE" <<'PY' || exit 2
 import sys
 shell, out, here = sys.argv[1:4]
 s = open(shell + "/shell.qml").read()
@@ -58,7 +58,8 @@ i = s.rindex("}")
 s = s[:i].rstrip("\n") + "\n" + open(here + "/popouts-fixtures/harness.qml").read()
 open(out + "/shell.qml", "w").write(s)
 r = open(shell + "/popouts/registry.js").read()
-r = r.replace('power: { file: "PowerPopout.qml", width: 260 }', 'power: { file: "PowerPopout.qml", width: 260 },\n    test: { file: "TestPopout.qml", width: 180 },\n    broken: { file: "Broken.qml", width: 180 }')
+power = 'power: { file: "PowerPopout.qml", module: "power", width: 260 },'
+r = r.replace(power, power + '\n    test: { file: "TestPopout.qml", module: "test", width: 180 },\n    broken: { file: "Broken.qml", module: "broken", width: 180 },')
 assert "TestPopout" in r
 open(out + "/popouts/registry.js", "w").write(r)
 PY

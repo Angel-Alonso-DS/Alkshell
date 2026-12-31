@@ -1,9 +1,20 @@
 .pragma library
 
-// Fixed registry of popouts: id -> QML file under shell/popouts/ and default width in px
-// (FR-MENU-12; `popouts.<id>.width` overrides it). A popout shares its id with the bar module
-// that opens it. Nothing is discovered by scanning folders.
+// Fixed registry of popouts (FR-MENU-12). Nothing is discovered by scanning folders.
+//   file    QML file, relative to shell/popouts/
+//   module  the bar module that opens it: its button, and the capability the popout needs. The popout
+//           itself does not need that module to be in any bar.
+//   width   default width in px, or a function of the effective configuration; `popouts.<id>.width`
+//           overrides it
+//   minimum true when the content has that width: a smaller `popouts.<id>.width` is ignored
 const POPOUTS = {
-    power: { file: "PowerPopout.qml", width: 260 },
-    date: { file: "CalendarPopout.qml", width: 280 }
+    power: { file: "PowerPopout.qml", module: "power", width: 260 },
+    date: { file: "CalendarPopout.qml", module: "date", width: 280 },
+    // The grid plus the popout's padding (FR-LAUN-09).
+    launcher: { file: "../launcher/LauncherPopout.qml", module: "menu", width: config => config.launcher.grid.columns * config.launcher.grid.cellWidth + 24, minimum: true }
 };
+
+// The popout a module opens, or "".
+function popoutOf(moduleId) {
+    return Object.keys(POPOUTS).find(id => POPOUTS[id].module === moduleId) || "";
+}

@@ -227,6 +227,7 @@ Reglas y criterios: especificación rev 360 (FR-LAUN-01 a 16, FR-BAR-04 y 06, FR
 
 Etapa A (plan aprobado el 2026-12-31):
 
+- Una entrada cuyo programa contiene `=` se rechaza con un error y no se lanza: `env --` la leería como una variable.
 - El popout `launcher` declara en `popouts/registry.js` su módulo (`menu`); se abre por IPC aunque `menu` no esté en ninguna barra.
 - Claves: `launcher.grid` {`columns`, `rows`, `cellWidth`, `cellHeight`, `iconSize`}; ancho = columnas × casilla + 24 (544 por defecto). Un `popouts.launcher.width` menor que la rejilla se ignora con un aviso. Modos `apps` y `windows`; en la etapa A solo valen `""` y `apps`.
 - FR-LAUN-11 (20000 ciclos): en la etapa A se mide en un Hyprland anidado. Desviación: FR-MENU-09 pide la sesión real; esa pasada la hace el usuario al cerrar L0.

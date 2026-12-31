@@ -95,7 +95,7 @@ Item {
         if (action.type === "exec")
             Modules.runAction(root.moduleId, action);
         else
-            PopoutController.toggle(root.moduleId, root.screenName, root.button);
+            PopoutController.toggle(Modules.popoutOf(root.moduleId), root.screenName, root.button);
     }
 
     // The pointer entered (`over`) or left the body: the tooltip is asked for or released (FR-BAR-11). Called by

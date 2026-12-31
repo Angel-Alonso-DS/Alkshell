@@ -93,8 +93,13 @@ Singleton {
         Log.info("modules", "enabled: " + JSON.stringify(enabled));
     }
 
+    // The popout module `id` opens ("" when none).
+    function popoutOf(id: string): string {
+        return Popouts.popoutOf(id);
+    }
+
     function hasPopout(id: string): bool {
-        return Object.prototype.hasOwnProperty.call(Popouts.POPOUTS, id);
+        return root.popoutOf(id) !== "";
     }
 
     // What a click on the module does: `{ type: "exec", argv }`, `{ type: "popout" }` or null.
