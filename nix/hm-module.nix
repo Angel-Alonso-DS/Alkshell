@@ -26,7 +26,15 @@ let
     pkgs.wireplumber
     pkgs.swaynotificationcenter
     pkgs.iproute2
+    systemLinks
   ];
+
+  # The one program taken from the system (FR-DIST-04): `hyprctl` has to be the one of the running
+  # Hyprland. A link of its own, so the rest of the system profile stays off the unit's PATH.
+  systemLinks = pkgs.runCommand "alkshell-system-links" { } ''
+    mkdir -p $out/bin
+    ln -s /run/current-system/sw/bin/hyprctl $out/bin/hyprctl
+  '';
 in
 {
   options.programs.alkshell = {
@@ -130,8 +138,7 @@ in
           # Disabled here so a crash ends the process and systemd restarts it and applies its
           # start limit. Only the unit: `alkshell` run by hand keeps the handler for debugging.
           "QS_DISABLE_CRASH_HANDLER=1"
-          # The system profile comes last, so hyprctl and uwsm are the system's (FR-DIST-04).
-          "PATH=${lib.makeBinPath runtimeDeps}:/run/current-system/sw/bin"
+          "PATH=${lib.makeBinPath runtimeDeps}"
         ]
         ++ lib.optional cfg.debug "ALKSHELL_DEBUG=1";
 

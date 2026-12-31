@@ -118,16 +118,14 @@ let
         (has d.Service.UnsetEnvironment "QT_PLUGIN_PATH")
         "unset QT_PLUGIN_PATH"
       ]
-      # FR-DIST-04: the unit declares its own PATH, ending in the system profile
+      # FR-DIST-04: the unit declares its own PATH, without the system profile
       [
         (builtins.any (lib.hasPrefix "PATH=/nix/store/") d.Service.Environment)
         "declared PATH"
       ]
       [
-        (builtins.any (lib.hasSuffix ":/run/current-system/sw/bin") (
-          builtins.filter (lib.hasPrefix "PATH=") d.Service.Environment
-        ))
-        "PATH ends in /run/current-system/sw/bin"
+        (!(lib.hasInfix "/run/current-system" unitPath))
+        "no system profile on the unit's PATH"
       ]
       [
         (builtins.any (e: builtins.match ".*-brightnessctl-[^:]*/bin:.*" e != null) d.Service.Environment)
@@ -311,6 +309,8 @@ let
         touch $out
       '';
 
+  unitPath = lib.findFirst (lib.hasPrefix "PATH=") "PATH=" (svcOf defaults).Service.Environment;
+
   failed = builtins.filter (a: !(builtins.elemAt a 0)) moduleAssertions;
 in
 {
@@ -425,6 +425,24 @@ in
         jq -S . ${custom.xdg.configFile."alkshell/config.json".source} > got.json
         jq -S . ${pkgs.writeText "expected.json" (builtins.toJSON custom.programs.alkshell.settings)} > want.json
         diff -u want.json got.json
+
+        # FR-DIST-04: every program the shell runs resolves on the unit's PATH; `hyprctl` is a link to the
+        # system's (not there in the sandbox, so only the link is read) and nothing else comes from it.
+        declared=${lib.escapeShellArg (lib.removePrefix "PATH=" unitPath)}
+        for program in env systemctl systemd-run busctl brightnessctl wpctl swaync-client ip; do
+          PATH=$declared ${pkgs.bash}/bin/bash -c "command -v $program" >/dev/null || { echo "$program is not on the unit's PATH" >&2; exit 1; }
+        done
+        links=0
+        IFS=: read -ra dirs <<<"$declared"
+        for dir in "''${dirs[@]}"; do
+          for f in "$dir"/*; do
+            target=$(readlink "$f" || true)
+            case $target in
+              /run/*) [ "$(basename "$f") $target" = "hyprctl /run/current-system/sw/bin/hyprctl" ] || { echo "unexpected system link $f -> $target" >&2; exit 1; }; links=$((links + 1)) ;;
+            esac
+          done
+        done
+        [ "$links" = 1 ] || { echo "expected one link to hyprctl, found $links" >&2; exit 1; }
         touch $out
       ''
     else
