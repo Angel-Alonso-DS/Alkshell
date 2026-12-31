@@ -248,6 +248,7 @@ Registro completo, órdenes y texto de la especificación: [observaciones del hi
 
 ## Pendiente
 
+- `bar/Bar.qml:228` (`content.room`): aviso `Binding loop detected for property "room"`, sin corregir (no en el hito 26.11). Visto en Hyprland 0.57.2 anidado, en 26.11 y 26.05, no en la sesión del desktop. Para reproducirlo: Hyprland anidado con `tests/nested/hyprland.lua`, cuya ventana `WAYLAND-1` mide 1280×720 y donde la barra con la configuración por defecto no cabe; shell recién arrancada con `ALKSHELL_DEBUG=1`, y buscar el aviso junto a las líneas `hidden for lack of room`. No hace falta abrir popouts; no sale en todas las ejecuciones (en unas sí y en otras no con los mismos pasos).
 - L0: `Exec.launchEntry` sigue usando `uwsm app --` en modo *scope* (o `systemd-run --scope`), que hereda el PATH reducido de la unidad (verificado con `printenv` el 2026-12-16); se sustituye por el comando de «Decisiones de L0».
 
 ## Límites conocidos (cierre de N3)
@@ -256,6 +257,7 @@ Registro completo, órdenes y texto de la especificación: [observaciones del hi
 - Bluetooth no distingue rfkill de apagado (un solo texto `Bluetooth off`).
 - qmllint: 34 avisos conocidos, todos limitaciones del linter (lista en «Restricciones técnicas»).
 - Rueda sobre workspaces (FR-BAR-02): fuera de la v1 (ver abajo).
+- Fuga en libwayland (1.21 a 1.26 y `main`; diagnosticada el 2026-12-31): cada apertura de un popout puede dejar sin liberar el proxy `wl_surface` del popup (96 B; con `date`, de 0,45 a 0,6 por apertura, unos 0,05 kB por ciclo). libwayland no suelta la referencia de un argumento de un evento en cola si el objeto se destruye antes de despacharlo. No se puede evitar desde QML. Aviso a upstream redactado en las observaciones del hito, sin enviar.
 - La zona central no oculta bloques si no cabe. Un `PanelWindow` destruido con el tooltip mapeado cayó una vez en el laptop; `Tooltip.detach()` es la mitigación, no se reprodujo en Hyprland ni en sway.
 
 ## Desviaciones conocidas
