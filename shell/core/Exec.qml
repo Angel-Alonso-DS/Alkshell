@@ -3,41 +3,15 @@ pragma Singleton
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import "UnitName.js" as UnitName
 
-// The only place that creates a Process or calls execDetached (NFR-MNT-02, FR-SEC-02).
+// The only place that creates a Process (NFR-MNT-02, FR-SEC-02).
 // Everything is a program plus arguments: there is no shell and no string concatenation.
 // Nothing here is exposed through IPC (FR-SEC-07).
 Singleton {
     id: root
 
     readonly property var terminal: Config.effective.exec.terminal
-
-    // Session detection finished, and whether the session is managed by UWSM.
-    property bool detected: false
-    property bool uwsm: false
-
-    property var _pending: []
-
-    // Detects the session type. A session is UWSM's when a wayland-wm@*.service is active
-    // (the unit UWSM creates for the compositor) and `uwsm` runs. `uwsm check is-active`
-    // without arguments is not used: it also matches any graphical-session.target.
-    function init(): void {
-        root.run(["systemctl", "--user", "is-active", "--quiet", "wayland-wm@*.service"], managed => {
-            if (!managed.started || managed.exitCode !== 0)
-                return root._detectionDone(false);
-            root.run(["uwsm", "--version"], version => root._detectionDone(version.started && version.exitCode === 0));
-        });
-    }
-
-    function _detectionDone(uwsm: bool): void {
-        root.uwsm = uwsm;
-        root.detected = true;
-        Log.info("exec", "session " + (uwsm ? "managed by UWSM: applications start with `uwsm app --`" : "not managed by UWSM: applications start with `systemd-run --user --scope --`"));
-        const pending = root._pending;
-        root._pending = [];
-        for (const launch of pending)
-            root._spawn(launch.label, launch.argv, launch.workingDirectory);
-    }
 
     // Runs `argv` and calls `callback({ started, exitCode, stdout, stderr })` when it ends.
     // `started` is false when the program could not be executed. With `owner` (for example
@@ -113,10 +87,13 @@ Singleton {
         });
     }
 
-    // Launches a desktop entry detached from the shell (FR-LAUN-07, FR-SEC-06): the argv comes
-    // from DesktopEntry.command (field codes already removed), `exec.terminal` goes in front
-    // when the entry has Terminal=true, and the whole command runs in its own scope so that
-    // restarting the shell does not stop it.
+    // An application is a transient service of the user manager (FR-LAUN-07): it gets the session's
+    // environment, not the unit's reduced PATH, is outside the shell's cgroup and ends with the session.
+    // `ExitType=cgroup` keeps it alive when its first process forks and exits.
+    readonly property var _launchPrefix: ["systemd-run", "--user", "--quiet", "--collect", "--expand-environment=no", "--slice=app-graphical.slice", "--property=ExitType=cgroup", "--property=PartOf=graphical-session.target"]
+
+    // Launches a desktop entry (FR-LAUN-07, FR-SEC-06): the argv comes from DesktopEntry.command (field
+    // codes already removed), with `exec.terminal` in front when the entry has Terminal=true.
     function launchEntry(entry: var): void {
         if (!entry) {
             Log.error("exec", "launchEntry: no desktop entry");
@@ -129,20 +106,19 @@ Singleton {
             return;
         }
         const argv = entry.runInTerminal ? root.terminal.concat(command) : command;
-        if (root.detected)
-            root._spawn(label, argv, entry.workingDirectory);
-        else
-            root._pending.push({ label: label, argv: argv, workingDirectory: entry.workingDirectory });
-    }
-
-    function _spawn(label: string, argv: var, workingDirectory: string): void {
-        const scope = root.uwsm ? ["uwsm", "app", "--"] : ["systemd-run", "--user", "--scope", "--"];
-        const full = scope.concat(argv);
-        Log.info("exec", "launch " + label + " " + JSON.stringify(full));
-        const context = { command: full };
-        if (workingDirectory)
-            context.workingDirectory = workingDirectory;
-        Quickshell.execDetached(context);
+        // `env --` would read a "name=value" program as an assignment.
+        if (argv[0].indexOf("=") >= 0) {
+            Log.error("exec", "launchEntry " + label + ": the program name contains \"=\"");
+            return;
+        }
+        const unit = [];
+        // A relative folder counts as none: the service then starts in the user's folder. The "-" lets
+        // the application start when the folder is missing.
+        if (entry.workingDirectory.startsWith("/"))
+            unit.push("--property=WorkingDirectory=-" + entry.workingDirectory);
+        unit.push("--unit=" + UnitName.appUnit(label, Math.random()), "--description=" + (entry.name || label), "--", "env", "--");
+        Log.info("exec", "launch " + label);
+        root.run(root._launchPrefix.concat(unit, argv), null, "launcher");
     }
 
     Component {

@@ -1,0 +1,5 @@
+[Desktop Entry]
+Type=Application
+Name=Work dir
+Exec=true
+Path=/nonexistent/with space

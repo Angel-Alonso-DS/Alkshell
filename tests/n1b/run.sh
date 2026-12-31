@@ -12,15 +12,6 @@ source "$HERE/../lib.sh"
 N1A=$HERE/../n1a/fixtures
 STUB_BIN=$HERE/bin
 clean() { sed 's/\x1b\[[0-9;]*m//g' "$LOG"; }
-# Waits until the stub log has a line equal to $1 (tab-separated, trailing tab), up to 5 s.
-wait_stub() {
-    local i
-    for i in $(seq 1 50); do
-        grep -qxF "$(printf '%b' "$1")" "$STUB_LOG" 2>/dev/null && return 0
-        sleep 0.1
-    done
-    return 1
-}
 # Waits for the Exec result `id` and prints it.
 result() {
     local i r
@@ -154,34 +145,40 @@ else
     stop
 fi
 
-echo "FR-LAUN-07 / FR-SEC-06: session detection and launchEntry argv (stubs for uwsm and systemd-run)"
+echo "FR-LAUN-07 / FR-SEC-06: argv of a launched desktop entry (stub for systemd-run)"
 STUB_LOG=$WORK/stub.log
-for mode in 1 0; do
-    : >"$STUB_LOG"
-    EXTRA_ENV=(STUB_UWSM=$mode STUB_LOG="$STUB_LOG")
-    start launch$mode "$N1A/config-valid.json" - harness || exit 1
-    sleep 0.5
-    if [ "$mode" = 1 ]; then
-        check "UWSM detected (wayland-wm@*.service active and uwsm runs)" '.detected == true and .uwsm == true' "$(ipc harness session)"
-        PRE='uwsm\tapp\t--\t'
-    else
-        check "no UWSM: falls back to systemd-run" '.detected == true and .uwsm == false' "$(ipc harness session)"
-        PRE='systemd-run\t--user\t--scope\t--\t'
-    fi
-    # DesktopEntries fills in asynchronously after startup.
-    for i in $(seq 1 50); do [ "$(ipc harness launch plain)" = ok ] && break; sleep 0.1; done
-    expect "launchEntry argv from DesktopEntry.command, no field codes ($mode)" wait_stub "${PRE}true\t--flag\t"
-    ipc harness launch term >/dev/null
-    expect "Terminal=true puts exec.terminal in front ($mode)" wait_stub "${PRE}foot\t-e\ttrue\t-x\t"
-    expect "journal logs program and arguments of the launch" grep -qF '[exec] launch plain' <<<"$(clean)"
-    check "an unknown entry launches nothing" '. == "no such entry"' "\"$(ipc harness launch nonexistent)\""
-    expect "no launch ever goes through sh -c (FR-SEC-02)" bash -c '! grep -E "\[exec\].*(\"|^| )(ba)?sh\"?,? ?\"?-c" <<<"$0"' "$(clean)"
-    stop
-done
+: >"$STUB_LOG"
+EXTRA_ENV=(STUB_LOG="$STUB_LOG")
+start launch "$N1A/config-valid.json" - harness || exit 1
+# The stub writes one line per launch, its arguments separated by tabs; here a tab is "|".
+launched() { tr '\t' '|' <"$STUB_LOG"; }
+wait_launch() { local i; for i in $(seq 1 50); do launched | grep -qxE "$1" && return 0; sleep 0.1; done; return 1; }
+HEAD='systemd-run\|--user\|--quiet\|--collect\|--expand-environment=no\|--slice=app-graphical\.slice\|--property=ExitType=cgroup\|--property=PartOf=graphical-session\.target'
+AT='@[0-9a-f]{8}\.service'
+# DesktopEntries fills in asynchronously after startup.
+for i in $(seq 1 50); do [ "$(ipc harness launch plain)" = ok ] && break; sleep 0.1; done
+expect "the approved command, argv from DesktopEntry.command without field codes" \
+    wait_launch "$HEAD\|--unit=app-alkshell-plain$AT\|--description=Plain\|--\|env\|--\|true\|--flag\|"
+ipc harness launch term >/dev/null
+expect "Terminal=true puts exec.terminal in front" \
+    wait_launch "$HEAD\|--unit=app-alkshell-term$AT\|--description=Term\|--\|env\|--\|foot\|-e\|true\|-x\|"
+ipc harness launch 'work dir' >/dev/null
+expect "Path= goes as WorkingDirectory=-, the id is escaped as systemd-escape does" \
+    wait_launch "$HEAD\|--property=WorkingDirectory=-/nonexistent/with space\|--unit=app-alkshell-work\\\\x20dir$AT\|--description=Work dir\|--\|env\|--\|true\|"
+ipc harness launch l0-relative.ñ >/dev/null
+expect "a relative Path= counts as none" \
+    wait_launch "$HEAD\|--unit=app-alkshell-l0\\\\x2drelative\.\\\\xc3\\\\xb1$AT\|--description=Relative\|--\|env\|--\|true\|"
+ipc harness launch assign >/dev/null
+sleep 0.3
+expect "a program name with \"=\" is refused and launches nothing" bash -c 'grep -q "program name contains" <<<"$0" && ! grep -q app-alkshell-assign "$1"' "$(clean)" "$STUB_LOG"
+expect "journal logs the launch" grep -qF '[exec] launch plain' <<<"$(clean)"
+check "an unknown entry launches nothing" '. == "no such entry"' "\"$(ipc harness launch nonexistent)\""
+expect "no launch ever goes through sh -c (FR-SEC-02)" bash -c '! grep -E "\[exec\].*(\"|^| )(ba)?sh\"?,? ?\"?-c" <<<"$0"' "$(clean)"
+stop
 EXTRA_ENV=()
 
 echo "FR-MENU-10 / FR-CORE-09 / NFR-MNT-02: Exec.run and hyprDispatch (harmless stubs)"
-EXTRA_ENV=(STUB_UWSM=0 STUB_LOG="$STUB_LOG")
+EXTRA_ENV=(STUB_LOG="$STUB_LOG")
 start exec "$N1A/config-valid.json" - harness || exit 1
 sleep 0.3
 R=$(result "$(ipc harness run '{"argv":["true"]}' '')")

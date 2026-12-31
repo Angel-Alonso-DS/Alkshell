@@ -15,7 +15,7 @@
 #           alkshell unit and the real config and state are never touched.
 #
 # Everything created (headless output, transient service, window, temporary files) is removed
-# on exit, also on failure. Needs: hyprctl, jq, systemctl, journalctl, kitty, uwsm.
+# on exit, also on failure. Needs: hyprctl, jq, systemctl, journalctl, kitty.
 set -u
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -154,8 +154,6 @@ EOF
     fi
     pid=$(main_pid "$TEST_UNIT")
     ipc() { "$qs" ipc --pid "$(main_pid "$TEST_UNIT")" call "$@"; }
-    wait_for bash -c "[ \"\$($qs ipc --pid $pid call harness session 2>/dev/null | jq -r .detected)\" = true ]"
-    echo "  shell PID $pid, session: $(ipc harness session)"
     local i
     for i in $(seq 1 50); do [ "$(ipc harness launch alkshell-n1b-test)" = ok ] && break; sleep 0.1; done
     if wait_for bash -c "hyprctl clients -j | jq -e '.[] | select(.class == \"alkshell-n1b-test\")'"; then
@@ -172,7 +170,7 @@ EOF
     else
         ok "the app has a cgroup of its own (not $TEST_UNIT.service)"
     fi
-    journalctl --user -u "$TEST_UNIT" --no-pager | sed 's/\x1b\[[0-9;]*m//g' | grep -E '\[exec\] (session|launch)' | sed 's/^/       journal: /'
+    journalctl --user -u "$TEST_UNIT" --no-pager | sed 's/\x1b\[[0-9;]*m//g' | grep -E '\[exec\] launch' | sed 's/^/       journal: /'
 
     systemctl --user restart "$TEST_UNIT.service"
     wait_for bash -c "[ \"\$(systemctl --user show -p MainPID --value $TEST_UNIT)\" != $pid ] && [ \"\$(systemctl --user is-active $TEST_UNIT)\" = active ]"

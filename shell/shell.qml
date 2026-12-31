@@ -9,7 +9,7 @@ import "popouts"
 import "services"
 import "theme"
 
-// Startup order: Log -> Config -> ShellState -> Exec -> PowerProfiles -> Backlight -> ToplevelManager (Focus)
+// Startup order: Log -> Config -> ShellState -> PowerProfiles -> Backlight -> ToplevelManager (Focus)
 // -> Modules -> Monitors -> Theme -> bars. The popout window only exists while a popout is open.
 ShellRoot {
     id: root
@@ -60,7 +60,6 @@ ShellRoot {
         Log.info("shell", "starting");
         Config.load();
         ShellState.init();
-        Exec.init();
         PowerProfiles.init();
         Backlight.init();
         Audio.init();

@@ -109,7 +109,6 @@ ShellRoot {
         Log.info("shell", "starting");
         Config.load();
         ShellState.init();
-        Exec.init();
         Modules.start();
         Monitors.init();
         Theme.checkFont();

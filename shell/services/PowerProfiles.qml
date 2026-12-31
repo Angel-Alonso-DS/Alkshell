@@ -37,7 +37,7 @@ Singleton {
     property bool _changedSinceQuery: false
     property bool _initialApplied: false
 
-    // Starts the initial query. Called once, by shell.qml, after Exec.init().
+    // Starts the initial query. Called once, by shell.qml, after Config.load().
     function init(): void {
         Capabilities.register("power", () => ({
                     available: root.available,

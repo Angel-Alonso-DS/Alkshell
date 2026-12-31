@@ -76,17 +76,12 @@ ShellRoot {
             const r = harness.results[id];
             return r ? JSON.stringify(r) : "pending";
         }
-
-        function session(): string {
-            return JSON.stringify({ detected: Exec.detected, uwsm: Exec.uwsm });
-        }
     }
 
     Component.onCompleted: {
         Log.info("shell", "starting");
         Config.load();
         ShellState.init();
-        Exec.init();
         Modules.start();
         Monitors.init();
         Log.info("shell", "started (harness)");
