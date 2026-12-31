@@ -4,7 +4,7 @@ Modular, open-source desktop shell for **NixOS + Hyprland**, built with **Quicks
 
 ## Status
 
-**Pre-alpha.** The specification is still under review, and Phase 0 technical validation is in progress. There are no functional releases or stable APIs yet, and the project is not ready for use.
+**Pre-alpha.** The bar and its popouts (power profiles and calendar) are implemented; the launcher, the audio, network and Bluetooth popouts and wallpapers are not. There are no releases or stable APIs yet, and the project is not ready for general use.
 
 ## Requirements
 
