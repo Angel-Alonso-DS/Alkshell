@@ -210,19 +210,26 @@ Reglas y criterios: especificación rev 292 (FR-BAR-04 detalle de N3, FR-BAR-08 
 
 Nada de esta sección está en `main`: describe lo aprobado, no el código.
 
-Reglas y criterios: especificación rev 346 (FR-LAUN-01 a 16, FR-BAR-04 y 06, FR-SEC-06, 10 y 11).
+Reglas y criterios: especificación rev 360 (FR-LAUN-01 a 16, FR-BAR-04 y 06, FR-SEC-06, 10 y 11).
 
 - Aspecto (FR-LAUN-09): un popout más, sobre el popout actual y **sin unirse a la barra**; rejilla 5×3 con desplazamiento, 544 px de ancho, casillas de 104×100 e iconos de 44 px; listas de una columna con iconos de 20 px y el mismo tamaño de popout. Configurables. `exp/menus` es solo referencia.
-- Barra oculta (FR-BAR-06): el launcher es la excepción: muestra la barra del monitor activo sin reservar espacio; al cerrarse se oculta (en `auto`, tras `hideDelay`; si no, enseguida), también si no llega a abrirse. `bar.open` con el launcher abierto la deja visible y reservando; `bar.close` cierra los dos.
+- Barra oculta (FR-BAR-06): el launcher es la excepción: muestra la barra del monitor activo sin reservar espacio; al cerrarse se oculta (en `auto`, tras `hideDelay`; si no, enseguida), también si no llega a abrirse. Mientras está abierto con la barra oculta o algo a pantalla completa en su monitor, la barra pasa a la capa overlay. `bar.open` con el launcher abierto la deja visible y reservando; `bar.close` cierra los dos.
 - Botón `menu` (FR-BAR-04): el clic abre el launcher bajo el botón y `menu.activate` lo abre centrado; una acción `exec` configurada tiene prioridad en los dos.
 - Teclas (FR-LAUN-05): el foco está siempre en la búsqueda. Flechas en cuatro direcciones, Ctrl+J/K abajo y arriba, Tab y Shift+Tab casilla siguiente y anterior, Shift+Derecha e Izquierda cambian de modo, Enter ejecuta, Esc cierra. Reasignables.
 - Modos (FR-LAUN-04): aplicaciones y ventanas (más «En ejecución» si entra); `launcher.modes` fija cuáles y su orden, el primero es el de inicio.
-- Lanzamiento (FR-LAUN-07): `systemd-run --user --quiet --collect --expand-environment=no --slice=app-graphical.slice --property=ExitType=cgroup --property=PartOf=graphical-session.target --unit=app-alkshell-<id>@<aleatorio>.service --description=<nombre> -- env -- <argv>`, con UWSM o sin él. Por verificar en los dos equipos (etapa 0).
+- Lanzamiento (FR-LAUN-07): `systemd-run --user --quiet --collect --expand-environment=no --slice=app-graphical.slice --property=ExitType=cgroup --property=PartOf=graphical-session.target --property=WorkingDirectory=-<ruta> --unit=app-alkshell-<id>@<aleatorio>.service --description=<nombre> -- env -- <argv>`, con UWSM o sin él. La carpeta es la que declara la entrada; si no declara ninguna o es relativa, la del usuario. Etapa 0 medida en la laptop (Hyprland 0.57.2 anidado, 2026-12-31); teclado, cierre de sesión y desktop, al final de la etapa A.
 - «En ejecución» (FR-LAUN-16): condicionado a que la etapa 0 confirme que detecta y cierra Steam en los dos equipos y que las aplicaciones de uso diario casi no dejan unidades activas. Shift+Supr detiene tras confirmar.
 - Iconos (FR-LAUN-02 y 09): nombre e icono; sin icono, glifo genérico.
 - Búsqueda (FR-LAUN-02, FR-SEC-11): sin distinguir mayúsculas ni acentos, todas las palabras en cualquier orden; letras salteadas solo en el nombre. Máximos: 128 caracteres y 200 resultados. El log no registra consultas ni títulos (FR-SEC-10).
 - Historial (FR-LAUN-06): `launcher.history` en `state.json`; sin texto, lo más usado primero; con texto, solo desempata; se borra por IPC.
 - Fuera del hito: comandos (FR-LAUN-03) y FR-LAUN-10, 12, 13, 14 y 15.
+- Decisión 12 (2026-12-31): atajo global `alkshell:launcher` (`GlobalShortcut`; la tecla la asigna el usuario en `hyprland.lua`) además del IPC. El `PATH` de la unidad enlaza solo `hyprctl`, sin `uwsm` (FR-DIST-04, rev 360): ya nada lo usa. Topes de FR-LAUN-11 y NFR-PERF-02, fijados antes de medir el launcher real. Steam y «En ejecución» se verifican antes de la etapa C.
+
+Etapa A (plan aprobado el 2026-12-31):
+
+- El popout `launcher` declara en `popouts/registry.js` su módulo (`menu`); se abre por IPC aunque `menu` no esté en ninguna barra.
+- Claves: `launcher.grid` {`columns`, `rows`, `cellWidth`, `cellHeight`, `iconSize`}; ancho = columnas × casilla + 24 (544 por defecto). Un `popouts.launcher.width` menor que la rejilla se ignora con un aviso. Modos `apps` y `windows`; en la etapa A solo valen `""` y `apps`.
+- FR-LAUN-11 (20000 ciclos): en la etapa A se mide en un Hyprland anidado. Desviación: FR-MENU-09 pide la sesión real; esa pasada la hace el usuario al cerrar L0.
 
 ## Hito 26.11 (cerrado el 2026-12-31)
 
