@@ -1,6 +1,6 @@
 # Alkshell — instrucciones para Claude Code
 
-Alkshell es una shell de escritorio modular para NixOS 26.05 + Hyprland ≥ 0.55 (configuración en Lua) sobre Quickshell 0.3.0 (QML), UWSM y Wayland. Es personal-first y distribuible. Se trabaja en español; la interfaz de la shell, los identificadores y los comentarios del código van en inglés.
+Alkshell es una shell de escritorio modular para NixOS 26.11 + Hyprland ≥ 0.57 (configuración en Lua) sobre Quickshell 0.3.x (QML; 0.3.2 en nixpkgs 26.11), UWSM y Wayland. Es personal-first y distribuible. Se trabaja en español; la interfaz de la shell, los identificadores y los comentarios del código van en inglés.
 
 ## Fuentes de verdad
 
@@ -33,7 +33,7 @@ flake.nix, flake.lock
 nix/package.nix      copia shell/ a $out/share/alkshell; bin/alkshell = Quickshell con QS_CONFIG_PATH
 nix/hm-module.nix    programs.alkshell: enable, package (= Quickshell), settings, iconTheme, renderer
 nix/checks.nix       build, evaluación del módulo, estático (sh -c, Process fuera de core/Exec), qmllint
-shell/               shell.qml, core/, services/, bar/, popouts/, launcher/, theme/
+shell/               shell.qml, core/, services/, bar/, popouts/, theme/ (launcher/ llega con L0)
 tests/, docs/
 ```
 
@@ -43,14 +43,16 @@ tests/, docs/
 - core: Log, Config (validador por esquema declarativo; una única función de carga y validación), ShellState (se llama así porque `State` choca con `QtQuick.State`), Exec, Ipc, Modules (un `Loader` por módulo), Monitors.
 - services: adapters con `available`, `ready` y valores normalizados; si falta el servicio, el módulo se oculta.
 - theme: Theme (perfiles; sombras con `Rectangle`, nunca `MultiEffect`).
-- ui: bar (`PanelWindow` por `Variants`), popouts (`PopoutController` + `PopupWindow` + `HyprlandFocusGrab` + `ToplevelManager`), launcher (`LazyLoader`).
+- ui: bar (`PanelWindow` por `Variants`), popouts (`PopoutController` + `PopupWindow` + `HyprlandFocusGrab` + `ToplevelManager`), launcher (un popout más, cargado con `Loader`, nunca `LazyLoader`; L0, sin implementar).
 - Arranque: Log → Config → ToplevelManager → Monitors → Theme → barras.
 
 ## Restricciones técnicas verificadas (Fase 0)
 
+Cada hecho vale para la versión con la que se verificó (antes del 2026-12-26: NixOS 26.05, Hyprland 0.55.4 y Quickshell 0.3.0). El paso a 26.11 no los repitió uno a uno: no dar ninguno por comprobado en 0.3.2 o 0.57.2 sin volver a medirlo.
+
 - Renderizado por software (`QT_QUICK_BACKEND=software`); `MultiEffect` no dibuja nada con él.
-- Ni la unidad ni el wrapper `bin/alkshell` heredan `QT_QPA_PLATFORMTHEME`, `QML2_IMPORT_PATH` ni `QT_PLUGIN_PATH`; fijan `QT_QPA_PLATFORM` y `QS_ICON_THEME`. El backend lo decide el wrapper con `ALKSHELL_RENDERER` (`software` por defecto; `gl` quita `QT_QUICK_BACKEND`).
-- Todo se lanza como programa + argumentos; nunca `sh -c`. Toda acción `exec` de `modules.<id>.action` (también las por defecto) se lanza como `systemd-run --user --quiet --collect --wait --expand-environment=no -- env -- <argv…>` (salvo `hyprctl dispatch`). Entradas de escritorio: `uwsm app --` o, sin UWSM, `systemd-run --user --scope` (`setsid` no basta: `KillMode=control-group`). Los comandos internos de los servicios van directos.
+- Ni la unidad ni el wrapper `bin/alkshell` heredan `QT_QPA_PLATFORMTHEME`, `QML2_IMPORT_PATH` ni `QT_PLUGIN_PATH`; fijan `QT_QPA_PLATFORM` y `QS_ICON_THEME`. El backend lo decide el wrapper con `ALKSHELL_RENDERER` (`software` por defecto; `gl` quita `QT_QUICK_BACKEND`). Con `software`, el envoltorio quita además `__GLX_VENDOR_LIBRARY_NAME`: libGLX, que Quickshell enlaza, carga desde su constructor el controlador que nombra, y con `nvidia` la RSS incumplía NFR-PERF-01 (2026-12-27; lo comprueba `wrapper-env`). Una instancia a mano con `quickshell -p` no lo recibe; las acciones `exec`, como servicio transitorio, conservan la variable del gestor de usuario.
+- Todo se lanza como programa + argumentos; nunca `sh -c`. Toda acción `exec` de `modules.<id>.action` (también las por defecto) se lanza como `systemd-run --user --quiet --collect --wait --expand-environment=no -- env -- <argv…>` (salvo `hyprctl dispatch`). Entradas de escritorio: hoy `Exec.launchEntry` usa `uwsm app --` o `systemd-run --user --scope`. L0 aprobó sustituirlo por un servicio transitorio del gestor de usuario, con UWSM o sin él (sin implementar; comando en «Decisiones de L0»); `setsid` no basta (`KillMode=control-group`). Los comandos internos de los servicios van directos.
 - `uwsm app --`, `systemd-run --scope` y la resolución de programas de `systemd-run` usan el PATH de quien llama (el reducido de la unidad); por eso las acciones van como servicio transitorio y `env --` busca el programa en el PATH del gestor de usuario. Sin `--expand-environment=no`, `systemd-run` expande `$VAR` y convierte `$$` en `$` (verificado el 2026-12-16, systemd 260).
 - `DesktopEntry.execute()` ignora `Terminal=true`: usar `exec.terminal`.
 - `hyprctl dispatch` se interpreta por stdout (`ok`, `error:`, `warning:`), no por el código de salida. Con la configuración Lua de Hyprland 0.55, toda acción sobre Hyprland es una expresión `hl.dsp.*` enviada con `Exec.hyprDispatch` (por ejemplo, `["hl.dsp.focus({ workspace = 7 })"]` como un único argumento). La sintaxis clásica falla: `hyprctl dispatch workspace 7` da un error de Lua (verificado el 2026-12-09). No se usa `Hyprland.dispatch` de Quickshell, porque no devuelve resultado. `execDetached` no sirve si hace falta el resultado.
@@ -63,6 +65,7 @@ tests/, docs/
 - `//@ pragma StateDir $BASE/alkshell` hace que `Quickshell.stateDir` sea `$XDG_STATE_HOME/alkshell` (FR-CONF-03).
 - `IpcHandler` admite funciones con tipo de retorno `string`; las funciones deben declarar tipos. S10 se confirma en ejecución.
 - Límite conocido: `alkshell ipc --pid <pid> …` no funciona, porque el wrapper fija `QS_CONFIG_PATH` y Quickshell trata la selección por config y por instancia como excluyentes. Las pruebas usan `quickshell ipc --pid`; el uso normal (`alkshell ipc call …`) funciona.
+- Con locale `C` o `POSIX`, Qt 6.12 avisa y la CLI de Quickshell 0.3.2 lo escribe por stdout, delante del JSON (con 0.3.0 no; verificado el 2026-12-26). El envoltorio pone `LC_ALL=C.UTF-8` solo cuando el primer argumento es `ipc` (checks `ipc-locale` y `wrapper-env`); la shell y lo que lanza conservan la locale. No cubre una locale no generada ni `quickshell ipc` directo.
 - `FileView.setText` con texto idéntico al del archivo no emite `saved` ni `saveFailed`; no sustituye un `state.json` de solo lectura (`PermissionDenied`).
 - Un `Process` cuyo programa no existe no emite `exited`: `running` pasa a `false` y Quickshell avisa. `StdioCollector` termina antes que `exited`.
 - El manejador de caídas de Quickshell 0.3.0 captura SIGSEGV, SIGABRT, SIGFPE, SIGILL, SIGBUS y SIGTRAP (`src/crash/handler.cpp`); SIGTERM no ejecuta nada de QML. Ante una de ellas, un fork hace `raise(sig)` (el coredump queda con el PID del fork, no con el principal), otro fork lanza el crash reporter (diálogo Qt, siempre; no se puede desactivar sin desactivar todo el manejador) y el proceso original se relanza con `execve` **con el mismo PID**, así que systemd no ve la caída. Si el proceso llevaba menos de 10 s vivo no se relanza (`exit(-1)`); pasados los 10 s no hay límite de relanzamientos. Los dos forks quedan como zombis (TODO del propio código). `QS_DISABLE_CRASH_HANDLER` (cualquier valor) lo desactiva entero (verificado en el código; en la prueba real del desktop, 2026-12-09, SIGABRT con el manejador activo dio `NRestarts 0`, mismo PID y el coredump bajo otro PID). En salidas ordenadas (`quickshell kill`, recarga) solo corre el `Component.onDestruction` de `ShellRoot`, no el de los singletons.
@@ -80,28 +83,23 @@ tests/, docs/
 - Hechos de M0, etapa 2 (verificados): `IpcHandler` no admite argumentos opcionales (con menos argumentos, el CLI responde «Too few arguments»). Sin `hyprland_focus_grab_v1`, `HyprlandFocusGrab` no se activa (`active` sigue en falso y Quickshell avisa). Sway headless no tiene puntero propio ni persistente (`wlrctl` crea un dispositivo de un solo uso y la capacidad de puntero desaparece); `tests/pointer.py` lo resuelve con un puntero virtual (`zwlr_virtual_pointer_v1`, solo biblioteca estándar) que se queda vivo y se mueve con líneas «x y» (2026-12-17) y `wtype` solo llega a las ventanas de nivel superior, no a un popup sin grab. Un `Loader` dentro de un `Scope` sirve para ventanas (`PopupWindow`). El error de creación que notifica el `Loader` hay que diferirlo (`Qt.callLater`): cambiar el estado que gobierna su `active` desde dentro da un bucle de bindings y deja la ventana viva.
 - ppd se activa por D-Bus en los dos equipos (ppd 0.30).
 - CLI de Quickshell 0.3.0: una función IPC llamada `show` choca con el subcomando `ipc show`; `ipc call bar show X` falla. Solo se puede llamar con `--`; por eso el target `bar` usa `open`/`close` (verificado el 2026-12-13).
-- qmllint: `nix flake check` no falla por avisos, pero quedan 34 conocidos (N3, tooltips de FR-BAR-11; etapa C 32, etapa B 24, M0 17, N2 11, main 51). Todos son limitaciones de qmllint, no accesos a algo inexistente:
-  - `bar/Bar.qml:13` `uncreatable-type` (`PanelWindow`), `bar/Bar.qml:146` `unqualified` y `unresolved-type` (`margins`): qmllint no resuelve el tipo de Quickshell; la sintaxis con punto da lo mismo.
-  - `core/Exec.qml:201` `signal-handler-parameters` (`QProcess::ExitStatus` de `exited`): tipo de Quickshell no resuelto; ya estaba en main.
-  - `bar/Block.qml:42:73`, `:46:78` y `:46:116` (`fullWidth`), `:46:140` y `:180:42` (`implicitWidth`), `:51:70` y `:51:110` (`tooltipText`), `:61:47` (`defaultTone`), `:82:95` y `:82:123` (`defaultAction`), `:91:44`, `:92:29` y `:139:100` (`primary`), `:107:29` y `:108:29` (`tooltipRequested`), `:117:40` y `:118:25` (`secondary`), `:122:83` (`available`), `:137:69` y `:137:94` (`hoverStyle`), `:159:51` (`textColor`), `:166:51` (`barVisible`) y `:209:26` (`monitorName`) `missing-property` sobre `QObject`: `Loader.item` es `QObject` y el módulo se carga por ruta, así que qmllint no conoce su tipo. El contrato de módulo (cabecera de `Block.qml`) hace opcionales estas propiedades y el código lo tiene en cuenta (`!== undefined`, `&&`). No se corrige porque exigiría un tipo base común de módulo, que el contrato evita a propósito.
-  - `services/BluetoothStatus.qml:13` (`BluetoothAdapter` de `defaultAdapter` no encontrado): a qmllint le falta ese tipo de Quickshell; en ejecución funciona (lo prueba `n3`).
+- qmllint: `nix flake check` no falla por avisos. En 26.11 (Qt 6.12.1, Quickshell 0.3.2; lista del 2026-12-31) quedan 68 conocidos. Todos son limitaciones de qmllint o de los `qmltypes`, no accesos a algo inexistente:
+  - 28 `not declared as singleton in qmldir`, uno por singleton: `bar/BarVisibility`, `core/{Capabilities,Config,Exec,IconTheme,Log,Modules,Monitors,Problems,ShellState}`, `popouts/PopoutController`, `services/{ActiveWindow,Audio,Backlight,Battery,BluetoothStatus,Clock,Cpu,CpuTemp,Focus,Media,Memory,NetworkStatus,Paths,PowerProfiles,SwayNc,Workspaces}` y `theme/Theme`. qmllint 6.12.1 lo da también en un caso mínimo (un `qmldir` y un singleton); 6.11.2 no. Sin determinar si es un fallo o una regla nueva.
+  - 15 porque los `qmltypes` de submódulos de Quickshell 0.3.2 redeclaran como opacos `PopupAnchor`, `QuickshellScreenInfo`, `UntypedObjectModel` y `Margins` (al quitar esas líneas en una copia desaparecen): `bar/Bar.qml:52,147,148`, `bar/Tooltip.qml:67,72,73,74,75`, `popouts/PopoutWindow.qml:68,69,70,71,72`, `services/Media.qml:15`, `services/NetworkStatus.qml:14`.
+  - `bar/Bar.qml:13` `uncreatable-type` (`PanelWindow`): qmllint no resuelve el tipo de Quickshell.
+  - `bar/Block.qml:42:73`, `:46:78`, `:46:116`, `:46:140`, `:51:70`, `:51:110`, `:61:47`, `:82:95`, `:82:123`, `:91:44`, `:92:29`, `:107:29`, `:108:29`, `:117:40`, `:118:25`, `:122:83`, `:137:69`, `:137:94`, `:139:100`, `:159:51`, `:166:51`, `:180:42` y `:209:26` `missing-property` sobre `QObject` (23): `Loader.item` es `QObject` y el módulo se carga por ruta, así que qmllint no conoce su tipo. El contrato de módulo (cabecera de `Block.qml`) hace opcionales estas propiedades y el código lo tiene en cuenta (`!== undefined`, `&&`). No se corrige porque exigiría un tipo base común de módulo, que el contrato evita a propósito.
   - `core/IconTheme.qml:47` `missing-property` (`text`) sobre `QObject`: `Instantiator.objectAt()` devuelve `QObject`; la sonda es un `FileView`.
-  - `popouts/PopoutWindow.qml:70`, `:71` y `:72` `missing-type` (`anchor.edges`, `anchor.gravity`, `anchor.adjustment`): qmllint no tiene el tipo `Qt::Edges` ni el de `PopupAnchor` de Quickshell. Funcionan en ejecución (la geometría se mide en `m0-popouts`). Los avisos de `PopoutHost.qml` (`show`) y `PopoutWindow.qml` (`implicitHeight`) se corrigieron en el código.
-  - `bar/Tooltip.qml:73`, `:74` y `:75` `missing-type` (`anchor.edges`, `anchor.gravity`, `anchor.adjustment`): la misma limitación que en `PopoutWindow.qml`.
   - Regla: cualquier aviso de qmllint fuera de esta lista se investiga (causa y, si es un acceso real erróneo, corrección) antes de cerrar el hito. Si cambian las líneas, se actualiza la lista en el mismo commit.
 
 ## Supuestos sin verificar (no depender de ellos sin plan B)
 
 Abiertos: S1 (solo el recurso a hicolor; el aviso de tema inexistente está verificado) · S2 escala 1,5.
-Abiertos de N3:
-- Pruebas de sway headless y dbusmock en ubuntu-latest (CI, FR-DIST-07): se comprueban en la PR de N3.
-
-Verificados: S3, S4, S5, S6, S7 (FR-MENU-17/06 y D5 en M0), S8, S9 y S10; y, en N3, el tooltip sobre `PopupWindow` sin grab (hover, foco y memoria en Hyprland, `tests/n3/local/tooltip.sh`).
+Verificados: S3, S4, S5, S6, S7 (FR-MENU-17/06 y D5 en M0), S8, S9 y S10; y, en N3, el tooltip sobre `PopupWindow` sin grab (hover, foco y memoria en Hyprland, `tests/n3/local/tooltip.sh`); las pruebas de sway headless y dbusmock en ubuntu-latest (FR-DIST-07), en la PR #11 (`flake check` de flake, desktop y laptop en verde).
 
 ## IPC (etapa 4, aprobada)
 
 `alkshell ipc call <target> <función>`; respuestas JSON; error `{"ok":false,"error":"…"}` sin cambiar estado; `monitor` vacío (`""`) → el monitor activo. IPC no admite argumentos opcionales, así que todo argumento es obligatorio. Ninguna función recibe comandos ni código.
-debug.collect (solo con `ALKSHELL_DEBUG=1`: ejecuta `gc()`; no existe en el catálogo normal; `core/DebugIpc.qml`) · shell.status/errors/capabilities/config · menu/network/bluetooth.activate · notifications.toggle/toggleDnd · bar.toggle/open/close(monitor) · launcher.toggle(mode)/open(mode)/close/clearHistory (`mode` obligatorio, `""` = modo por defecto) · profile.list/get/set(id) · power.list/get/set(policy) · popout.toggle/open(id, monitor)/close · state.persist/discard (solo con FR-CONF-05).
+debug.collect (solo con `ALKSHELL_DEBUG=1`: ejecuta `gc()`; no existe en el catálogo normal; `core/DebugIpc.qml`) · shell.status/errors/capabilities/config · menu/network/bluetooth.activate · notifications.toggle/toggleDnd · bar.toggle/open/close(monitor) · launcher.toggle(mode)/open(mode)/close/clearHistory (`mode` obligatorio, `""` = modo por defecto; L0, sin implementar) · profile.list/get/set(id) · power.list/get/set(policy) · popout.toggle/open(id, monitor)/close · state.persist/discard (solo con FR-CONF-05).
 
 Patrón de IPC: el target vive en la capa que posee lo que maneja (`PowerIpc` en `services/`, `PopoutIpc` en `popouts/`) y lo instancia `shell.qml`. Solo los servicios registran capacidades en `core/Capabilities.qml`.
 
@@ -117,10 +115,10 @@ Patrón de IPC: el target vive en la capa que posee lo que maneja (`PowerIpc` en
 ## Decisiones de N1b (aprobadas el 2026-12-08)
 
 - Módulos: registro fijo `shell/modules/registry.js` (id → archivo QML), sin buscar en carpetas. Un módulo está habilitado si aparece en alguna lista de `monitors.*.modules` (incluida `default`); un id fuera del registro se descarta con aviso. Un `Loader` por módulo y por barra (en las barras, no en `Modules`); un deshabilitado no se crea. `Modules` es el registro: guarda la lista de habilitados y reúne los fallos que reportan los `Loader` (`reportLoaded`/`reportFailed`), agrupados por id. Las pruebas de n1b usan un contenedor de prueba, sin ventana, que hace de barra (modificado el 2026-12-09). Los módulos de prueba (correcto, error de sintaxis, import inexistente) viven solo en el harness de `tests/`, nunca en el paquete.
-- Exec (`core/Exec.qml`): único archivo con `Process` y `execDetached`; nada de Exec se expone por IPC. Las aplicaciones llevan delante `uwsm app --` o, sin UWSM, `systemd-run --user --scope --`; un comando de un adapter que falla deja un error atribuido a ese adapter.
+- Exec (`core/Exec.qml`): único archivo con `Process` y `execDetached`; nada de Exec se expone por IPC. Las aplicaciones se lanzan con `uwsm app --` o `systemd-run --user --scope` (L0 aprobó un servicio transitorio, sin implementar); un comando de un adapter que falla deja un error atribuido a ese adapter.
 - Monitores en pruebas: los automáticos usan las pantallas que haya (offscreen); la prueba con monitor headless de Hyprland es un script local aparte, ejecutado por el usuario en su sesión.
 - Caídas (aprobado el 2026-12-09, NFR-REC-01): la unidad lleva `QS_DISABLE_CRASH_HANDLER=1` para que una caída termine el proceso y el reinicio (`Restart=on-failure`) y su límite (`StartLimitBurst`) los gestione systemd; el coredump queda con el PID principal. Solo en la unidad: `bin/alkshell` a mano conserva el manejador para depurar (lo comprueba `wrapper-env`). Se pierde el informe con traza del crash reporter.
-- Parada de la unidad: `ExecStop=<quickshell> kill --pid $MAINPID`, para que la shell salga de forma ordenada y escriba lo pendiente (SIGTERM no ejecuta QML). Se usa `--pid` porque el kill por config depende de la pantalla y no distingue dos instancias del mismo paquete, y no se puede combinar con el wrapper (`QS_CONFIG_PATH`); por eso no es `alkshell kill`.
+- Parada de la unidad: `ExecStop=-<quickshell> kill --pid $MAINPID`, para que la shell salga de forma ordenada y escriba lo pendiente (SIGTERM no ejecuta QML). Se usa `--pid` porque el kill por config depende de la pantalla y no distingue dos instancias del mismo paquete, y no se puede combinar con el wrapper (`QS_CONFIG_PATH`); por eso no es `alkshell kill`. El prefijo `-` (2026-12-26): tras una salida limpia, systemd ejecuta `ExecStop` con `$MAINPID` vacío; sin el prefijo ese fallo reiniciaba la shell (`Restart=on-failure`) y con él la unidad queda `inactive`, `Result=success`. Las caídas siguen reiniciando. Contrapartida: también se ignora un fallo real de `quickshell kill`, y la línea de `--pid` sigue saliendo en el journal.
 - Perfil: `profile.set` escribe `state.json` al momento; el retardo queda solo para `launcher.history`. Si la escritura falla, el perfil queda aplicado en memoria con un aviso y se reintenta en el siguiente cambio.
 
 ## Decisiones de N2 (aprobadas el 2026-12-09)
@@ -143,7 +141,7 @@ Patrón de IPC: el target vive en la capa que posee lo que maneja (`PowerIpc` en
 - El popout de energía se queda abierto tras elegir una política (decisión del usuario).
 - Glifo del módulo `power`: U+E843, el mismo que `custom/distro` en `waybar.nix` (config-of-nixos c14eed5, desktop y laptop). (La etapa 2 usó U+F313 por error.)
 - Tooltips de la hora y de la batería: aplazados en M0 y hechos en N3 (FR-BAR-11).
-- FR-MENU-09 (criterio final): tras 300 ciclos de apertura y cierre, la mediana de la Pss de los ciclos 291–300 supera en menos de 512 kB a la de los ciclos 141–150, y el registro de la shell no tiene avisos. (El calendario sigue calentando hasta cerca del ciclo 150; por eso la ventana de referencia es 141–150.)
+- FR-MENU-09 (criterio final, aprobado el 2026-12-31 antes de medir en las sesiones reales): por popout, shell recién arrancada y 20000 ciclos, sobre la Pss sin archivos (la total menos la de las regiones respaldadas por un archivo con ruta; `memfd` y `/dev/shm` cuentan como memoria), muestreada cada 50 ciclos: pendiente entre los ciclos 4000 y 20000 ≤ 0,2 kB/ciclo; media de los últimos 250 ciclos menos la de los 250 primeros ≤ 8192 kB; todas las aperturas aceptadas y sin avisos. Lo aplican `tests/m0/local/{memory.sh,memory_verdict.py}` (unos 45 min por popout). El tope subió de 5120 a 8192 kB al ver series sin fuga de hasta 5879 kB, sobre todo por calentamiento. No habrá más cambios: si falla, se documenta el incumplimiento. Sustituye a los de 300 y 10000 ciclos, cuyos fallos quedan en las observaciones del hito 26.11.
 - Calendario (popout `date`): solo vista de mes (sin vista de año); semana desde el lunes; nombres de meses y días en inglés, fijos (no dependen del locale); la página se fija al abrir el popout (un cambio de día mueve «hoy», no la página); izquierda y derecha cambian de mes, Enter vuelve al mes actual, Escape cierra.
 
 ## Decisiones de N3 (aprobadas el 2026-12-11)
@@ -157,7 +155,7 @@ Reglas y criterios: especificación rev 292 (FR-BAR-04 detalle de N3, FR-BAR-08 
 - IPC de las acciones `exec` sin tecla (aprobado el 2026-12-11): `menu.activate`, `network.activate`, `bluetooth.activate`, `notifications.toggle` y `notifications.toggleDnd`, sin argumentos; sin acción configurada responden `{"ok":false,…}`. Los targets viven en `bar/` (las acciones `exec` de los módulos son de esa capa) y `shell.qml` solo los instancia.
 - Tooltip (style.css 2de2864): fondo sólido (`theme.colors.background`), borde de 2 px `theme.colors.tooltipBorder` (#6E8A86, clave nueva con ese valor por defecto), radio de 10 px, relleno horizontal de 6 px y vertical de 0, fuente en peso normal. Hora en 12 h como `{:%I:%M %p}` (`07:55 PM`). Prueba T: suite `n3` (aparición forzada con un target `harness`, porque sway headless no tiene puntero); el hover, el foco y la memoria solo se prueban en Hyprland (`tests/n3/local/tooltip.sh`).
 - La barra secundaria del desktop es solo configuración (`monitors.<conector>.modules`), sin código propio.
-- CI (FR-DIST-07): `.github/workflows/ci.yml`, matriz por host con `--override-input nixpkgs`; las revisiones son las de config-of-nixos 2de2864 y se actualizan a mano.
+- CI (FR-DIST-07): `.github/workflows/ci.yml`, un solo `nix flake check -L` con el nixpkgs de `flake.lock` (26.11, el de los dos equipos; desde el 2026-12-31, antes una matriz por host). El ruleset de `main` exige `flake check (flake)`, `(desktop)` y `(laptop)`: los dos últimos solo repiten el resultado del primero.
 
 ### Etapa A (aprobada el 2026-12-13)
 
@@ -208,31 +206,72 @@ Reglas y criterios: especificación rev 292 (FR-BAR-04 detalle de N3, FR-BAR-08 
 - Divisores: entre vecinos del mismo tono no hay divisor, salvo donde se descartó un par `fade-out`/`fade-in`.
 - Pruebas (`tests/n3/media.sh`): PipeWire privado sin WirePlumber (`fixtures/pipewire.conf`) con `wpctl` real; dbusmock `networkmanager` (hay que añadirle `GetAllDevices`; los dispositivos tardan unos segundos en aparecer) y `bluez5`; reproductor MPRIS falso y `swaync-client` de mentira.
 
+## Decisiones de L0 (aprobadas el 2026-12-26, sin implementar)
+
+Nada de esta sección está en `main`: describe lo aprobado, no el código.
+
+Reglas y criterios: especificación rev 336 (FR-LAUN-01 a 16, FR-BAR-04 y 06, FR-SEC-06, 10 y 11).
+
+- Aspecto (FR-LAUN-09): un popout más, sobre el popout actual y **sin unirse a la barra**; rejilla 5×3 con desplazamiento, 544 px de ancho, casillas de 104×100 e iconos de 44 px; listas de una columna con iconos de 20 px y el mismo tamaño de popout. Configurables. `exp/menus` es solo referencia.
+- Barra oculta (FR-BAR-06): el launcher es la excepción: muestra la barra del monitor activo sin reservar espacio; al cerrarse se oculta (en `auto`, tras `hideDelay`; si no, enseguida), también si no llega a abrirse. `bar.open` con el launcher abierto la deja visible y reservando; `bar.close` cierra los dos.
+- Botón `menu` (FR-BAR-04): el clic abre el launcher bajo el botón y `menu.activate` lo abre centrado; una acción `exec` configurada tiene prioridad en los dos.
+- Teclas (FR-LAUN-05): el foco está siempre en la búsqueda. Flechas en cuatro direcciones, Ctrl+J/K abajo y arriba, Tab y Shift+Tab casilla siguiente y anterior, Shift+Derecha e Izquierda cambian de modo, Enter ejecuta, Esc cierra. Reasignables.
+- Modos (FR-LAUN-04): aplicaciones y ventanas (más «En ejecución» si entra); `launcher.modes` fija cuáles y su orden, el primero es el de inicio.
+- Lanzamiento (FR-LAUN-07): `systemd-run --user --quiet --collect --expand-environment=no --slice=app-graphical.slice --property=ExitType=cgroup --property=PartOf=graphical-session.target --unit=app-alkshell-<id>@<aleatorio>.service --description=<nombre> -- env -- <argv>`, con UWSM o sin él. Por verificar en los dos equipos (etapa 0).
+- «En ejecución» (FR-LAUN-16): condicionado a que la etapa 0 confirme que detecta y cierra Steam en los dos equipos y que las aplicaciones de uso diario casi no dejan unidades activas. Shift+Supr detiene tras confirmar.
+- Iconos (FR-LAUN-02 y 09): nombre e icono; sin icono, glifo genérico.
+- Búsqueda (FR-LAUN-02, FR-SEC-11): sin distinguir mayúsculas ni acentos, todas las palabras en cualquier orden; letras salteadas solo en el nombre. Máximos: 128 caracteres y 200 resultados. El log no registra consultas ni títulos (FR-SEC-10).
+- Historial (FR-LAUN-06): `launcher.history` en `state.json`; sin texto, lo más usado primero; con texto, solo desempata; se borra por IPC.
+- Fuera del hito: comandos (FR-LAUN-03) y FR-LAUN-10, 12, 13, 14 y 15.
+
+## Hito 26.11 (decisiones aprobadas el 2026-12-26; pendiente de cierre)
+
+Estado el 2026-12-31: los dos equipos en 26.11 (Hyprland 0.57.2, Quickshell 0.3.2), sin pruebas pendientes según el usuario y FR-MENU-09 cumplido en los dos. Faltan los cambios de la especificación (rev 336 sigue diciendo 26.05 y ≥ 0.55) y los PR.
+
+Registro completo, órdenes y texto de la especificación: [observaciones del hito](https://claude.ai/artifact/TRihRYRXgrGhGarXiKpkM3).
+
+- Lo medido con Quickshell 0.3.0 y Hyprland 0.55.4 conserva su versión; no se traslada a 0.3.2 ni a 0.57.2 sin volver a medirlo.
+- Activación con `nixos-rebuild boot` y reinicio, solo en este hito (cambian kernel y driver); los demás siguen con `test`. Antes, generación de retorno en 26.05 fijada en el perfil `nixos_2605` y espacio de `/boot` comprobado. Primero la laptop; el desktop sigue en 26.05 hasta que ella pase sus pruebas.
+- Orden: este archivo, prueba en Hyprland anidado y scripts; `flake.nix` a 26.11 y la construcción de la laptop, a la vez. No se activa nada hasta que el usuario termine el retorno y vea el resultado de la prueba anidada.
+- Pruebas de N3: `flake check -L` en las dos revisiones; laptop `tooltip`, `popouts`, `mechabar`, `memory`, `indicators`, `session`, `media`, `perf` y `cold-start`; desktop `popouts geometry`, `mechabar`, `session`, `perf` y workspaces; `hypr-teardown` solo anidado.
+- Ninguna prueba mata ni reinicia una instancia en la sesión del usuario. Excepción, solo en este hito, para `indicators`, `session`, `media`, `perf` y `cold-start` (este, solo laptop):
+  - solo en Hyprland 0.57.2, nunca en 0.55.4;
+  - antes, la prueba anidada en 0.57.2 sin caída (solo tooltip mapeado y popout abierto; `systemctl stop`, `restart` y SIGTERM; varias repeticiones con el puntero encima). El caso del tooltip es obligatorio: si cae, no se ejecuta ninguno en la sesión del usuario;
+  - la misma prueba en 0.55.4 anidado; si allí tampoco cae, el resultado de 0.57.2 no demuestra nada y se vuelve a hablar;
+  - solo parada ordenada, sin popout abierto (confirmado con `shell status`, también en las salidas por `trap`), con el usuario delante y su trabajo guardado; si `quickshell kill` no termina la instancia, el script avisa y se detiene, sin SIGTERM ni SIGKILL.
+- Al cerrar, solo si 0.57.2 pasa en los dos equipos: NixOS 26.11 y Hyprland ≥ 0.57 en la especificación, `README.md`, este archivo y el CI. 26.05 se retira sin soporte doble; `stateVersion` no cambia.
+- config-of-nixos: rama `nixos-26.11`; una sola revisión de nixpkgs 26.11 para los dos equipos y Alkshell. Antes del PR a `dev` (lo abre el usuario): `programs.alkshell.enable = false` en los dos, comprobado que arrancan solo con Waybar; el límite de GRUB vuelve a 5 y 10 tras ver el submenú `nixos_2605` en el menú escrito por 26.11; el perfil se borra solo con autorización.
+
 ## Pendiente
 
-- Launcher (hito propio): `Exec.launchEntry` usa `uwsm app --` en modo *scope* (o `systemd-run --scope`), que hereda el PATH reducido de la unidad; las aplicaciones abiertas desde el launcher lo tendrían recortado (verificado con `printenv` el 2026-12-16).
+- `bar/Bar.qml:228` (`content.room`): aviso `Binding loop detected for property "room"`, sin corregir (no en el hito 26.11). Visto en Hyprland 0.57.2 anidado, en 26.11 y 26.05, no en la sesión del desktop. Para reproducirlo: Hyprland anidado con `tests/nested/hyprland.lua`, cuya ventana `WAYLAND-1` mide 1280×720 y donde la barra con la configuración por defecto no cabe; shell recién arrancada con `ALKSHELL_DEBUG=1`, y buscar el aviso junto a las líneas `hidden for lack of room`. No hace falta abrir popouts; no sale en todas las ejecuciones (en unas sí y en otras no con los mismos pasos).
+- L0: `Exec.launchEntry` sigue usando `uwsm app --` en modo *scope* (o `systemd-run --scope`), que hereda el PATH reducido de la unidad (verificado con `printenv` el 2026-12-16); se sustituye por el comando de «Decisiones de L0».
 
-## Límites conocidos (cierre de N3)
+## Límites conocidos
 
 - Sin reproductor activo, `playerctld` hace que Quickshell registre avisos `quickshell.dbus.properties … NoActivePlayer`; no se pueden evitar desde QML (la shell lo descarta como reproductor, ver Etapa C).
 - Bluetooth no distingue rfkill de apagado (un solo texto `Bluetooth off`).
-- qmllint: 34 avisos conocidos, todos limitaciones del linter (lista en «Restricciones técnicas»).
+- qmllint: 68 avisos conocidos, todos limitaciones del linter (lista en «Restricciones técnicas»).
+- Memoria con popouts (26.11): la Pss oscila de 1,4 a 1,7 MB con el montón JavaScript de QML (periodo de 3400 a 6900 ciclos); una ventana corta no distingue esa oscilación de una fuga (de −0,38 a +0,39 kB/ciclo en 4000 ciclos).
 - Rueda sobre workspaces (FR-BAR-02): fuera de la v1 (ver abajo).
+- Fuga en libwayland (1.21 a 1.26 y `main`; diagnosticada el 2026-12-31): cada apertura de un popout puede dejar sin liberar el proxy `wl_surface` del popup (96 B; con `date`, de 0,45 a 0,6 por apertura, unos 0,05 kB por ciclo). libwayland no suelta la referencia de un argumento de un evento en cola si el objeto se destruye antes de despacharlo. No se puede evitar desde QML. Aviso a upstream redactado en las observaciones del hito, sin enviar.
 - La zona central no oculta bloques si no cabe. Un `PanelWindow` destruido con el tooltip mapeado cayó una vez en el laptop; `Tooltip.detach()` es la mitigación, no se reprodujo en Hyprland ni en sway.
 
 ## Desviaciones conocidas
 
 - Rueda sobre workspaces (FR-BAR-02): fuera de N3; depende del plugin split-cycleworkspaces y no se ha comprobado su equivalente `hl.dsp.*`.
+- FR-DIST-06: el aviso con Quickshell fuera de rango no está implementado. Pendiente, fuera del hito 26.11 (destino: etapa A de L0, `Quickshell.hasVersion`).
+- NFR-MNT-03: ni los checks ni el CI informan la versión de Quickshell ni fallan si está fuera de rango (no se encontró esa comprobación en `nix/`, `tests/` ni `ci.yml`, 2026-12-31). Pendiente, fuera del hito 26.11.
 
 ## Hitos (etapa 5, aprobada)
 
-N0 Esqueleto → N1 Núcleo → N2 Barra base → M0 Popouts y energía → N3 Barra completa. Después: launcher, M1 (audio, red, Bluetooth), M3 (fondos) y los V1-deseable que el usuario decida. Cada hito se cierra con la aprobación del usuario.
+N0 Esqueleto → N1 Núcleo → N2 Barra base → M0 Popouts y energía → N3 Barra completa. Después: L0 (launcher), M1 (audio, red, Bluetooth), M3 (fondos) y los V1-deseable que el usuario decida. Cada hito se cierra con la aprobación del usuario.
 
-Estado: N0, N1, N2 y M0 cerrados. N3 (rama `n3-bar-full`): implementado y verificado por el usuario en desktop y laptop; solo falta FR-DIST-07 (CI), que se comprueba en la PR.
+Estado: N0, N1, N2, M0 y N3 cerrados. L0 en pausa, con la etapa 0 sin terminar ([observaciones de L0](https://claude.ai/artifact/Tgo8ARLKPSnnQgiwDpmvTs)). En curso: cierre del paso a NixOS 26.11 (rama `nixos-26.11`).
 
 ## Instancias de prueba y rebuild
 
 - Instancia a mano: el `quickshell` real, no el envoltorio (`bin/alkshell` fija `QS_CONFIG_PATH`, que excluye `--id` y `--pid`): `QT_QPA_PLATFORM=wayland QT_QUICK_BACKEND=software quickshell -p shell`, sin `QT_QPA_PLATFORMTHEME`, con `ALKSHELL_DEBUG=1` si hacen falta los mensajes, `TZDIR` del gestor de usuario y su propio `XDG_CONFIG_HOME`/`XDG_STATE_HOME`. El ejecutable de la unidad sale de `systemctl --user show alkshell -p ExecStart` (es el envoltorio).
 - IPC contra una instancia: `quickshell ipc --id <id> call shell status` (el id sale de `quickshell list --all`) o `--pid <pid>`; ambos verificados el 2026-12-26. `alkshell ipc --id …` falla («Instance Selection excludes Config Selection»).
 - Rebuild con el Alkshell local, sin push ni tocar `flake.nix`: `sudo nixos-rebuild test --flake ~/nixos#<host> --override-input alkshell "git+file://<ruta del repo>?ref=<rama>&rev=<commit>" --no-write-lock-file`. El flake solo ve archivos con seguimiento de git (uno nuevo sin `git add` falta en el paquete). En las pruebas nunca `switch`.
-- Pruebas locales de N3 (las ejecuta el usuario en Hyprland): `tests/n3/local/{tooltip,perf,media,session,indicators,mechabar,hypr-teardown}.sh`.
+- Pruebas locales (las ejecuta el usuario en Hyprland): `tests/n3/local/{tooltip,perf,media,session,indicators,mechabar,cold-start,hypr-teardown}.sh` y `tests/m0/local/{popouts,memory}.sh`. `memory.sh` reinicia la unidad `alkshell` antes de cada popout y exige Hyprland 0.57.x.

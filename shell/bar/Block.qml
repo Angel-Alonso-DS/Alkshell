@@ -207,13 +207,18 @@ Item {
             source: Modules.sourceFor(root.moduleId)
             onLoaded: {
                 if (item.monitorName !== undefined)
-                    item.monitorName = root.screenName;
+                    loader.assignMonitor(item);
                 Modules.reportLoaded(root.moduleId);
             }
             onStatusChanged: {
                 // Loader does not expose the reason; a Component created from the same source does.
                 if (status === Loader.Error)
                     Modules.reportFailed(root.moduleId, Qt.createComponent(source).errorString());
+            }
+            // A module is loaded by path, so its type is unknown here; the contract makes `monitorName`
+            // optional and the caller has checked that this one has it.
+            function assignMonitor(module: var): void {
+                module.monitorName = root.screenName;
             }
         }
     }

@@ -14,6 +14,9 @@ HERE_N3=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 OUT=${OUT:-/tmp/alkshell-n3-local-$(hostname)}
 # shellcheck source=../../m0/local/lib.sh
 . "$HERE_N3/../../m0/local/lib.sh"
+# shellcheck source=../../stop-ordered.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../../stop-ordered.sh"
+require_hyprland_057
 exec > >(tee "$OUT/session.log") 2>&1
 preflight || { summary; exit 1; }
 if hyprctl -j layers | jq -e '[.[].levels[][] | select(.namespace == "waybar")] | length > 0' >/dev/null; then
@@ -21,12 +24,12 @@ if hyprctl -j layers | jq -e '[.[].levels[][] | select(.namespace == "waybar")] 
     exit 1
 fi
 wait_shell() { local _; for _ in $(seq 1 50); do ipc shell status 2>/dev/null | jq -e '.bars | length > 0' >/dev/null 2>&1 && return 0; sleepms 200; done; return 1; }
-debug_off() { systemctl --user unset-environment ALKSHELL_DEBUG; systemctl --user restart alkshell; }
+debug_off() { systemctl --user unset-environment ALKSHELL_DEBUG; unit_restart_ordered || stop_here; }
 AUTO=""
-stop_auto() { [ -n "$AUTO" ] && kill_tree "$AUTO" && wait "$AUTO" 2>/dev/null; AUTO=""; }
+stop_auto() { [ -n "$AUTO" ] && { stop_instance "$AUTO" || stop_here; wait "$AUTO" 2>/dev/null; }; AUTO=""; }
 trap 'stop_auto; debug_off; cleanup' EXIT
 systemctl --user set-environment ALKSHELL_DEBUG=1
-systemctl --user restart alkshell
+unit_restart_ordered || stop_here
 pkg_bin=$(systemctl --user show alkshell -p ExecStart --value | sed -n 's/.*path=\([^ ;]*\).*/\1/p')
 wait_shell || { bad "the shell did not come back after the restart"; summary; exit 1; }
 sleepms 3000
@@ -88,7 +91,7 @@ echo "  menu (text only) and powermenu (background only) have no action here, so
 echo "FR-BAR-06: auto (hand-run instance with its own config.json)"
 mkdir -p "$OUT/auto-config/alkshell" "$OUT/auto-state"
 printf '%s\n' '{ "version": 1, "monitors": { "default": { "visibility": "auto" } } }' >"$OUT/auto-config/alkshell/config.json"
-systemctl --user stop alkshell
+unit_stop_ordered || stop_here
 # As the unit: TZDIR from the user manager (a terminal may lack it, and Qt then warns about the time
 # zone). ALKSHELL_DEBUG: the pointer and hidden-block lines.
 tzdir=$(systemctl --user show-environment | sed -n 's/^TZDIR=//p')

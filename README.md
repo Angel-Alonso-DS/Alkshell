@@ -4,14 +4,30 @@ Modular, open-source desktop shell for **NixOS + Hyprland**, built with **Quicks
 
 ## Status
 
-**Pre-alpha.** The specification is still under review, and Phase 0 technical validation is in progress. There are no functional releases or stable APIs yet, and the project is not ready for use.
+**Pre-alpha.** The bar and its popouts (power profiles and calendar) are implemented; the launcher, the audio, network and Bluetooth popouts and wallpapers are not. There are no releases or stable APIs yet, and the project is not ready for general use.
 
 ## Requirements
 
-- **NixOS 26.05** (flakes-based setup)
-- **Hyprland ≥ 0.55**, configured in Lua
+- **NixOS 26.11** (flakes-based setup); 26.05 is no longer supported
+- **Hyprland ≥ 0.57**, configured in Lua
 - **Quickshell 0.3.x**
 - **UWSM**
+
+## Service behaviour
+
+A clean exit leaves the `alkshell` user unit inactive; a crash restarts it, within the start limit of
+systemd.
+
+## Known limitations
+
+- Opening popouts can leak a small `wl_surface` proxy inside libwayland (about 0.05 kB per opening of the
+  calendar). It cannot be avoided from the shell.
+- Memory with popouts oscillates by about 1.5 MB with the QML JavaScript heap. Measured over 20,000
+  openings per popout, with a freshly started shell, it grew by less than 8 MB, warm-up included.
+- On bars too narrow for their modules, Qt may log `Binding loop detected for property "room"`.
+- The centre zone never hides modules: if it does not fit on the screen, it is cut.
+- With no media player running, `playerctld` makes Quickshell log `NoActivePlayer` warnings.
+- Bluetooth blocked by rfkill and switched off look the same.
 
 ## Debug messages
 

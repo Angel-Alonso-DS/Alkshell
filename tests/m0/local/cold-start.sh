@@ -10,6 +10,9 @@
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source=lib.sh
 . "$HERE/lib.sh"
+# shellcheck source=../../stop-ordered.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../../stop-ordered.sh"
+require_hyprland_057
 MON=${MON:-$(monitors | head -1 | cut -d' ' -f1)}
 preflight || { summary; exit 1; }
 enter_empty_ws   # an empty workspace, so there is an empty desktop to click on; the exit goes back
@@ -21,7 +24,7 @@ for delay in 80 450; do
     focus_sentinel A
     mark
     t0=$(nowms)
-    systemctl --user restart alkshell
+    unit_restart_ordered || stop_here
     t1=$(nowms)
     sleepms "$delay"
     first=""; accepted=""

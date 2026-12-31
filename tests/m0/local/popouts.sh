@@ -159,9 +159,16 @@ part_restore() {
 
 part_geometry() {
     echo "FR-MENU-08: by the shell's geometry line (global coordinates): popout centre minus module centre, +-1 px; inside the monitor"
-    local name x0 y0 w h sc tr id
+    local name x0 y0 w h sc tr id status
+    status=$(ipc shell status)
     monitors | while read -r name x0 y0 w h sc tr; do
         for id in power date; do
+            # Only a module that is not configured on this monitor's bar is left out; a configured one that
+            # cannot be found still fails.
+            jq -e --arg m "$name" --arg id "$id" '.monitors[$m].modules as $z | $z != null and ([$z.left, $z.center, $z.right] | add | index($id) == null)' <<<"$status" >/dev/null && {
+                echo "  SKIP $name/$id: not configured on this monitor's bar"
+                continue
+            }
             measure "$id" "$name" || { echo "  FAIL $name/$id: could not measure"; continue; }
             local mx=$MX
             grim -o "$name" "$OUT/geometry-$name-$id-ipc.png"
@@ -181,7 +188,11 @@ part_geometry() {
             ipc popout close >/dev/null
         done
     done | tee "$OUT/geometry.txt"
-    grep -q "  FAIL" "$OUT/geometry.txt" && FAIL=$((FAIL + 1)) || PASS=$((PASS + 1))
+    if grep -q "  FAIL" "$OUT/geometry.txt" || ! grep -q "  ok " "$OUT/geometry.txt"; then
+        FAIL=$((FAIL + 1))
+    else
+        PASS=$((PASS + 1))
+    fi
     info "the screenshots geometry-*.png are visual support only; the verdict is the geometry line"
 }
 

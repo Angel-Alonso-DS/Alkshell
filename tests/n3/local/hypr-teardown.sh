@@ -201,3 +201,5 @@ echo "monitor $MON: $(mon_exists && echo STILL PRESENT || echo removed)"
 echo "test instances started (ended by quickshell kill unless listed below): ${STARTED[*]:-none}"
 echo "PIDs ended by this script with a signal: ${KILLED[*]:-none}"
 echo "log: $OUT/teardown.log, per-run results: $OUT/results.tsv"
+# Fails when any run is not "ok", or when nothing ran.
+awk -F'\t' '$4 != "ok" { bad = 1 } END { exit bad || !NR }' "$OUT/results.tsv"

@@ -12,6 +12,9 @@ HERE_N3=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 OUT=${OUT:-/tmp/alkshell-n3-local-$(hostname)}
 # shellcheck source=../../m0/local/lib.sh
 . "$HERE_N3/../../m0/local/lib.sh"
+# shellcheck source=../../stop-ordered.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../../stop-ordered.sh"
+require_hyprland_057
 exec > >(tee "$OUT/indicators.log") 2>&1
 preflight || { summary; exit 1; }
 # Another bar on top of ours would take the wheel and the eyes.
@@ -32,11 +35,11 @@ else
     n=$(logs | grep -c '\[poll\]')
     [ "$n" -eq 0 ] && ok "no [poll] line in 12 s without ALKSHELL_DEBUG" || bad "$n [poll] lines without ALKSHELL_DEBUG"
 fi
-debug_off() { systemctl --user unset-environment ALKSHELL_DEBUG; systemctl --user restart alkshell; }
+debug_off() { systemctl --user unset-environment ALKSHELL_DEBUG; unit_restart_ordered || stop_here; }
 trap 'debug_off; cleanup' EXIT
 systemctl --user set-environment ALKSHELL_DEBUG=1
 restarted=$(date '+%Y-%m-%d %H:%M:%S')
-systemctl --user restart alkshell
+unit_restart_ordered || stop_here
 wait_shell || { bad "the shell did not come back after the restart"; summary; exit 1; }
 sleepms 3000   # the second cpu sample and the hardware detection
 ask() { local a; read -r -p "  $1 [y/n] " a </dev/tty; [ "$a" = y ] && ok "$2" || bad "$2"; }
