@@ -210,7 +210,7 @@ Reglas y criterios: especificación rev 292 (FR-BAR-04 detalle de N3, FR-BAR-08 
 
 Nada de esta sección está en `main`: describe lo aprobado, no el código.
 
-Reglas y criterios: especificación rev 336 (FR-LAUN-01 a 16, FR-BAR-04 y 06, FR-SEC-06, 10 y 11).
+Reglas y criterios: especificación rev 346 (FR-LAUN-01 a 16, FR-BAR-04 y 06, FR-SEC-06, 10 y 11).
 
 - Aspecto (FR-LAUN-09): un popout más, sobre el popout actual y **sin unirse a la barra**; rejilla 5×3 con desplazamiento, 544 px de ancho, casillas de 104×100 e iconos de 44 px; listas de una columna con iconos de 20 px y el mismo tamaño de popout. Configurables. `exp/menus` es solo referencia.
 - Barra oculta (FR-BAR-06): el launcher es la excepción: muestra la barra del monitor activo sin reservar espacio; al cerrarse se oculta (en `auto`, tras `hideDelay`; si no, enseguida), también si no llega a abrirse. `bar.open` con el launcher abierto la deja visible y reservando; `bar.close` cierra los dos.
@@ -224,23 +224,15 @@ Reglas y criterios: especificación rev 336 (FR-LAUN-01 a 16, FR-BAR-04 y 06, FR
 - Historial (FR-LAUN-06): `launcher.history` en `state.json`; sin texto, lo más usado primero; con texto, solo desempata; se borra por IPC.
 - Fuera del hito: comandos (FR-LAUN-03) y FR-LAUN-10, 12, 13, 14 y 15.
 
-## Hito 26.11 (decisiones aprobadas el 2026-12-26; pendiente de cierre)
+## Hito 26.11 (cerrado el 2026-12-31)
 
-Estado el 2026-12-31: los dos equipos en 26.11 (Hyprland 0.57.2, Quickshell 0.3.2), sin pruebas pendientes según el usuario y FR-MENU-09 cumplido en los dos. Faltan los cambios de la especificación (rev 336 sigue diciendo 26.05 y ≥ 0.55) y los PR.
+Los dos equipos en 26.11 (Hyprland 0.57.2, Quickshell 0.3.2), sin pruebas pendientes según el usuario y FR-MENU-09 cumplido en los dos. Fusionado en la PR #16 de Alkshell (`f5f3252`) y las PR #45 y #46 de config-of-nixos; la especificación (rev 346) recoge 26.11. 26.05 se retiró sin soporte doble; `stateVersion` no cambió. config-of-nixos fija `f5f3252` con `programs.alkshell.enable = false` en los dos equipos: no hay unidad `alkshell`.
 
-Registro completo, órdenes y texto de la especificación: [observaciones del hito](https://claude.ai/artifact/TRihRYRXgrGhGarXiKpkM3).
+Registro completo y órdenes: [observaciones del hito](https://claude.ai/artifact/TRihRYRXgrGhGarXiKpkM3).
 
 - Lo medido con Quickshell 0.3.0 y Hyprland 0.55.4 conserva su versión; no se traslada a 0.3.2 ni a 0.57.2 sin volver a medirlo.
-- Activación con `nixos-rebuild boot` y reinicio, solo en este hito (cambian kernel y driver); los demás siguen con `test`. Antes, generación de retorno en 26.05 fijada en el perfil `nixos_2605` y espacio de `/boot` comprobado. Primero la laptop; el desktop sigue en 26.05 hasta que ella pase sus pruebas.
-- Orden: este archivo, prueba en Hyprland anidado y scripts; `flake.nix` a 26.11 y la construcción de la laptop, a la vez. No se activa nada hasta que el usuario termine el retorno y vea el resultado de la prueba anidada.
-- Pruebas de N3: `flake check -L` en las dos revisiones; laptop `tooltip`, `popouts`, `mechabar`, `memory`, `indicators`, `session`, `media`, `perf` y `cold-start`; desktop `popouts geometry`, `mechabar`, `session`, `perf` y workspaces; `hypr-teardown` solo anidado.
-- Ninguna prueba mata ni reinicia una instancia en la sesión del usuario. Excepción, solo en este hito, para `indicators`, `session`, `media`, `perf` y `cold-start` (este, solo laptop):
-  - solo en Hyprland 0.57.2, nunca en 0.55.4;
-  - antes, la prueba anidada en 0.57.2 sin caída (solo tooltip mapeado y popout abierto; `systemctl stop`, `restart` y SIGTERM; varias repeticiones con el puntero encima). El caso del tooltip es obligatorio: si cae, no se ejecuta ninguno en la sesión del usuario;
-  - la misma prueba en 0.55.4 anidado; si allí tampoco cae, el resultado de 0.57.2 no demuestra nada y se vuelve a hablar;
-  - solo parada ordenada, sin popout abierto (confirmado con `shell status`, también en las salidas por `trap`), con el usuario delante y su trabajo guardado; si `quickshell kill` no termina la instancia, el script avisa y se detiene, sin SIGTERM ni SIGKILL.
-- Al cerrar, solo si 0.57.2 pasa en los dos equipos: NixOS 26.11 y Hyprland ≥ 0.57 en la especificación, `README.md`, este archivo y el CI. 26.05 se retira sin soporte doble; `stateVersion` no cambia.
-- config-of-nixos: rama `nixos-26.11`; una sola revisión de nixpkgs 26.11 para los dos equipos y Alkshell. Antes del PR a `dev` (lo abre el usuario): `programs.alkshell.enable = false` en los dos, comprobado que arrancan solo con Waybar; el límite de GRUB vuelve a 5 y 10 tras ver el submenú `nixos_2605` en el menú escrito por 26.11; el perfil se borra solo con autorización.
+- La excepción de pruebas del hito (parar instancias en la sesión) terminó con él. **Ninguna prueba para, reinicia ni mata una instancia de la shell en la sesión del usuario**: se hace en un Hyprland 0.57.2 anidado (`tests/nested/`). Los scripts de `tests/n3/local/` y `tests/m0/local/` que detienen o reinician instancias no se ejecutan en la sesión.
+- El perfil de retorno `nixos_2605` se borra solo con autorización.
 
 ## Pendiente
 
@@ -267,11 +259,11 @@ Registro completo, órdenes y texto de la especificación: [observaciones del hi
 
 N0 Esqueleto → N1 Núcleo → N2 Barra base → M0 Popouts y energía → N3 Barra completa. Después: L0 (launcher), M1 (audio, red, Bluetooth), M3 (fondos) y los V1-deseable que el usuario decida. Cada hito se cierra con la aprobación del usuario.
 
-Estado: N0, N1, N2, M0 y N3 cerrados. L0 en pausa, con la etapa 0 sin terminar ([observaciones de L0](https://claude.ai/artifact/Tgo8ARLKPSnnQgiwDpmvTs)). En curso: cierre del paso a NixOS 26.11 (rama `nixos-26.11`).
+Estado: N0, N1, N2, M0, N3 y el paso a NixOS 26.11 cerrados. En curso: L0 (retomado el 2026-12-31, rama `l0-launcher` desde `f5f3252`), en la etapa 0; las medidas de 26.05 se repiten en 26.11 ([observaciones de L0](https://claude.ai/artifact/Tgo8ARLKPSnnQgiwDpmvTs)).
 
 ## Instancias de prueba y rebuild
 
-- Instancia a mano: el `quickshell` real, no el envoltorio (`bin/alkshell` fija `QS_CONFIG_PATH`, que excluye `--id` y `--pid`): `QT_QPA_PLATFORM=wayland QT_QUICK_BACKEND=software quickshell -p shell`, sin `QT_QPA_PLATFORMTHEME`, con `ALKSHELL_DEBUG=1` si hacen falta los mensajes, `TZDIR` del gestor de usuario y su propio `XDG_CONFIG_HOME`/`XDG_STATE_HOME`. El ejecutable de la unidad sale de `systemctl --user show alkshell -p ExecStart` (es el envoltorio).
+- Instancia a mano: el `quickshell` real, no el envoltorio (`bin/alkshell` fija `QS_CONFIG_PATH`, que excluye `--id` y `--pid`): `QT_QPA_PLATFORM=wayland QT_QUICK_BACKEND=software quickshell -p shell`, sin `QT_QPA_PLATFORMTHEME`, con `ALKSHELL_DEBUG=1` si hacen falta los mensajes, `TZDIR` del gestor de usuario y su propio `XDG_CONFIG_HOME`/`XDG_STATE_HOME`. Con la unidad instalada, su ejecutable sale de `systemctl --user show alkshell -p ExecStart` (es el envoltorio); sin ella, de `nix build`.
 - IPC contra una instancia: `quickshell ipc --id <id> call shell status` (el id sale de `quickshell list --all`) o `--pid <pid>`; ambos verificados el 2026-12-26. `alkshell ipc --id …` falla («Instance Selection excludes Config Selection»).
 - Rebuild con el Alkshell local, sin push ni tocar `flake.nix`: `sudo nixos-rebuild test --flake ~/nixos#<host> --override-input alkshell "git+file://<ruta del repo>?ref=<rama>&rev=<commit>" --no-write-lock-file`. El flake solo ve archivos con seguimiento de git (uno nuevo sin `git add` falta en el paquete). En las pruebas nunca `switch`.
-- Pruebas locales (las ejecuta el usuario en Hyprland): `tests/n3/local/{tooltip,perf,media,session,indicators,mechabar,cold-start,hypr-teardown}.sh` y `tests/m0/local/{popouts,memory}.sh`. `memory.sh` reinicia la unidad `alkshell` antes de cada popout y exige Hyprland 0.57.x.
+- Pruebas locales (las ejecuta el usuario en Hyprland): `tests/n3/local/{tooltip,perf,media,session,indicators,mechabar,cold-start,hypr-teardown}.sh` y `tests/m0/local/{popouts,memory}.sh`. `memory.sh` reinicia la unidad `alkshell` antes de cada popout y exige Hyprland 0.57.x, así que hoy no se puede ejecutar en la sesión (ver «Hito 26.11»).
