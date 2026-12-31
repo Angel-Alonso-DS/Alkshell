@@ -2,3 +2,4 @@
 singleton PopoutController 1.0 PopoutController.qml
 PopoutHost 1.0 PopoutHost.qml
 PopoutIpc 1.0 PopoutIpc.qml
+LauncherIpc 1.0 LauncherIpc.qml

@@ -225,7 +225,8 @@ expect "the Quickshell in use raises no warning" bash -c '! grep -q "outside the
 echo "FR-SEC-07 / NFR-MNT-02: Exec is not exposed by the real shell"
 start sec "$N1A/config-valid.json" - || exit 1
 SHOW=$(XDG_RUNTIME_DIR=$RUNTIME "$QUICKSHELL" ipc --pid "$PID" show)
-expect "ipc show mentions no exec, launch, run or hypr function" bash -c '! grep -qiE "exec|launch|run|hypr" <<<"$0"' "$SHOW"
+# The approved `launcher` target (it only opens and closes a popout) is the one name left out.
+expect "ipc show mentions no exec, launch, run or hypr function" bash -c '! grep -qiE "exec|launch|run|hypr" <<<"$0"' "${SHOW//target launcher/}"
 stop
 
 echo "SIGTERM and exit: what is written when the shell stops"

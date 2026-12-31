@@ -116,6 +116,27 @@ expect "the marker is nowhere in the journal" bash -c '! grep -q ALKMARK <<<"$0"
 expect "no other warnings or errors of the launcher" bash -c '! grep -E "(WARN|ERROR).*(launcher|Launcher)" <<<"$0" | grep -vE "Cannot open: file://.*/none.png|focus grab is not active"' "$(clean)"
 stop
 
+echo "FR-LAUN-01: the launcher IPC target"
+start ipc "$(config ipc)" - harness || exit 1
+open_id() { status | jq -r '.popout.id // ""'; }
+check "toggle opens it" '.ok == true and .id == "launcher"' "$(ipc launcher toggle '')"
+expect "it is open" test "$(open_id)" = launcher
+check "open while open changes nothing" '.ok == true and .id == "launcher"' "$(ipc launcher open apps)"
+expect "...and it stays open" test "$(open_id)" = launcher
+check "toggle closes it" '.ok == true and .closed == true' "$(ipc launcher toggle apps)"
+expect "it is closed" test "$(open_id)" = ""
+check "open" '.ok == true' "$(ipc launcher open '')"
+check "close" '.ok == true and .closed == true' "$(ipc launcher close)"
+check "close with nothing open" '.ok == true and .closed == false' "$(ipc launcher close)"
+check "an unknown mode is refused" '.ok == false' "$(ipc launcher toggle windows)"
+expect "...and changes nothing" test "$(open_id)" = ""
+ipc popout open date '' >/dev/null
+check "close leaves another popout alone" '.closed == false' "$(ipc launcher close)"
+expect "the calendar is still open" test "$(open_id)" = date
+ipc launcher open '' >/dev/null
+expect "the launcher replaces it" test "$(open_id)" = launcher
+stop
+
 echo "FR-LAUN-09: the grid follows config.json"
 start grid "$(config grid ', "launcher": {"grid": {"columns": 4, "rows": 2, "cellWidth": 120, "iconSize": 32}}, "popouts": {"launcher": {"width": 300}}')" - harness || exit 1
 ipc popout open launcher '' >/dev/null

@@ -24,6 +24,7 @@ ShellRoot {
     DebugIpc {}
     PowerIpc {}
     PopoutIpc {}
+    LauncherIpc {}
     BarIpc {}
     ActivateIpc {
         moduleId: "menu"

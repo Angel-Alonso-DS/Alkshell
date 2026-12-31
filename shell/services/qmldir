@@ -18,3 +18,4 @@ singleton NetworkStatus 1.0 NetworkStatus.qml
 singleton BluetoothStatus 1.0 BluetoothStatus.qml
 singleton SwayNc 1.0 SwayNc.qml
 singleton Applications 1.0 Applications.qml
+Shortcuts 1.0 Shortcuts.qml
