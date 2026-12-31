@@ -582,7 +582,8 @@ expect "SwayNC was asked a few times" test "$(called '-D -sw')" -eq 5
 check "and never subscribed to" '. == 0' "$(called '-swb' || true)"
 check "notifications.toggle answers ok false" '.ok == false' "$(ipc notifications toggle)"
 check "so does toggleDnd" '.ok == false' "$(ipc notifications toggleDnd)"
-for target in network bluetooth menu; do
+# menu opens the launcher without one (FR-BAR-04): session.sh and tests/l0.
+for target in network bluetooth; do
     check "$target.activate without an action: ok false" '.ok == false and (.error | test("not configured"))' "$(ipc $target activate)"
 done
 stop

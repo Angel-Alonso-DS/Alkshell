@@ -79,15 +79,16 @@ check "and the background does not" '.highlighted and .background == "#122131" a
 over_block date false
 check "back to normal" '.color == "#dbf7f5"' "$(ipc harness module date "")"
 over_block menu true
-check "menu without an action: nothing" '.highlighted == false' "$(block menu)"
+check "menu (opens the launcher): the text changes" '.highlighted and .background == "#00000000"' "$(block menu)"
 over_block menu false
 over_block power true
 check "the power logo does not change" '.highlighted == false and .background == "#68dddd"' "$(block power)"
 over_block power false
 
-echo "FR-BAR-09: menu.activate without an action"
-R=$(ipc menu activate)
-check "answers ok false" '.ok == false and (.error | test("not configured"))' "$R"
+echo "FR-BAR-04 / FR-BAR-09: menu.activate without an action opens the launcher, and closes it"
+check "opens the launcher" '.ok == true and .id == "launcher"' "$(ipc menu activate)"
+check "it is open" '.popout.id == "launcher"' "$(status)"
+check "again closes it" '.ok == true and .closed == true' "$(ipc menu activate)"
 
 echo "FR-BAR-06: bar.close / open / toggle"
 check "visible at start, reserving its height" ". == 42" "$(reserved)"

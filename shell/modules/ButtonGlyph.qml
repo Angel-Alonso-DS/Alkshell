@@ -1,8 +1,8 @@
 import QtQuick
 import "../theme"
 
-// A button module: one glyph. It has no default action: a click runs `modules.<id>.action`, and
-// without one it does nothing.
+// A button module: one glyph. A click runs `modules.<id>.action`, or the module's `defaultAction`, and
+// without either it does nothing.
 Item {
     id: root
 

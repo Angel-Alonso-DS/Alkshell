@@ -62,9 +62,10 @@ ask "With the calendar open, what the bar shows as window title is acceptable (n
 info "window title with the popout open, for the record: activewindow=$(hyprctl -j activewindow | jq -r .title)"
 ipc popout close >/dev/null; wait_closed
 
-echo "FR-BAR-09: menu.activate (no action configured by default)"
+echo "FR-BAR-09: menu.activate (by default it opens the launcher)"
 R=$(ipc menu activate)
-jq -e '.ok == false' <<<"$R" >/dev/null && ok "answers ok false: $(jq -r .error <<<"$R")" || info "menu has an action configured: $R"
+jq -e '.ok == true and .id == "launcher"' <<<"$R" >/dev/null && ok "opens the launcher" || info "menu has an action configured: $R"
+ipc launcher close >/dev/null
 ask "Are the menu button (left) and the power menu button (far right) on the bar?" "menu and powermenu buttons"
 
 echo "FR-BAR-08: 60 s with every bar hidden"
@@ -86,7 +87,7 @@ ask "Over the date, only its text turns lighter (no background), and back to nor
 ask "Over the NixOS logo, nothing changes?" "no hover on the power logo"
 ask "Over a workspace button, a rounded background (the focused one keeps its accent colour)?" "hover on workspaces"
 ask "And no change over the time, the temperature or the battery?" "no hover on blocks without a click"
-echo "  menu (text only) and powermenu (background only) have no action here, so they do not react."
+echo "  menu (text only) opens the launcher; powermenu (background only) has no action here, so it does not react."
 
 echo "FR-BAR-06: auto (hand-run instance with its own config.json)"
 mkdir -p "$OUT/auto-config/alkshell" "$OUT/auto-state"

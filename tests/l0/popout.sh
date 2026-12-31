@@ -137,6 +137,29 @@ ipc launcher open '' >/dev/null
 expect "the launcher replaces it" test "$(open_id)" = launcher
 stop
 
+echo "FR-BAR-04: the menu button"
+BAR='"version": 1, "monitors": {"default": {"modules": {"left": ["menu", "workspaces"], "center": ["time"], "right": []}}}'
+printf '{ %s }' "$BAR" >"$WORK/menu.json"
+start menu "$WORK/menu.json" - harness || exit 1
+open_id() { status | jq -r '.popout.id // ""'; }
+ipc harness tap menu >/dev/null
+expect "a click opens the launcher" test "$(open_id)" = launcher
+expect "under the button, moved in from the bar's edge (FR-MENU-08)" grep -qE 'geometry id=launcher .* module=[0-9,]+ popout=4,42,544,' <<<"$(clean)"
+ipc harness tap menu >/dev/null
+expect "a second click closes it" test "$(open_id)" = ""
+check "menu.activate opens it" '.ok == true' "$(ipc menu activate)"
+expect "centred, with no button" grep -qE 'geometry id=launcher .* module=none popout=368,42,544,' <<<"$(clean)"
+stop
+printf '{ %s, "modules": {"menu": {"action": {"type": "exec", "argv": ["touch", "%s/menu-ran"]}}} }' "$BAR" "$WORK" >"$WORK/menuexec.json"
+start menuexec "$WORK/menuexec.json" - harness || exit 1
+ipc harness tap menu >/dev/null
+expect "a configured exec action has priority on the click" grep -qF '[module:menu] exec action ["touch"' <<<"$(clean)"
+ipc menu activate >/dev/null
+sleep 0.3
+expect "...and on menu.activate" test "$(grep -cF '[module:menu] exec action' <<<"$(clean)")" = 2
+expect "and the launcher does not open" test "$(open_id)" = ""
+stop
+
 echo "FR-LAUN-09: the grid follows config.json"
 start grid "$(config grid ', "launcher": {"grid": {"columns": 4, "rows": 2, "cellWidth": 120, "iconSize": 32}}, "popouts": {"launcher": {"width": 300}}')" - harness || exit 1
 ipc popout open launcher '' >/dev/null

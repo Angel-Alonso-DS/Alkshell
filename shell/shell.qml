@@ -28,6 +28,7 @@ ShellRoot {
     BarIpc {}
     ActivateIpc {
         moduleId: "menu"
+        defaultAction: "popout"
     }
     ActivateIpc {
         moduleId: "network"

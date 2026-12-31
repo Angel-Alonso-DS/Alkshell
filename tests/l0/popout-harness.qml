@@ -8,6 +8,14 @@
             return JSON.stringify(PopoutController.surface ? PopoutController.surface.describe() : null);
         }
 
+        // A click on the module's block in the first bar.
+        function tap(id: string): string {
+            const block = Monitors.bars[0].block(id);
+            if (block)
+                block.activate();
+            return "{}";
+        }
+
         function key(name: string): string {
             PopoutController.key(name);
             return "{}";
