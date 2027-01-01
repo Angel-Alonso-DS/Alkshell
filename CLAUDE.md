@@ -33,7 +33,7 @@ flake.nix, flake.lock
 nix/package.nix      copia shell/ a $out/share/alkshell; bin/alkshell = Quickshell con QS_CONFIG_PATH
 nix/hm-module.nix    programs.alkshell: enable, package (= Quickshell), settings, iconTheme, renderer
 nix/checks.nix       build, evaluación del módulo, estático (sh -c, Process fuera de core/Exec), qmllint
-shell/               shell.qml, core/, services/, bar/, popouts/, theme/ (launcher/ llega con L0)
+shell/               shell.qml, core/, services/, bar/, popouts/, theme/ (y launcher/, cargado como popout)
 tests/, docs/
 ```
 
@@ -43,7 +43,7 @@ tests/, docs/
 - core: Log, Config (validador por esquema declarativo; una única función de carga y validación), ShellState (se llama así porque `State` choca con `QtQuick.State`), Exec, Ipc, Modules (un `Loader` por módulo), Monitors.
 - services: adapters con `available`, `ready` y valores normalizados; si falta el servicio, el módulo se oculta.
 - theme: Theme (perfiles; sombras con `Rectangle`, nunca `MultiEffect`).
-- ui: bar (`PanelWindow` por `Variants`), popouts (`PopoutController` + `PopupWindow` + `HyprlandFocusGrab` + `ToplevelManager`), launcher (un popout más, cargado con `Loader`, nunca `LazyLoader`; L0, sin implementar).
+- ui: bar (`PanelWindow` por `Variants`), popouts (`PopoutController` + `PopupWindow` + `HyprlandFocusGrab` + `ToplevelManager`), launcher (un popout más, cargado con `Loader`, nunca `LazyLoader`; etapa A de L0: aplicaciones).
 - Arranque: Log → Config → ToplevelManager → Monitors → Theme → barras.
 
 ## Restricciones técnicas verificadas (Fase 0)
@@ -85,9 +85,9 @@ Cada hecho vale para la versión con la que se verificó (antes del 2026-12-26: 
 - CLI de Quickshell 0.3.0: una función IPC llamada `show` choca con el subcomando `ipc show`; `ipc call bar show X` falla. Solo se puede llamar con `--`; por eso el target `bar` usa `open`/`close` (verificado el 2026-12-13).
 - qmllint: `nix flake check` no falla por avisos. En 26.11 (Qt 6.12.1, Quickshell 0.3.2; lista del 2026-12-31) quedan 71 conocidos. Todos son limitaciones de qmllint o de los `qmltypes`, no accesos a algo inexistente:
   - 29 `not declared as singleton in qmldir`, uno por singleton: `bar/BarVisibility`, `core/{Capabilities,Config,Exec,IconTheme,Log,Modules,Monitors,Problems,ShellState}`, `popouts/PopoutController`, `services/{ActiveWindow,Applications,Audio,Backlight,Battery,BluetoothStatus,Clock,Cpu,CpuTemp,Focus,Media,Memory,NetworkStatus,Paths,PowerProfiles,SwayNc,Workspaces}` y `theme/Theme`. qmllint 6.12.1 lo da también en un caso mínimo (un `qmldir` y un singleton); 6.11.2 no. Sin determinar si es un fallo o una regla nueva.
-  - 15 porque los `qmltypes` de submódulos de Quickshell 0.3.2 redeclaran como opacos `PopupAnchor`, `QuickshellScreenInfo`, `UntypedObjectModel` y `Margins` (al quitar esas líneas en una copia desaparecen): `bar/Bar.qml:52,147,148`, `bar/Tooltip.qml:67,72,73,74,75`, `popouts/PopoutWindow.qml:68,69,70,71,72`, `services/Media.qml:15`, `services/NetworkStatus.qml:14`.
+  - 15 porque los `qmltypes` de submódulos de Quickshell 0.3.2 redeclaran como opacos `PopupAnchor`, `QuickshellScreenInfo`, `UntypedObjectModel` y `Margins` (al quitar esas líneas en una copia desaparecen): `bar/Bar.qml:53,190,191`, `bar/Tooltip.qml:77,82,83,84,85`, `popouts/PopoutWindow.qml:69,70,71,72,73`, `services/Media.qml:15`, `services/NetworkStatus.qml:14`.
   - 2 en `services/Shortcuts.qml` (`:16` `unresolved-type` de `GlobalShortcut` e `import` de `PostReloadHook`): qmllint no resuelve el tipo de Quickshell.
-  - `bar/Bar.qml:13` `uncreatable-type` (`PanelWindow`): qmllint no resuelve el tipo de Quickshell.
+  - `bar/Bar.qml:14` `uncreatable-type` (`PanelWindow`): qmllint no resuelve el tipo de Quickshell.
   - `bar/Block.qml:42:73`, `:46:78`, `:46:116`, `:46:140`, `:51:70`, `:51:110`, `:61:47`, `:82:95`, `:82:123`, `:91:44`, `:92:29`, `:107:29`, `:108:29`, `:117:40`, `:118:25`, `:122:83`, `:137:69`, `:137:94`, `:139:100`, `:159:51`, `:166:51`, `:180:42` y `:209:26` `missing-property` sobre `QObject` (23): `Loader.item` es `QObject` y el módulo se carga por ruta, así que qmllint no conoce su tipo. El contrato de módulo (cabecera de `Block.qml`) hace opcionales estas propiedades y el código lo tiene en cuenta (`!== undefined`, `&&`). No se corrige porque exigiría un tipo base común de módulo, que el contrato evita a propósito.
   - `core/IconTheme.qml:47` `missing-property` (`text`) sobre `QObject`: `Instantiator.objectAt()` devuelve `QObject`; la sonda es un `FileView`.
   - Regla: cualquier aviso de qmllint fuera de esta lista se investiga (causa y, si es un acceso real erróneo, corrección) antes de cerrar el hito. Si cambian las líneas, se actualiza la lista en el mismo commit.
@@ -100,7 +100,7 @@ Verificados: S3, S4, S5, S6, S7 (FR-MENU-17/06 y D5 en M0), S8, S9 y S10; y, en 
 ## IPC (etapa 4, aprobada)
 
 `alkshell ipc call <target> <función>`; respuestas JSON; error `{"ok":false,"error":"…"}` sin cambiar estado; `monitor` vacío (`""`) → el monitor activo. IPC no admite argumentos opcionales, así que todo argumento es obligatorio. Ninguna función recibe comandos ni código.
-debug.collect (solo con `ALKSHELL_DEBUG=1`: ejecuta `gc()`; no existe en el catálogo normal; `core/DebugIpc.qml`) · shell.status/errors/capabilities/config · menu/network/bluetooth.activate · notifications.toggle/toggleDnd · bar.toggle/open/close(monitor) · launcher.toggle(mode)/open(mode)/close/clearHistory (`mode` obligatorio, `""` = modo por defecto; L0, sin implementar) · profile.list/get/set(id) · power.list/get/set(policy) · popout.toggle/open(id, monitor)/close · state.persist/discard (solo con FR-CONF-05).
+debug.collect (solo con `ALKSHELL_DEBUG=1`: ejecuta `gc()`; no existe en el catálogo normal; `core/DebugIpc.qml`) · shell.status/errors/capabilities/config · menu/network/bluetooth.activate · notifications.toggle/toggleDnd · bar.toggle/open/close(monitor) · launcher.toggle(mode)/open(mode)/close (`mode` obligatorio, `""` = modo por defecto; hoy solo `""` y `apps`) · launcher.clearHistory (etapa B de L0, sin implementar) · profile.list/get/set(id) · power.list/get/set(policy) · popout.toggle/open(id, monitor)/close · state.persist/discard (solo con FR-CONF-05).
 
 Patrón de IPC: el target vive en la capa que posee lo que maneja (`PowerIpc` en `services/`, `PopoutIpc` en `popouts/`) y lo instancia `shell.qml`. Solo los servicios registran capacidades en `core/Capabilities.qml`.
 
@@ -207,9 +207,9 @@ Reglas y criterios: especificación rev 292 (FR-BAR-04 detalle de N3, FR-BAR-08 
 - Divisores: entre vecinos del mismo tono no hay divisor, salvo donde se descartó un par `fade-out`/`fade-in`.
 - Pruebas (`tests/n3/media.sh`): PipeWire privado sin WirePlumber (`fixtures/pipewire.conf`) con `wpctl` real; dbusmock `networkmanager` (hay que añadirle `GetAllDevices`; los dispositivos tardan unos segundos en aparecer) y `bluez5`; reproductor MPRIS falso y `swaync-client` de mentira.
 
-## Decisiones de L0 (aprobadas el 2026-12-26, sin implementar)
+## Decisiones de L0 (aprobadas el 2026-12-26)
 
-Nada de esta sección está en `main`: describe lo aprobado, no el código.
+Nada de esta sección está en `main`. En la rama `l0-launcher` está la etapa A (aplicaciones); modos, ventanas, historial, teclas reasignables y «En ejecución» siguen sin implementar.
 
 Reglas y criterios: especificación rev 360 (FR-LAUN-01 a 16, FR-BAR-04 y 06, FR-SEC-06, 10 y 11).
 
@@ -233,6 +233,8 @@ Etapa A (plan aprobado el 2026-12-31):
 - Claves: `launcher.grid` {`columns`, `rows`, `cellWidth`, `cellHeight`, `iconSize`}; ancho = columnas × casilla + 24 (544 por defecto). Un `popouts.launcher.width` menor que la rejilla se ignora con un aviso. Modos `apps` y `windows`; en la etapa A solo valen `""` y `apps`.
 - FR-LAUN-11 (20000 ciclos): en la etapa A se mide en un Hyprland anidado. Desviación: FR-MENU-09 pide la sesión real; esa pasada la hace el usuario al cerrar L0.
 - Barra bajo pantalla completa (FR-BAR-06): cambiar `WlrLayershell.layer` en una superficie ya mapeada no basta. Quickshell 0.3.2 confirma el cambio (`commit`) solo al dibujar un fotograma y una superficie tapada no recibe ninguno (visto en Hyprland 0.57.2 anidado). `Bar.prepare` desmapea y vuelve a mapear la barra antes de abrir el launcher, con el tooltip retirado y sin popup anclado. Límite: si una ventana pasa a pantalla completa con el launcher ya abierto, la barra no sube. Prueba: `tests/l0/cover.py`.
+- `DesktopEntries` se vacía y se vuelve a llenar cada vez que un teclado se conecta o se desconecta (cada `wtype` lo hace; visto en Quickshell 0.3.2 sobre Hyprland anidado). El launcher conserva la selección; las pruebas con teclas esperan antes y después de pulsar.
+- Medidas de la etapa A: `tests/l0/measure.py` (anidado, con las aplicaciones de la máquina). La pasada de FR-LAUN-11 en la sesión real: `tests/l0/local/memory.sh`.
 
 ## Hito 26.11 (cerrado el 2026-12-31)
 
@@ -246,7 +248,7 @@ Registro completo y órdenes: [observaciones del hito](https://claude.ai/artifac
 
 ## Pendiente
 
-- `bar/Bar.qml:228` (`content.room`): aviso `Binding loop detected for property "room"`, sin corregir (no en el hito 26.11). Visto en Hyprland 0.57.2 anidado, en 26.11 y 26.05, no en la sesión del desktop. Para reproducirlo: Hyprland anidado con `tests/nested/hyprland.lua`, cuya ventana `WAYLAND-1` mide 1280×720 y donde la barra con la configuración por defecto no cabe; shell recién arrancada con `ALKSHELL_DEBUG=1`, y buscar el aviso junto a las líneas `hidden for lack of room`. No hace falta abrir popouts; no sale en todas las ejecuciones (en unas sí y en otras no con los mismos pasos).
+- `bar/Bar.qml:277` (`content.room`): aviso `Binding loop detected for property "room"`, sin corregir (no en el hito 26.11). Visto en Hyprland 0.57.2 anidado, en 26.11 y 26.05, no en la sesión del desktop. Para reproducirlo: Hyprland anidado con `tests/nested/hyprland.lua`, cuya ventana `WAYLAND-1` mide 1280×720 y donde la barra con la configuración por defecto no cabe; shell recién arrancada con `ALKSHELL_DEBUG=1`, y buscar el aviso junto a las líneas `hidden for lack of room`. No hace falta abrir popouts; no sale en todas las ejecuciones (en unas sí y en otras no con los mismos pasos).
 
 ## Límites conocidos
 
@@ -261,14 +263,13 @@ Registro completo y órdenes: [observaciones del hito](https://claude.ai/artifac
 ## Desviaciones conocidas
 
 - Rueda sobre workspaces (FR-BAR-02): fuera de N3; depende del plugin split-cycleworkspaces y no se ha comprobado su equivalente `hl.dsp.*`.
-- FR-DIST-06: el aviso con Quickshell fuera de rango no está implementado. Pendiente, fuera del hito 26.11 (destino: etapa A de L0, `Quickshell.hasVersion`).
 - NFR-MNT-03: ni los checks ni el CI informan la versión de Quickshell ni fallan si está fuera de rango (no se encontró esa comprobación en `nix/`, `tests/` ni `ci.yml`, 2026-12-31). Pendiente, fuera del hito 26.11.
 
 ## Hitos (etapa 5, aprobada)
 
 N0 Esqueleto → N1 Núcleo → N2 Barra base → M0 Popouts y energía → N3 Barra completa. Después: L0 (launcher), M1 (audio, red, Bluetooth), M3 (fondos) y los V1-deseable que el usuario decida. Cada hito se cierra con la aprobación del usuario.
 
-Estado: N0, N1, N2, M0, N3 y el paso a NixOS 26.11 cerrados. En curso: L0 (retomado el 2026-12-31, rama `l0-launcher` desde `f5f3252`), en la etapa 0; las medidas de 26.05 se repiten en 26.11 ([observaciones de L0](https://claude.ai/artifact/Tgo8ARLKPSnnQgiwDpmvTs)).
+Estado: N0, N1, N2, M0, N3 y el paso a NixOS 26.11 cerrados. En curso: L0 (retomado el 2026-12-31, rama `l0-launcher` desde `f5f3252`), etapa A implementada y pendiente de las pruebas P del usuario ([observaciones de L0](https://claude.ai/artifact/Tgo8ARLKPSnnQgiwDpmvTs)).
 
 ## Instancias de prueba y rebuild
 

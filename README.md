@@ -4,7 +4,7 @@ Modular, open-source desktop shell for **NixOS + Hyprland**, built with **Quicks
 
 ## Status
 
-**Pre-alpha.** The bar and its popouts (power profiles and calendar) are implemented; the launcher, the audio, network and Bluetooth popouts and wallpapers are not. There are no releases or stable APIs yet, and the project is not ready for general use.
+**Pre-alpha.** The bar, its popouts (power profiles and calendar) and an application launcher are implemented; the launcher's other modes, the audio, network and Bluetooth popouts and wallpapers are not. There are no releases or stable APIs yet, and the project is not ready for general use.
 
 ## Requirements
 
@@ -12,6 +12,18 @@ Modular, open-source desktop shell for **NixOS + Hyprland**, built with **Quicks
 - **Hyprland ≥ 0.57**, configured in Lua
 - **Quickshell 0.3.x**
 - **UWSM**
+
+## Launcher
+
+The menu button opens it, and so does `alkshell ipc call launcher toggle ""`. The shell also registers the global
+shortcut `alkshell:launcher` and binds no key itself; in `hyprland.lua`, with a key of your choice:
+
+```lua
+hl.bind("SUPER + M", hl.dsp.global("alkshell:launcher"))
+```
+
+A configured `modules.menu.action` takes the button over. Entries hidden only by `OnlyShowIn`, `NotShowIn` or
+`TryExec` are listed, and one whose program contains `=` is not launched.
 
 ## Service behaviour
 

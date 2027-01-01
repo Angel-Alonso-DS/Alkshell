@@ -188,7 +188,8 @@ class Shell:
         self.env.update(QT_QUICK_BACKEND="software", ALKSHELL_DEBUG="1", WAYLAND_DISPLAY=nested.display,
                         HYPRLAND_INSTANCE_SIGNATURE=nested.sig, XDG_CONFIG_HOME=str(self.dir / "config"),
                         XDG_STATE_HOME=str(self.dir / "state"), XDG_DATA_HOME=str(self.dir / "data"),
-                        XDG_DATA_DIRS=str(self.dir / "data"), **(extra or {}))
+                        XDG_DATA_DIRS=str(self.dir / "data"))
+        self.env.update(extra or {})
 
     def entry(self, ident, text):
         """A desktop entry only this instance sees."""
