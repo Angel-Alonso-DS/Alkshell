@@ -104,16 +104,34 @@ Item {
         field.text = text;
     }
 
+    // A name is wrapped between words only: a word wider than the cell is cut with an ellipsis first.
+    function fitWords(name: string, width: real): string {
+        return name.split(" ").map(word => nameMetrics.elidedText(word, Qt.ElideRight, width)).join(" ");
+    }
+
+    FontMetrics {
+        id: nameMetrics
+
+        font.family: Theme.fontFamily
+        font.pixelSize: Math.round(Theme.fontSize * 13 / 16)
+    }
+
     // What a cell draws, for the tests.
     function iconKind(cell: var): string {
         return cell ? (cell.hasIcon ? "image" : "glyph") : "none";
     }
 
+    function labelOf(cell: var): var {
+        return cell ? cell.label : null;
+    }
+
     // What the popout shows, for the tests.
     function describe(): var {
         const icons = [];
+        const labels = [];
         for (let i = 0; i < Math.min(root.results.length, 10); i++) {
             icons.push(root.iconKind(view.itemAtIndex(i)));
+            labels.push(root.labelOf(view.itemAtIndex(i)));
         }
         return {
             query: field.text,
@@ -121,6 +139,7 @@ Item {
             selected: root.selected,
             names: root.results.slice(0, 10).map(e => e.name),
             icons: icons,
+            labels: labels,
             grid: { columns: view.width / view.cellWidth, rows: view.height / view.cellHeight, cellWidth: view.cellWidth, cellHeight: view.cellHeight, iconSize: root.grid.iconSize },
             empty: emptyText.visible
         };
@@ -202,6 +221,8 @@ Item {
             // No icon, or one that cannot be read: the generic glyph (FR-LAUN-02).
             readonly property bool hasIcon: cell.source !== "" && image.status !== Image.Error
 
+            readonly property var label: ({ text: nameText.text, lines: nameText.lineCount, width: Math.ceil(nameText.contentWidth), room: Math.floor(nameText.width) })
+
             width: view.cellWidth
             height: view.cellHeight
             radius: 6
@@ -239,20 +260,21 @@ Item {
             }
 
             Text {
+                id: nameText
+
                 x: 4
                 anchors.top: iconBox.bottom
                 anchors.topMargin: 4
                 width: parent.width - 8
                 height: parent.height - y
                 horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.Wrap
+                wrapMode: Text.WordWrap
                 maximumLineCount: 2
                 elide: Text.ElideRight
-                text: cell.modelData.name
+                text: root.fitWords(cell.modelData.name, width)
                 textFormat: Text.PlainText
                 color: cell.index === root.selected ? Theme.accent : Theme.foreground
-                font.family: Theme.fontFamily
-                font.pixelSize: Math.round(Theme.fontSize * 13 / 16)
+                font: nameMetrics.font
             }
 
             HoverHandler {

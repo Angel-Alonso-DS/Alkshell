@@ -222,6 +222,22 @@ expect "nor found by typing" shows '.rows.count > 0 and (.rows.names | index("Te
 expect "an id with no entry is not an error" bash -c '! grep -E "(WARN|ERROR).*(hidden|no-such-entry)" <<<"$0"' "$(clean)"
 stop
 
+echo "FR-LAUN-09: names are not split inside a word"
+mkdir -p "$WORK/names/desktop"
+printf '[Desktop Entry]\nType=Application\nExec=true\nName=Electroencefalografistas de red\n' >"$WORK/names/desktop/long.desktop"
+printf '[Desktop Entry]\nType=Application\nExec=true\nName=Red avanzada\n' >"$WORK/names/desktop/short.desktop"
+OLD_FIX=$FIX
+FIX=$WORK/names
+start names "$(config names)" - harness || exit 1
+ipc launcher open '' >/dev/null
+expect "both entries are drawn" shows '.rows.labels | length == 2 and all(. != null)'
+S=$(popout)
+check "a word that does not fit ends in an ellipsis; the next ones follow" \
+    '.rows.labels[0] | (.text | test("^Electro[a-z]*… de red$")) and .lines == 2 and .width <= .room' "$S"
+check "words that fit are untouched" '.rows.labels[1].text == "Red avanzada"' "$S"
+stop
+FIX=$OLD_FIX
+
 echo "FR-LAUN-09: the grid follows config.json"
 start grid "$(config grid ', "launcher": {"grid": {"columns": 4, "rows": 2, "cellWidth": 120, "iconSize": 32}}, "popouts": {"launcher": {"width": 300}}')" - harness || exit 1
 ipc popout open launcher '' >/dev/null
