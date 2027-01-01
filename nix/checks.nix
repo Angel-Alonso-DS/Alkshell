@@ -455,7 +455,10 @@ in
   n1b = offscreenTests "n1b" "n1b/run.sh";
 
   # L0: the launcher's applications and search (offscreen).
-  l0 = offscreenTests "l0" "l0/run.sh";
+  # (python3: tests/l0/logcheck.py)
+  l0 = (offscreenTests "l0" "l0/run.sh").overrideAttrs (old: {
+    nativeBuildInputs = old.nativeBuildInputs ++ [ pkgs.python3 ];
+  });
 
   # L0: the launcher's popout (headless sway; keys are forced through the harness target, because
   # sway gives a popup no keyboard without the Hyprland focus grab).

@@ -15,6 +15,7 @@ FR-MENU-09 asks for the real session: this is the nested one (tests/l0/local/mem
 import json, os, re, signal, statistics, subprocess, sys, time
 sys.dont_write_bytecode = True
 from pathlib import Path
+import logcheck
 from nested import MODE, MON, RUNTIME, Nested, Shell, manager_env, nix, output_dir, sh, wait
 
 HERE = Path(__file__).resolve().parent
@@ -146,11 +147,6 @@ def pct(values, q):
     return v[min(len(v) - 1, max(0, -(-len(v) * q // 100) - 1))]  # nearest rank
 
 
-def problems(s):
-    known = r"time zone|textinput|qt\.svg|host portal|quickshell\.dbus|focus grab is not active|Cannot open: file:"
-    return [l for l in s.lines(r"\b(WARN|ERROR)\b") if not re.search(known, l)]
-
-
 # ---- latency ------------------------------------------------------------------------------------------------
 
 def press(n, key):
@@ -268,6 +264,8 @@ def memory(n, runs=3):
             s.ipc("launcher", "close")
             time.sleep(35)
             after = smaps(pid, "Pss")
+            if not logcheck.report(s.lines(".")):
+                return False
             kept.append(after - before)
             print(f"  run {i + 1}: {count} applications, last selected {seen['selected']}; Pss kB before {before}, "
                   f"open {scrolled}, open 35 s later {held}, closed 35 s later {after}; kept {after - before}")
@@ -303,18 +301,15 @@ def cycles(n, total=20000):
                     print(f"  {i}/{total}", flush=True)
                     assert s.pid() == pid, "the shell restarted"
         drawn = len(s.lines(r"geometry id=launcher"))
-        bad = problems(s)
-        ignored = len(s.lines(r"\b(WARN|ERROR)\b")) - len(bad)
+        log = s.lines(".")
     finally:
         s.stop()
     verdict = subprocess.run([sys.executable, "-I", str(HERE.parent / "m0/local/memory_verdict.py"), str(series),
                               str(rejected)]).returncode == 0
-    print(f"  {'ok  ' if not bad else 'FAIL'} no warnings of the shell's own {bad[:3]}")
-    # FR-MENU-09 asks for a log without warnings: these are not the shell's code, but they are in it.
-    print(f"  INFO warnings left out of that line (icon files, MPRIS, nested compositor): {ignored}; log: {s.log}")
+    clean = logcheck.report(log)
     # A close can arrive before the first frame: the opening was accepted, which is what the criterion asks.
     print(f"  INFO openings that drew a frame before closing: {drawn} of {total}")
-    return verdict and not bad
+    return verdict and clean
 
 
 # ---- rss against waybar -------------------------------------------------------------------------------------

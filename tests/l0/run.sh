@@ -55,6 +55,19 @@ check "a query of 129 characters stays at 128" '.length == 128' "$(ipc harness s
 check "...and one of 128 is kept whole" '.length == 128' "$(ipc harness search "$(printf 'a%.0s' $(seq 1 128))")"
 stop
 
+echo "FR-LAUN-11: the warnings the memory tests allow"
+ICON_W='  WARN qt.svg: /home/u/.local/share/icons/Theme/apps/scalable/x.svg:38:6: Could not resolve property: a'
+MPRIS_W='  WARN quickshell.dbus.properties: QDBusError("com.github.altdesktop.playerctld.NoActivePlayer", "none")'
+PORTAL_W="  WARN qt.qpa.services: Failed to register with host portal QDBusError(\"x\", \"App info not found for 'alkshell'\")"
+logcheck() { printf '%s\n' "$@" >"$WORK/logcheck.log"; python3 "$HERE/logcheck.py" "$WORK/logcheck.log" >"$WORK/logcheck.out"; }
+expect "icon and known warnings pass" logcheck '  INFO qml: fine' "$ICON_W" "$MPRIS_W" "$PORTAL_W"
+expect "...and are counted apart" grep -qF 'icon file warnings (theme): 1' "$WORK/logcheck.out"
+for w in '  WARN qml: something new' '  ERROR qml: broken' '  WARN qt.svg: /tmp/drawing.svg:1:1: Could not resolve property: a'; do
+    # The verdict line, not just a non-zero status: a script that cannot run has one too.
+    logcheck "$ICON_W" "$w"
+    expect "fails: ${w:0:40}" grep -qF 'FAIL other warnings or errors: 1' "$WORK/logcheck.out"
+done
+
 echo
 echo "passed: $PASS, failed: $FAIL"
 [ "$FAIL" -eq 0 ]

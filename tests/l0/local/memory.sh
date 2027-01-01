@@ -7,7 +7,8 @@
 #
 # It does not start, stop or restart anything: it only calls `launcher open` and `launcher close` over IPC and
 # reads /proc. Each opening takes the keyboard (the popout's grab). Series and verdict: as
-# tests/m0/local/memory.sh, with tests/m0/local/memory_verdict.py.
+# tests/m0/local/memory.sh, with tests/m0/local/memory_verdict.py. The
+# log is judged by tests/l0/logcheck.py.
 set -u
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 CYCLES=${CYCLES:-20000}
@@ -49,6 +50,7 @@ done
 fail=0
 [ "$(systemctl --user show alkshell -p MainPID --value)" = "$PID" ] && echo "  ok   the same shell process ran every cycle" || { echo "  FAIL the shell restarted"; fail=1; }
 python3 -I "$HERE/../../m0/local/memory_verdict.py" "$F" "$rejected" || fail=1
-problems=$(journalctl --user -u alkshell --since "$START" -o cat --no-pager | sed 's/\x1b\[[0-9;]*m//g' | grep -E '^\s*(WARN|ERROR)' | grep -vE 'quickshell\.dbus|Learn why' | head -5)
-[ -z "$problems" ] && echo "  ok   no warnings or errors in the log" || { echo "  FAIL the log has problems:"; echo "$problems"; fail=1; }
+# Icon file warnings of the theme and the known ones are counted and shown; any other one fails (logcheck.py).
+journalctl --user -u alkshell --since "$START" -o cat --no-pager >"$OUT/memory-launcher.log"
+python3 "$HERE/../logcheck.py" "$OUT/memory-launcher.log" || fail=1
 exit "$fail"

@@ -224,6 +224,7 @@ Reglas y criterios: especificación rev 362 (FR-LAUN-01 a 16, FR-BAR-04 y 06, FR
 - Iconos (FR-LAUN-02 y 09): nombre e icono; sin icono, glifo genérico.
 - Búsqueda (FR-LAUN-02, FR-SEC-11): sin distinguir mayúsculas ni acentos, todas las palabras en cualquier orden; letras salteadas solo en el nombre. Máximos: 128 caracteres y 200 resultados. El log no registra consultas ni títulos (FR-SEC-10).
 - Historial (FR-LAUN-06): `launcher.history` en `state.json`; sin texto, lo más usado primero; con texto, solo desempata; se borra por IPC.
+- Avisos en las pruebas de memoria (FR-LAUN-11, aprobado el 2026-12-31): un aviso de Qt sobre un archivo de icono defectuoso del tema del usuario no es un fallo; se cuenta y se muestra aparte. `qt.svg` no se silencia en la unidad. Cualquier otro aviso nuevo es un fallo. `tests/l0/logcheck.py` los clasifica (aparte, además, los ya conocidos: `playerctld` sin reproductor y el rechazo del portal al arrancar).
 - Fuera del hito: comandos (FR-LAUN-03) y FR-LAUN-10, 12, 13, 14 y 15.
 - Decisión 12 (2026-12-31): atajo global `alkshell:launcher` (`GlobalShortcut`; la tecla la asigna el usuario en `hyprland.lua`) además del IPC. El `PATH` de la unidad enlaza solo `hyprctl`, sin `uwsm` (FR-DIST-04, rev 360): ya nada lo usa. Topes de FR-LAUN-11 y NFR-PERF-02, fijados antes de medir el launcher real. Steam y «En ejecución» se verifican antes de la etapa C.
 
