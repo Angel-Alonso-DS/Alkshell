@@ -60,8 +60,9 @@ PopupWindow {
         const r = root.request;
         if (!r)
             return 0;
+        // With no button it stays centred: a bar that was hidden has no width yet when the popout opens.
         if (!r.item)
-            return r.left;
+            return r.window.width > 0 ? Math.max(0, (r.window.width - r.width) / 2) : r.left;
         return Math.max(0, Math.min(Place.centre(r.item) - r.width / 2, r.window.width - r.width));
     }
 

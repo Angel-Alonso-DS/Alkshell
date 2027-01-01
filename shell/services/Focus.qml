@@ -25,6 +25,15 @@ Singleton {
     // Connector of the focused monitor, or "" when the compositor does not say.
     readonly property string activeMonitor: root.hyprland && Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : ""
 
+    // Whether the workspace shown on `monitor` has a fullscreen window (Hyprland counts a maximized
+    // one too). Reactive when read in a binding.
+    function fullscreenOn(monitor: string): bool {
+        if (!root.hyprland)
+            return false;
+        const found = Hyprland.monitors.values.find(m => m.name === monitor);
+        return found !== undefined && found.activeWorkspace !== null && found.activeWorkspace.hasFullscreen;
+    }
+
     // The grab of the popout that is open right now: asked for (once its window drew a frame) and
     // actually active (set by FocusGrab). Never inferred from an earlier popout.
     property bool grabRequested: false

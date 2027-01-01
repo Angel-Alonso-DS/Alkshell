@@ -232,6 +232,7 @@ Etapa A (plan aprobado el 2026-12-31):
 - El popout `launcher` declara en `popouts/registry.js` su módulo (`menu`); se abre por IPC aunque `menu` no esté en ninguna barra.
 - Claves: `launcher.grid` {`columns`, `rows`, `cellWidth`, `cellHeight`, `iconSize`}; ancho = columnas × casilla + 24 (544 por defecto). Un `popouts.launcher.width` menor que la rejilla se ignora con un aviso. Modos `apps` y `windows`; en la etapa A solo valen `""` y `apps`.
 - FR-LAUN-11 (20000 ciclos): en la etapa A se mide en un Hyprland anidado. Desviación: FR-MENU-09 pide la sesión real; esa pasada la hace el usuario al cerrar L0.
+- Barra bajo pantalla completa (FR-BAR-06): cambiar `WlrLayershell.layer` en una superficie ya mapeada no basta. Quickshell 0.3.2 confirma el cambio (`commit`) solo al dibujar un fotograma y una superficie tapada no recibe ninguno (visto en Hyprland 0.57.2 anidado). `Bar.prepare` desmapea y vuelve a mapear la barra antes de abrir el launcher, con el tooltip retirado y sin popup anclado. Límite: si una ventana pasa a pantalla completa con el launcher ya abierto, la barra no sube. Prueba: `tests/l0/cover.py`.
 
 ## Hito 26.11 (cerrado el 2026-12-31)
 

@@ -160,6 +160,59 @@ expect "...and on menu.activate" test "$(grep -cF '[module:menu] exec action' <<
 expect "and the launcher does not open" test "$(open_id)" = ""
 stop
 
+echo "FR-BAR-06: the launcher over a hidden bar"
+open_id() { status | jq -r '.popout.id // ""'; }
+reserved() {
+    SWAYSOCK=$(ls "$SWAY_RUN"/sway-ipc.*.sock | head -1) "$(dirname "$SWAY")/swaymsg" -t get_workspaces -r | jq '[.[] | select(.output == "HEADLESS-1")][0].rect.y'
+}
+# bar <description> <shown> <on screen>
+bar() {
+    local i
+    for i in $(seq 1 20); do
+        status | jq -e ".bars[0].visible == $2 and .bars[0].mapped == $3" >/dev/null && { ok "$1"; return; }
+        sleep 0.05
+    done
+    bad "$1" "bar: $(status | jq -c '.bars[0] | {visible, mapped}')"
+}
+CENTRED='geometry id=launcher .* module=none popout=368,42,544,'
+start hidden "$(config hidden ', "monitors": {"default": {"visibility": "onDemand", "modules": {"left": ["workspaces"], "center": ["time"], "right": []}}}')" - harness || exit 1
+bar "onDemand: hidden" false false
+check "a popout of another module is still refused" '.ok == false' "$(ipc popout open date '')"
+check "the launcher opens" '.ok == true' "$(ipc launcher open '')"
+bar "...showing the bar" false true
+sleep 0.5
+check "without reserving space" '. == 0' "$(reserved)"
+expect "centred, although the bar had no size yet" grep -qE "$CENTRED" <<<"$(clean)"
+ipc launcher close >/dev/null
+bar "closing hides it at once" false false
+ipc launcher open '' >/dev/null
+check "bar.open with the launcher open" '.ok == true and .visible == true' "$(ipc bar open '')"
+sleep 0.5
+check "reserves the space" '. == 42' "$(reserved)"
+expect "and leaves the launcher open" test "$(open_id)" = launcher
+ipc launcher close >/dev/null
+bar "and the bar stays" true true
+ipc launcher open '' >/dev/null
+check "bar.close" '.ok == true and .visible == false' "$(ipc bar close '')"
+expect "closes the launcher too" test "$(open_id)" = ""
+bar "and hides the bar" false false
+ipc launcher open '' >/dev/null
+check "after bar.close the launcher shows it again" '.ok == true' "$(ipc bar close '')"
+bar "bar.close closes both when the bar was already hidden" false false
+expect "nothing is open" test "$(open_id)" = ""
+stop
+start auto "$(config auto ', "monitors": {"default": {"visibility": "auto", "hideDelay": 1500, "modules": {"left": ["workspaces"], "center": ["time"], "right": []}}}')" - harness || exit 1
+ipc launcher open '' >/dev/null
+bar "auto: the launcher shows the bar" false true
+sleep 2
+bar "and it stays past hideDelay while open" false true
+ipc launcher close >/dev/null
+bar "after closing it is still there" true true
+sleep 2
+bar "and hides after hideDelay" false false
+check "with no space ever reserved" '. == 0' "$(reserved)"
+stop
+
 echo "FR-LAUN-09: the grid follows config.json"
 start grid "$(config grid ', "launcher": {"grid": {"columns": 4, "rows": 2, "cellWidth": 120, "iconSize": 32}}, "popouts": {"launcher": {"width": 300}}')" - harness || exit 1
 ipc popout open launcher '' >/dev/null

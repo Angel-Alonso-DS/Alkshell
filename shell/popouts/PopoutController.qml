@@ -23,6 +23,11 @@ Singleton {
     readonly property string openId: root.current ? root.current.id : ""
     readonly property string openMonitor: root.current ? root.current.monitor : ""
 
+    // The monitor whose bar the open popout shows even if hidden (FR-BAR-06), or "".
+    readonly property string revealMonitor: root.current && Registry.revealsBar(root.current.id) ? root.current.monitor : ""
+    // Emitted before a popout closes, while it still counts as open.
+    signal aboutToClose(string id, string monitor, string reason)
+
     // What `shell status` reports about the open popout (null when none): the grab as asked for and
     // as granted by the compositor.
     readonly property var status: root.current ? { id: root.current.id, monitor: root.current.monitor, grab: { requested: Focus.grabRequested, active: Focus.grabbed } } : null
@@ -48,21 +53,21 @@ Singleton {
     }
 
     // Monitor to open on: the one asked for, else the active one, else the first bar's.
-    // Returns { ok, monitor } or an error.
-    function chooseMonitor(monitor: string): var {
+    // `hiddenOk`: the popout shows a hidden bar. Returns { ok, monitor } or an error.
+    function chooseMonitor(monitor: string, hiddenOk: bool): var {
         if (monitor !== "") {
             const bar = root.barOf(monitor);
             if (bar === null)
                 return root.error("no bar on monitor \"" + monitor + "\"");
-            return bar.shown ? { ok: true, monitor: monitor } : root.error("the bar on monitor \"" + monitor + "\" is hidden");
+            return bar.shown || hiddenOk ? { ok: true, monitor: monitor } : root.error("the bar on monitor \"" + monitor + "\" is hidden");
         }
         const active = Focus.activeMonitor;
         const current = active !== "" ? root.barOf(active) : null;
         if (current !== null) {
             // A popout hangs from its bar: there is nothing to anchor to while it is hidden.
-            return current.shown ? { ok: true, monitor: active } : root.error("the bar on monitor \"" + active + "\" is hidden");
+            return current.shown || hiddenOk ? { ok: true, monitor: active } : root.error("the bar on monitor \"" + active + "\" is hidden");
         }
-        const first = Monitors.bars.find(b => b !== null && b !== undefined && b.shown);
+        const first = Monitors.bars.find(b => b !== null && b !== undefined && (hiddenOk || b.shown));
         if (!first)
             return root.error(Monitors.bars.some(b => b !== null && b !== undefined) ? "every bar is hidden" : "there is no bar to anchor the popout to");
         Log.info("popout", active === "" ? "the compositor does not report an active monitor; using " + first.screen.name : "the active monitor " + active + " has no bar; using " + first.screen.name);
@@ -93,7 +98,7 @@ Singleton {
         const state = Modules.capabilityState(Registry.POPOUTS[id].module);
         if (state !== "available")
             return root.error("popout \"" + id + "\" is not available (" + (state === "pending" ? "its service has not answered yet" : "its capability is missing") + ")");
-        const chosen = root.chooseMonitor(monitor);
+        const chosen = root.chooseMonitor(monitor, Registry.revealsBar(id));
         if (!chosen.ok)
             return chosen;
         if (root.current && root.current.id === id && root.current.monitor === chosen.monitor)
@@ -117,6 +122,8 @@ Singleton {
         const first = root.current === null;
         if (!first)
             root._close("replaced");
+        // May map the bar again: after the old popup is gone and before the new one exists.
+        bar.prepare(Registry.revealsBar(id));
         Focus.opened(first);
         root.current = { id: id, monitor: chosen.monitor, window: bar, item: item, left: left, width: width, originX: originX, originY: originY, module: module };
         Log.info("popout", "open id=" + id + " monitor=" + chosen.monitor);
@@ -143,6 +150,7 @@ Singleton {
         const cur = root.current;
         if (cur === null)
             return;
+        root.aboutToClose(cur.id, cur.monitor, reason);
         root.current = null;
         Log.info("popout", "close id=" + cur.id + " monitor=" + cur.monitor + " reason=" + reason);
         Focus.closed(reason);

@@ -5,6 +5,7 @@ import Quickshell
 import Quickshell.Wayland
 import "../core"
 import "../popouts"
+import "../services"
 import "../theme"
 
 // One bar per screen (FR-BAR-01): anchored top, left and right; the exclusive zone equals the
@@ -136,7 +137,49 @@ PanelWindow {
 
     // FR-BAR-06. A hidden bar has no surface: its exclusive zone is released.
     readonly property bool shown: BarVisibility.visibleOn(root.connector, root.settings.visibility)
-    visible: root.shown
+    // The launcher is the exception: it shows the bar of its monitor without reserving space.
+    readonly property bool revealed: PopoutController.revealMonitor === root.connector
+    readonly property bool onScreen: root.shown || root.revealed
+    // Over a fullscreen window the bar is mapped again, in the overlay layer. Changing the layer of the
+    // mapped surface does not do it: Quickshell 0.3.2 commits that only with a frame, and a covered
+    // surface gets none (seen in a nested Hyprland 0.57.2).
+    property bool raised: false
+    property bool remapping: false
+    visible: root.onScreen && !root.remapping
+    WlrLayershell.layer: root.raised || (root.revealed && !root.shown) ? WlrLayer.Overlay : WlrLayer.Top
+
+    // Called by PopoutController before a popout opens on this bar, and after the launcher closes: never
+    // while a popup is anchored to the window that goes away.
+    function prepare(reveals: bool): void {
+        const raise = reveals && root.shown && Focus.fullscreenOn(root.connector);
+        if (raise === root.raised)
+            return;
+        barTooltip.held = true;
+        root.remapping = true;
+        root.raised = raise;
+        root.remapping = false;
+        barTooltip.held = false;
+    }
+
+    function lower(): void {
+        if (!root.revealed)
+            root.prepare(false);
+    }
+
+    onRevealedChanged: {
+        if (!root.revealed && root.raised)
+            Qt.callLater(root.lower);
+    }
+
+    // An "auto" bar the launcher was showing stays for `hideDelay` once it closes.
+    Connections {
+        target: PopoutController
+
+        function onAboutToClose(id: string, monitor: string, reason: string): void {
+            if (monitor === root.connector && root.revealed && root.autoHide && !root.shown && reason !== "bar-hidden" && reason !== "error")
+                BarVisibility.set(root.connector, true);
+        }
+    }
 
     anchors {
         top: true
@@ -148,7 +191,7 @@ PanelWindow {
         right: Theme.sideMargin
     }
     implicitHeight: root.settings.height
-    exclusiveZone: root.autoHide ? 0 : root.settings.height
+    exclusiveZone: root.autoHide || !root.shown ? 0 : root.settings.height
     color: "transparent"
     WlrLayershell.namespace: "alkshell-bar"
 
@@ -237,8 +280,8 @@ PanelWindow {
                 // The problems indicator takes its own space at the right.
                 const end = full - indicator.width;
                 const x = Math.max(0, Math.min(Math.round((full - centre) / 2), end - centre));
-                // A bar that is not shown has no width to fit into: nothing is limited or hidden then.
-                if (!root.shown || full <= 0)
+                // A bar that is not on screen has no width to fit into: nothing is limited or hidden then.
+                if (!root.onScreen || full <= 0)
                     return { centerX: x, center: Infinity, left: Infinity, right: Infinity };
                 // With no centre zone each side has half, or whatever the other one leaves free.
                 if (centre <= 0)
@@ -261,7 +304,7 @@ PanelWindow {
                 ids: root.settings.modules.left
                 screenName: root.connector
                 tooltip: barTooltip
-                barVisible: root.shown
+                barVisible: root.onScreen
             }
 
             Zone {
@@ -272,7 +315,7 @@ PanelWindow {
                 ids: root.settings.modules.center
                 screenName: root.connector
                 tooltip: barTooltip
-                barVisible: root.shown
+                barVisible: root.onScreen
             }
 
             Indicator {
@@ -291,7 +334,7 @@ PanelWindow {
                 ids: root.settings.modules.right
                 screenName: root.connector
                 tooltip: barTooltip
-                barVisible: root.shown
+                barVisible: root.onScreen
             }
         }
     }

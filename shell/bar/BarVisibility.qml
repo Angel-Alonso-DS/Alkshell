@@ -35,9 +35,10 @@ Singleton {
             return { ok: false, error: "there is no bar" };
         const name = bar.screen.name;
         const visible = value === null ? !bar.shown : value;
+        // Also a hidden bar that the launcher is showing: `bar.close` closes both (FR-BAR-06).
+        if (!visible && PopoutController.openMonitor === name)
+            PopoutController.close("bar-hidden");
         if (visible !== bar.shown) {
-            if (!visible && PopoutController.openMonitor === name)
-                PopoutController.close("bar-hidden");
             const next = Object.assign({}, root.requested);
             next[name] = visible;
             root.requested = next;

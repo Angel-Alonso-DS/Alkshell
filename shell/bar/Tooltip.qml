@@ -33,6 +33,16 @@ PopupWindow {
         }
     }
 
+    // Unmapped while the bar is mapped again (Bar.prepare), for the reason `detach` gives.
+    property bool held: false
+    onHeldChanged: {
+        if (root.held) {
+            timer.stop();
+            root.target = null;
+            root.open = false;
+        }
+    }
+
     // The bar is going away: unmap before its window is destroyed. A popup still mapped when its anchor
     // window dies is hidden from inside that window's destructor (PopupAnchor::onWindowDestroyed), and
     // Quickshell 0.3.0 crashed there (SIGSEGV in QGuiApplicationPrivate::processExposeEvent, seen on
@@ -79,7 +89,7 @@ PopupWindow {
     implicitHeight: root.open ? label.implicitHeight + 2 * Theme.tooltipBorderWidth : 1
     // Mapped once with the bar and kept: no unmap and map at each appearance. Transparent, with an empty
     // input region, so while hidden it neither covers nor receives anything.
-    visible: root.bar.visible
+    visible: root.bar.visible && !root.held
     color: "transparent"
     // Empty input region: the pointer goes through to whatever is below.
     mask: Region {}
