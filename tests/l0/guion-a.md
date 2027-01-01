@@ -78,8 +78,8 @@ La pasada de 20000 ciclos en la sesión real (FR-LAUN-11) es `tests/l0/local/mem
 están en su cabecera. Los avisos de iconos del tema se cuentan aparte; cualquier otro aviso nuevo hace fallar
 la prueba.
 
-Las medidas de tiempo, con el cargador puesto. Con la batería al 7 % la primera apertura superó el tope (833 ms,
-antes de guardar los nombres ya medidos); después no se ha vuelto a medir sin cargador.
+Primera apertura (tope 750 ms; `measure.py latency`, 5 veces, 2027-01-01): con cargador, máximo 70 ms; con
+batería al 100 % y perfil `performance`, máximo 76 ms. Con la batería baja no se ha vuelto a medir.
 
 En el desktop, antes de probar el botón hay que quitar `modules.menu.action` (Rofi) de `desktop/home.nix` en la
 copia: tiene prioridad sobre el launcher.
