@@ -55,7 +55,8 @@ moves() {
 }
 
 echo "FR-LAUN-09 / FR-MENU-08: the popout, with no menu module in the bar"
-EXTRA_ENV=(STUB_LOG="$STUB_LOG")
+EXTRA_ENV=(STUB_LOG="$STUB_LOG" ALKSHELL_DEBUG=1)
+lists() { grep -c '\[launcher\] application list:' <<<"$(clean)"; }
 start base "$(config base)" - harness || exit 1
 check "popout open launcher over IPC" '.ok == true and .id == "launcher"' "$(ipc popout open launcher '')"
 expect "the grid lists the nine entries" shows '.rows.count == 9'
@@ -67,6 +68,7 @@ expect "an icon is drawn; a missing or unreadable one is the generic glyph" show
 expect "centred on the bar, attached to its bottom edge" grep -qE 'geometry id=launcher .* popout=368,42,544,' <<<"$(clean)"
 
 echo "FR-LAUN-05: the grid's keys (9 entries, 5 columns)"
+expect "the list reaches the grid once, not once per application" test "$(lists)" = 1
 moves Right 1
 moves Down 6
 moves Down 6
@@ -86,6 +88,7 @@ printf '[Desktop Entry]\nType=Application\nExec=true\nName=Zz new\n' >"$W/data/a
 expect "a list read again keeps the selection" shows '.rows.count == 10 and .rows.selected == 8'
 rm "$W/data/applications/zz.desktop"
 expect "...also when it shrinks" shows '.rows.count == 9 and .rows.selected == 8'
+expect "each reading of the list reaches the grid once" test "$(lists)" = 3
 
 echo "FR-LAUN-02 / FR-SEC-10: typing"
 query ter
