@@ -42,7 +42,7 @@ Item {
         const columns = root.grid.columns;
         let next = root.selected;
         if (name === "Return" || name === "Enter") {
-            root.activate(root.selected);
+            root.launch(root.selected);
             return;
         } else if (name === "Left" || name === "Previous") {
             next -= 1;
@@ -60,12 +60,13 @@ Item {
         root.cursor = Math.max(0, Math.min(count - 1, next));
     }
 
-    function activate(at: int): void {
+    // Launches the entry `at` and closes: at once for a click, after the key's release for a key.
+    function launch(at: int): void {
         const entry = root.results[at];
         if (!entry)
             return;
         Applications.launch(entry);
-        PopoutController.close("launch");
+        PopoutController.closeByKey("launch");
     }
 
     // The name of the key this event stands for, or "" when the field keeps it.
@@ -178,7 +179,9 @@ Item {
             Component.onCompleted: field.forceActiveFocus()
             onTextChanged: root.cursor = 0
 
+            Keys.onReleased: event => PopoutController.keyReleased(event)
             Keys.onPressed: event => {
+                PopoutController.keyPressed(event);
                 const name = root.keyName(event);
                 if (name === "")
                     return;
@@ -292,7 +295,10 @@ Item {
             }
 
             TapHandler {
-                onTapped: root.activate(cell.index)
+                onTapped: {
+                    Applications.launch(cell.modelData);
+                    PopoutController.close("launch");
+                }
             }
         }
     }

@@ -116,6 +116,40 @@ expect "the marker is nowhere in the journal" bash -c '! grep -q ALKMARK <<<"$0"
 expect "no other warnings or errors of the launcher" bash -c '! grep -E "(WARN|ERROR).*(launcher|Launcher)" <<<"$0" | grep -vE "Cannot open: file://.*/none.png|focus grab is not active"' "$(clean)"
 stop
 
+echo "FR-MENU-03: a popout closed by a key waits for the release"
+start release "$(config release)" - harness || exit 1
+down() { ipc harness down "$1" >/dev/null; }
+up() { ipc harness up "$1" >/dev/null; }
+is_open() { test "$(status | jq -r '.popout.id // ""')" = launcher; }
+ipc launcher open '' >/dev/null
+down 9; key Escape
+sleep 0.5
+expect "Esc down: still open" is_open
+up 9
+expect "released: closed" bash -c '! "$@"' _ test "$(status | jq -r '.popout.id // ""')" = launcher
+ipc launcher open '' >/dev/null
+down 40; down 9; key Escape; up 9
+expect "another key still down: still open" is_open
+up 40
+expect "every key released: closed" test "$(status | jq -r '.popout.id // ""')" = ""
+ipc launcher open '' >/dev/null
+down 9; key Escape
+sleep 2.5
+expect "a release that never comes: closed after 1.5 s" test "$(status | jq -r '.popout.id // ""')" = ""
+ipc launcher open '' >/dev/null
+down 9; key Escape
+for _ in $(seq 1 7); do sleep 1; down 9; done
+expect "a key that repeats keeps it open" is_open
+for _ in $(seq 1 5); do sleep 1; down 9; done
+expect "...but not beyond 10 s" test "$(status | jq -r '.popout.id // ""')" = ""
+ipc launcher open '' >/dev/null
+down 9; key Escape
+ipc launcher close >/dev/null
+ipc launcher open '' >/dev/null
+sleep 2
+expect "a close over IPC does not wait, nor leave the next one closing" is_open
+stop
+
 echo "FR-LAUN-01: the launcher IPC target"
 start ipc "$(config ipc)" - harness || exit 1
 open_id() { status | jq -r '.popout.id // ""'; }

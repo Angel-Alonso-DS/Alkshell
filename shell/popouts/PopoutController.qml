@@ -35,6 +35,12 @@ Singleton {
     // The live popout window (set by PopoutWindow), for keys and for the tests.
     property var surface: null
 
+    // Keys down in the popout, by scan code, and the reason of a close waiting for them to be released.
+    // A popout closed by a key stays until then: closing at the press gives the next window a key still
+    // down (Wayland), which XWayland repeats.
+    readonly property var held: new Set()
+    property string closing: ""
+
     function error(message: string): var {
         return { ok: false, error: message };
     }
@@ -152,6 +158,10 @@ Singleton {
             return;
         root.aboutToClose(cur.id, cur.monitor, reason);
         root.current = null;
+        root.held.clear();
+        root.closing = "";
+        releaseIdle.stop();
+        releaseLimit.stop();
         Log.info("popout", "close id=" + cur.id + " monitor=" + cur.monitor + " reason=" + reason);
         Focus.closed(reason);
     }
@@ -187,11 +197,58 @@ Singleton {
         });
     }
 
+    // Every press and release the popout gets, auto-repeats included.
+    function keyPressed(event: var): void {
+        root.held.add(event.nativeScanCode);
+        if (root.closing !== "")
+            releaseIdle.restart();
+    }
+
+    function keyReleased(event: var): void {
+        if (event.isAutoRepeat)
+            return;
+        root.held.delete(event.nativeScanCode);
+        if (root.closing !== "" && root.held.size === 0)
+            root._close(root.closing);
+    }
+
+    // Closes for a key: at once if none is down (the tests force keys), else when the last is released.
+    function closeByKey(reason: string): void {
+        if (root.current === null || root.closing !== "")
+            return;
+        if (root.held.size === 0) {
+            root._close(reason);
+            return;
+        }
+        root.closing = reason;
+        releaseIdle.restart();
+        releaseLimit.restart();
+    }
+
+    // The release may never come, and the popout must not keep the keyboard: it closes after a time
+    // with no press (a held key repeats, which starts it again; longer than the usual repeat delay)...
+    Timer {
+        id: releaseIdle
+
+        interval: 1500
+        onTriggered: root._close(root.closing)
+    }
+
+    // ...and in any case after this.
+    Timer {
+        id: releaseLimit
+
+        interval: 10000
+        onTriggered: root._close(root.closing)
+    }
+
     // A key reached the popout: Escape closes, the rest goes to the popout's content.
     // `name` is Escape, Up, Down, Left, Right, Return or Enter; the launcher adds Next and Previous.
     function key(name: string): void {
+        if (root.closing !== "")
+            return;
         if (name === "Escape")
-            root._close("escape");
+            root.closeByKey("escape");
         else if (root.surface)
             root.surface.handleKey(name);
     }

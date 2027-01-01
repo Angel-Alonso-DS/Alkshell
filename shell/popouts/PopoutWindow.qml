@@ -129,7 +129,9 @@ PopupWindow {
 
             anchors.fill: parent
             focus: true
+            Keys.onReleased: event => PopoutController.keyReleased(event)
             Keys.onPressed: event => {
+                PopoutController.keyPressed(event);
                 const name = root._keyName(event.key);
                 if (name !== "") {
                     PopoutController.key(name);

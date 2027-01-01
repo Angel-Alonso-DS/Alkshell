@@ -8,6 +8,17 @@
             return JSON.stringify(PopoutController.surface ? PopoutController.surface.describe() : null);
         }
 
+        // A key going down or up in the popout, as the field reports it, without its effect.
+        function down(code: int): string {
+            PopoutController.keyPressed({ nativeScanCode: code });
+            return "{}";
+        }
+
+        function up(code: int): string {
+            PopoutController.keyReleased({ nativeScanCode: code, isAutoRepeat: false });
+            return "{}";
+        }
+
         // A click on the module's block in the first bar.
         function tap(id: string): string {
             const block = Monitors.bars[0].block(id);
