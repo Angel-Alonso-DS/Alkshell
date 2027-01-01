@@ -105,8 +105,18 @@ Item {
     }
 
     // A name is wrapped between words only: a word wider than the cell is cut with an ellipsis first.
+    // Each name is measured once: the grid is rebuilt many times while the applications are first read.
+    readonly property var fitted: new Map()
     function fitWords(name: string, width: real): string {
-        return name.split(" ").map(word => nameMetrics.elidedText(word, Qt.ElideRight, width)).join(" ");
+        if (width <= 0)
+            return name;
+        const key = width + " " + name;
+        let text = root.fitted.get(key);
+        if (text === undefined) {
+            text = name.split(" ").map(word => nameMetrics.elidedText(word, Qt.ElideRight, width)).join(" ");
+            root.fitted.set(key, text);
+        }
+        return text;
     }
 
     FontMetrics {
