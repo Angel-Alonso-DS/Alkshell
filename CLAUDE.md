@@ -236,6 +236,7 @@ Etapa A (plan aprobado el 2026-12-31):
 - FR-LAUN-11 (20000 ciclos): en la etapa A se mide en un Hyprland anidado. Desviación: FR-MENU-09 pide la sesión real; esa pasada la hace el usuario al cerrar L0.
 - Barra bajo pantalla completa (FR-BAR-06): cambiar `WlrLayershell.layer` en una superficie ya mapeada no basta. Quickshell 0.3.2 confirma el cambio (`commit`) solo al dibujar un fotograma y una superficie tapada no recibe ninguno (visto en Hyprland 0.57.2 anidado). `Bar.prepare` desmapea y vuelve a mapear la barra antes de abrir el launcher, con el tooltip retirado y sin popup anclado. Límite: si una ventana pasa a pantalla completa con el launcher ya abierto, la barra no sube. Prueba: `tests/l0/cover.py`.
 - `DesktopEntries` se vacía y se vuelve a llenar cada vez que un teclado se conecta o se desconecta (cada `wtype` lo hace; visto en Quickshell 0.3.2 sobre Hyprland anidado). El launcher conserva la selección; las pruebas con teclas esperan antes y después de pulsar.
+- En la primera apertura la lista de resultados cambia una vez por entrada (71 veces con 70 aplicaciones, Quickshell 0.3.2) y la rejilla se reconstruye cada vez: lo que se calcule por casilla se guarda (`fitted` en `LauncherPopout`). No se agrupan todavía esos cambios.
 - Medidas de la etapa A: `tests/l0/measure.py` (anidado, con las aplicaciones de la máquina). La pasada de FR-LAUN-11 en la sesión real: `tests/l0/local/memory.sh`.
 
 ## Hito 26.11 (cerrado el 2026-12-31)
