@@ -164,6 +164,8 @@ const SCHEMA = {
                         iconSize: { type: "int", min: 16, max: 256, default: 44 }
                     }
                 },
+                // Desktop entries the launcher does not show, by id: the file name without ".desktop".
+                hidden: { type: "list", items: { type: "string", minLength: 1 }, default: [] },
                 modes: { type: "list", items: { type: "string", minLength: 1 }, default: [] },
                 keys: { type: "object", default: {}, additional: { type: "string", minLength: 1 } },
                 history: { type: "object", default: {}, layers: ["state"], additional: { type: "int", min: 0 } }

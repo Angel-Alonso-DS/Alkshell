@@ -23,7 +23,8 @@ hl.bind("SUPER + M", hl.dsp.global("alkshell:launcher"))
 ```
 
 A configured `modules.menu.action` takes the button over. Entries hidden only by `OnlyShowIn`, `NotShowIn` or
-`TryExec` are listed, and one whose program contains `=` is not launched.
+`TryExec` are listed; `launcher.hidden` takes entries out by id (the file name without `.desktop`), for instance
+`"launcher": { "hidden": ["gvim"] }`. An entry whose program contains `=` is not launched.
 
 ## Service behaviour
 

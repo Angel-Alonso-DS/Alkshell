@@ -213,6 +213,15 @@ bar "and hides after hideDelay" false false
 check "with no space ever reserved" '. == 0' "$(reserved)"
 stop
 
+echo "FR-LAUN-02: launcher.hidden"
+start nohidden "$(config nohidden ', "launcher": {"hidden": ["exact", "aa", "no-such-entry"]}')" - harness || exit 1
+ipc launcher open '' >/dev/null
+expect "the listed entries are not shown" shows '.rows.count == 7 and (.rows.names | index("Aa with icon") == null and index("Ter") == null)'
+query ter
+expect "nor found by typing" shows '.rows.count > 0 and (.rows.names | index("Ter") == null) and .rows.names[0] == "Terminal"'
+expect "an id with no entry is not an error" bash -c '! grep -E "(WARN|ERROR).*(hidden|no-such-entry)" <<<"$0"' "$(clean)"
+stop
+
 echo "FR-LAUN-09: the grid follows config.json"
 start grid "$(config grid ', "launcher": {"grid": {"columns": 4, "rows": 2, "cellWidth": 120, "iconSize": 32}}, "popouts": {"launcher": {"width": 300}}')" - harness || exit 1
 ipc popout open launcher '' >/dev/null
