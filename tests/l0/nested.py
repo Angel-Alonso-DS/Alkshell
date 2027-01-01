@@ -52,7 +52,7 @@ def session_vars():
 
 
 def unit_of_module():
-    """Environment, UnsetEnvironment and ExecStart of `alkshell.service`, built from this tree."""
+    """The `Service` section of `alkshell.service` the tests need, built from this tree."""
     expr = f"""
       let
         f = builtins.getFlake "git+file://{REPO}";
@@ -63,7 +63,8 @@ def unit_of_module():
             {{ home.username = "alk"; home.homeDirectory = "/home/alk"; home.stateVersion = "26.05"; programs.alkshell.enable = true; }} ];
         }};
         service = hm.config.systemd.user.services.alkshell.Service;
-      in pkgs.writeText "unit.json" (builtins.toJSON {{ inherit (service) Environment UnsetEnvironment ExecStart; }})
+      in pkgs.writeText "unit.json" (builtins.toJSON ({{ inherit (service) Environment UnsetEnvironment ExecStart Restart; }}
+        // {{ ExecCondition = service.ExecCondition or null; }}))
     """
     return json.loads(Path(nix("--impure", "--expr", expr)).read_text())
 
@@ -158,7 +159,7 @@ class Shell:
     display. `harness` is QML appended inside ShellRoot of a throwaway copy of shell/ (never packaged);
     `edit(copy)` may change that copy further."""
 
-    def __init__(self, nested, name, harness="", config=None, extra=None, edit=None):
+    def __init__(self, nested, name, harness="", config=None, extra=None, edit=None, supervised=False):
         self.n = nested
         self.dir = nested.out / name
         shutil.rmtree(self.dir, ignore_errors=True)
@@ -190,6 +191,13 @@ class Shell:
                         XDG_STATE_HOME=str(self.dir / "state"), XDG_DATA_HOME=str(self.dir / "data"),
                         XDG_DATA_DIRS=str(self.dir / "data"))
         self.env.update(extra or {})
+        # `supervised`: also the unit's restart policy and start condition. No core files: the journal still
+        # says how each process ended.
+        self.policy = []
+        if supervised:
+            self.policy = [f"--property=Restart={service['Restart']}", "--property=LimitCORE=0"]
+            if service["ExecCondition"]:
+                self.policy.append(f"--property=ExecCondition={service['ExecCondition']}")
 
     def entry(self, ident, text):
         """A desktop entry only this instance sees."""
@@ -200,7 +208,7 @@ class Shell:
         subprocess.run(["systemd-run", "--user", "--quiet", "--collect", f"--unit={self.unit}",
                         "--property=RuntimeMaxSec=7200", "--property=TimeoutStopSec=10",
                         f"--property=ExecStop=-{self.bin} kill --pid $MAINPID",
-                        f"--property=UnsetEnvironment={unset}",
+                        f"--property=UnsetEnvironment={unset}", *self.policy,
                         f"--property=StandardOutput=append:{self.log}", f"--property=StandardError=append:{self.log}",
                         *[f"--setenv={k}={v}" for k, v in self.env.items()],
                         "--", self.bin, "--no-color", "-p", str(self.copy)], check=True)

@@ -81,6 +81,11 @@ let
         (d.Service.Restart == "on-failure")
         "Restart=on-failure"
       ]
+      # No start without a compositor (logout)
+      [
+        (lib.hasSuffix "/bin/hyprctl -q version" d.Service.ExecCondition)
+        "ExecCondition asks the compositor"
+      ]
       [
         (d.Install.WantedBy == [ "graphical-session.target" ])
         "WantedBy=graphical-session.target"

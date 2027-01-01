@@ -117,6 +117,11 @@ in
       };
 
       Service = {
+        # Not without a compositor: at logout Hyprland is gone before graphical-session.target stops, and
+        # the restarts ran into it. Exit codes 1 to 254 skip the start without failing the unit or
+        # restarting it; a crash with the compositor alive still restarts. It is asked, not looked for: a
+        # compositor on its way out may still hold its socket.
+        ExecCondition = "${systemLinks}/bin/hyprctl -q version";
         ExecStart = lib.getExe finalPackage;
         # Stopping the unit makes the shell exit in an orderly way, which writes a pending
         # state.json change; SIGTERM alone runs no QML. `--pid` selects exactly this unit's
